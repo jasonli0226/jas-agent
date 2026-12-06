@@ -23,6 +23,7 @@ type Run struct {
 	ElideAt           float64
 	ContextMaxTokens  int     // the window elision and compaction see; 0 = the model's window
 	CachedTokenWeight float64 // share of a cached prompt token charged against token budgets
+	CacheWriteWeight  float64 // charge per cache-write prompt token against token budgets
 	KeepToolResults   int
 	RedactSkipPaths   []string
 	CompactReserve    int
@@ -89,6 +90,7 @@ func (e Effective) Build() (Run, error) {
 	r.ElideAt, _ = strconv.ParseFloat(e["elide_at"].Raw, 64)
 	r.ContextMaxTokens, _ = strconv.Atoi(e["context_max_tokens"].Raw)
 	r.CachedTokenWeight, _ = strconv.ParseFloat(e["cached_token_weight"].Raw, 64)
+	r.CacheWriteWeight, _ = strconv.ParseFloat(e["cache_write_weight"].Raw, 64)
 	r.CompactReserve, _ = strconv.Atoi(e["compact_reserve_tokens"].Raw)
 	r.CompactKeep, _ = strconv.Atoi(e["compact_keep_tokens"].Raw)
 	r.MaxOutputTokens, _ = strconv.Atoi(e["max_output_tokens"].Raw)

@@ -74,6 +74,18 @@ func nonNegativeInt(s string) error {
 	return nil
 }
 
+// maxCacheWriteWeight matches core.MaxCacheWriteWeight.
+const maxCacheWriteWeight = 10
+
+// cacheWriteWeight accepts 1 <= x <= maxCacheWriteWeight.
+func cacheWriteWeight(s string) error {
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(f) || f < 1 || f > maxCacheWriteWeight {
+		return fmt.Errorf("%q is not valid: want a number from 1 to %d", s, maxCacheWriteWeight)
+	}
+	return nil
+}
+
 // fractionOpen accepts 0 < x <= 1.
 func fractionOpen(s string) error {
 	f, err := strconv.ParseFloat(s, 64)

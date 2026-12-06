@@ -26,8 +26,12 @@ type oaiChunk struct {
 		PromptTokens     int `json:"prompt_tokens"`
 		CompletionTokens int `json:"completion_tokens"`
 		Details          struct {
-			CachedTokens int `json:"cached_tokens"`
+			CachedTokens     int `json:"cached_tokens"`
+			CacheWriteTokens int `json:"cache_write_tokens"`
 		} `json:"prompt_tokens_details"`
+		CompletionDetails struct {
+			ReasoningTokens int `json:"reasoning_tokens"`
+		} `json:"completion_tokens_details"`
 	} `json:"usage"`
 }
 
@@ -57,7 +61,8 @@ func parseChunk(payload []byte) ([]StreamEvent, error) {
 	if c.Usage != nil {
 		evs = append(evs, StreamEvent{Usage: &Usage{
 			PromptTokens: c.Usage.PromptTokens, CompletionTokens: c.Usage.CompletionTokens,
-			CachedTokens: c.Usage.Details.CachedTokens,
+			CachedTokens: c.Usage.Details.CachedTokens, CacheWriteTokens: c.Usage.Details.CacheWriteTokens,
+			ReasoningTokens: c.Usage.CompletionDetails.ReasoningTokens,
 		}})
 	}
 	return evs, nil

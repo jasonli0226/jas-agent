@@ -20,10 +20,14 @@ type TokenPool struct {
 	limit  int // <= 0: unlimited
 	parent *TokenPool
 
-	mu     sync.Mutex
-	used   int     // settled tokens plus outstanding reservations
-	weight float64 // share of a cached prompt token charged; 0 = unset (full). Read on the root only
+	mu          sync.Mutex
+	used        int     // settled tokens plus outstanding reservations
+	weight      float64 // share of a cached prompt token charged; 0 = unset (full). Read on the root only
+	writeWeight float64 // charge per cache-write prompt token; 0 = unset (1). Read on the root only
 }
+
+// MaxCacheWriteWeight is the highest cache_write_weight a pool honours.
+const MaxCacheWriteWeight = 10
 
 // NewTokenPool returns a pool named name with the given limit (<= 0 means
 // unlimited) whose reservations also count against parent (nil for none).
@@ -40,13 +44,27 @@ func (p *TokenPool) SetCachedWeight(w float64) {
 	p.weight = w
 }
 
-// cachedWeight is the weight of p's root, 1 when unset or out of (0, 1]
-// (NaN included).
-func (p *TokenPool) cachedWeight() float64 {
+// SetCacheWriteWeight sets what settling charges per prompt token written
+// to the provider's cache (cache_write_weight). Every pool in a chain uses
+// its root's weight; unset charges 1.
+func (p *TokenPool) SetCacheWriteWeight(w float64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.writeWeight = w
+}
+
+func (p *TokenPool) root() *TokenPool {
 	root := p
 	for root.parent != nil {
 		root = root.parent
 	}
+	return root
+}
+
+// cachedWeight is the weight of p's root, 1 when unset or out of (0, 1]
+// (NaN included).
+func (p *TokenPool) cachedWeight() float64 {
+	root := p.root()
 	root.mu.Lock()
 	defer root.mu.Unlock()
 	if !(root.weight > 0 && root.weight <= 1) {
@@ -55,13 +73,29 @@ func (p *TokenPool) cachedWeight() float64 {
 	return root.weight
 }
 
+// cacheWriteWeight is the write weight of p's root, 1 when unset or out of
+// [1, MaxCacheWriteWeight] (NaN included).
+func (p *TokenPool) cacheWriteWeight() float64 {
+	root := p.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	if !(root.writeWeight >= 1 && root.writeWeight <= MaxCacheWriteWeight) {
+		return 1
+	}
+	return root.writeWeight
+}
+
 // chargeTokens is what a request with usage u costs a pool: uncached prompt
-// and completion tokens in full, cached prompt tokens at weight. cached is
-// clamped to [0, prompt] so odd provider data never charges outside the
-// "all cached" to "none cached" range.
-func chargeTokens(u providers.Usage, weight float64) int {
+// and completion tokens in full, cached prompt tokens at weight and
+// cache-write prompt tokens at writeWeight. cached is clamped to
+// [0, prompt] and written to [0, prompt-cached] so odd provider data never
+// charges outside the range a prompt of that size can cost.
+func chargeTokens(u providers.Usage, weight, writeWeight float64) int {
 	cached := min(max(u.CachedTokens, 0), u.PromptTokens)
-	return u.PromptTokens - cached + int(math.Round(float64(cached)*weight)) + u.CompletionTokens
+	written := min(max(u.CacheWriteTokens, 0), u.PromptTokens-cached)
+	return u.PromptTokens - cached - written +
+		int(math.Round(float64(cached)*weight)) + int(math.Round(float64(written)*writeWeight)) +
+		u.CompletionTokens
 }
 
 // BudgetError reports that a reservation would cross a pool's limit.
@@ -135,13 +169,13 @@ func (r *Reservation) Settle(used int) {
 	}
 }
 
-// SettleUsage settles at what usage u costs, with cached prompt tokens at
-// the pool chain's weight.
+// SettleUsage settles at what usage u costs, with cached and cache-write
+// prompt tokens at the pool chain's weights.
 func (r *Reservation) SettleUsage(u providers.Usage) {
 	if r == nil {
 		return
 	}
-	r.Settle(chargeTokens(u, r.pools[0].cachedWeight()))
+	r.Settle(chargeTokens(u, r.pools[0].cachedWeight(), r.pools[0].cacheWriteWeight()))
 }
 
 // tightest returns the capped pool in p's chain with the least room left,

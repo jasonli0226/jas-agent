@@ -126,7 +126,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Model:    e.cfg.Model, Prompt: ra.prompt, System: e.pc.system,
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
 		Budget:      e.budget(e.cfg.Model),
-		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: ra.tokenPool(e.cfg.CachedTokenWeight),
+		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: ra.tokenPool(e.cfg),
 		Compact: ra.compactConfig(e.cfg), WrapUp: ra.wrapUp, Timeout: ra.timeout, LoopStop: true,
 		Check: check, CheckCmd: scenarioCheck(e),
 	})
@@ -140,18 +140,20 @@ func runCmd(ctx context.Context, args []string) error {
 var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true}
 
 // tokenPool is the --max-tokens cap, or nil when none was given.
-func (ra runArgs) tokenPool(cachedWeight float64) *core.TokenPool {
+func (ra runArgs) tokenPool(cfg settings.Run) *core.TokenPool {
 	if ra.maxTokens <= 0 {
 		return nil
 	}
-	return rootPool("run", ra.maxTokens, cachedWeight)
+	return rootPool("run", ra.maxTokens, cfg)
 }
 
 // rootPool is a token pool with no parent that charges cached prompt
-// tokens at cachedWeight (cached_token_weight).
-func rootPool(name string, limit int, cachedWeight float64) *core.TokenPool {
+// tokens at cfg's cached_token_weight and cache writes at its
+// cache_write_weight.
+func rootPool(name string, limit int, cfg settings.Run) *core.TokenPool {
 	p := core.NewTokenPool(name, limit, nil)
-	p.SetCachedWeight(cachedWeight)
+	p.SetCachedWeight(cfg.CachedTokenWeight)
+	p.SetCacheWriteWeight(cfg.CacheWriteWeight)
 	return p
 }
 

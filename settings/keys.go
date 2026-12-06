@@ -12,7 +12,8 @@ const (
 	DefaultMaxTurns          = 50
 	DefaultMaxToolOutput     = 32768
 	DefaultElideAt           = "0.6"
-	DefaultCachedTokenWeight = "0.1" // share of a cached prompt token charged against token budgets
+	DefaultCachedTokenWeight = "0.1"  // share of a cached prompt token charged against token budgets
+	DefaultCacheWriteWeight  = "1.25" // charge per cache-write prompt token (Anthropic's write premium)
 	DefaultKeepToolResults   = 6
 	DefaultApprove           = "never"
 	DefaultCompactReserve    = 16384 // matches core.DefaultCompactReserve
@@ -62,6 +63,7 @@ var Keys = []KeySpec{
 	{Name: "elide_at", Default: DefaultElideAt, Validate: fractionOpen},
 	{Name: "context_max_tokens", Default: strconv.Itoa(DefaultContextMaxTokens), Validate: nonNegativeInt}, // 0 = no cap
 	{Name: "cached_token_weight", Default: DefaultCachedTokenWeight, Validate: fractionOpen},
+	{Name: "cache_write_weight", Default: DefaultCacheWriteWeight, Validate: cacheWriteWeight},
 	{Name: "keep_tool_results", Default: strconv.Itoa(DefaultKeepToolResults), Validate: nonNegativeInt},
 	{Name: "redact_skip_paths", Validate: anyValue},
 	{Name: "compact_reserve_tokens", Default: strconv.Itoa(DefaultCompactReserve), Validate: positiveInt},

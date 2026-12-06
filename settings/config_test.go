@@ -63,6 +63,8 @@ func TestConfig_ValidatesAllKeys(t *testing.T) {
 		{"elide_at", "0", false}, {"elide_at", "1.5", false}, {"elide_at", "0.6", true},
 		{"cached_token_weight", "0", false}, {"cached_token_weight", "1.5", false},
 		{"cached_token_weight", "0.25", true}, {"cached_token_weight", "1", true},
+		{"cache_write_weight", "0.9", false}, {"cache_write_weight", "11", false}, {"cache_write_weight", "NaN", false},
+		{"cache_write_weight", "1", true}, {"cache_write_weight", "2", true},
 		{"keep_tool_results", "-1", false}, {"keep_tool_results", "0", true},
 		{"max_tool_output", "0", false}, {"max_tool_output", "100", true},
 		{"provider", "bogus", false}, {"provider", "openrouter", true},
@@ -116,16 +118,22 @@ func TestConfig_RejectsNaNAndCredentialURLs(t *testing.T) {
 	assert.NotContains(t, err.Error(), "hunter2")
 }
 
-func TestKeys_CachedTokenWeightDefault(t *testing.T) {
+func TestKeys_TokenWeightDefaults(t *testing.T) {
 	env := envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1"})
 	r, err := Resolve(nil, env, Layers{}).Build()
 	assert.NoErr(t, err)
 	assert.Eq(t, r.CachedTokenWeight, 0.1)
+	assert.Eq(t, r.CacheWriteWeight, 1.25)
 
 	env = envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1", "JAS_CACHED_TOKEN_WEIGHT": "0.5"})
 	r, err = Resolve(nil, env, Layers{}).Build()
 	assert.NoErr(t, err)
 	assert.Eq(t, r.CachedTokenWeight, 0.5)
+
+	env = envOf(map[string]string{"JAS_MODEL": "m", "JAS_BASE_URL": "http://x/v1", "JAS_CACHE_WRITE_WEIGHT": "2"})
+	r, err = Resolve(nil, env, Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.CacheWriteWeight, 2.0)
 }
 
 func TestKeys_CompactDefaults(t *testing.T) {
