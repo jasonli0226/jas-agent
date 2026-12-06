@@ -198,9 +198,22 @@ func TestProfileShow_Resolved(t *testing.T) {
 	out, se, code := runJas(t, jasEnv(userHome, "http://127.0.0.1:1"), "profile", "show", "c", "--resolved")
 	ok(t, code == 0, se)
 	assertBefore(t, out, "chain: p → c", "settings:", "max_turns  7  (p)", "AGENTS.md:",
-		"Profile instructions (p AGENTS.md):", "P-RULE", "Profile instructions (c AGENTS.md):", "C-RULE",
+		"Profile instructions (p → c AGENTS.md, merged by section):", "P-RULE", "C-RULE",
 		"skills (2):", "mine  (c)", "sql  (p)", "excluded:", "old  (by c)")
 	assert.Contains(t, out, "model  m2  (c)")
+}
+
+// --resolved warns on every same-heading replacement and on a paragraph a
+// child repeats from its parent (#347).
+func TestProfileShow_ResolvedWarnsOnMerge(t *testing.T) {
+	userHome, _ := chainHome(t,
+		map[string]string{"AGENTS.md": "## Safety\nNever commit secrets or .env files.\n"},
+		map[string]string{"AGENTS.md": "## Safety\nBe careful with secrets.\n\n## Style\nNever commit secrets or .env files.\n"})
+	out, se, code := runJas(t, jasEnv(userHome, "http://127.0.0.1:1"), "profile", "show", "c", "--resolved")
+	ok(t, code == 0, se)
+	assert.Contains(t, out, "Be careful with secrets.")
+	assert.Contains(t, se, `jas: c AGENTS.md: "## Safety" replaces p's section`)
+	assert.Contains(t, se, "jas: c AGENTS.md repeats a paragraph from p: Never commit secrets")
 }
 
 // A key an older jas wrote (farm_bell) is marked in show and left out of

@@ -127,8 +127,10 @@ it shows the active one. `show --resolved` instead resolves the parent chain
 (a chain that does not resolve is a usage error, exit 2) and prints the chain,
 each merged setting (`models.<id>.context_window` included) and the profile it
 comes from, the exact instructions
-text the prompt gets, the effective skills with their profile, and the skills
-a profile excludes. Details: [Profiles](#profiles).
+text the prompt gets (merged by section), the effective skills with their
+profile, and the skills a profile excludes. On stderr it warns on every
+`## ` section a child replaces and on every paragraph a child repeats word
+for word from an ancestor. Details: [Profiles](#profiles).
 
 ### `jas auth`
 
@@ -801,10 +803,24 @@ read at start and on `/profile <name>` (even for the active profile), not on
 `/reload` or `/new`. `jas profile new --extends`, `list` and
 `show --resolved` are under [`jas profile`](#jas-profile).
 
-- Instructions: each profile's `AGENTS.md` goes in, root first, then the
-  project's. Each file is capped at 64 KB on its own, so a chain of three
-  can carry up to 192 KB. `replace_agents: true` drops the parents'
-  `AGENTS.md` text; it affects instructions only.
+- Instructions: the chain's `AGENTS.md` files are merged by section, root
+  first, under one `Profile instructions (base → ds AGENTS.md, merged by
+  section)` heading. A section is a `## ` heading line (outside code
+  fences) and everything up to the next one; `###` and deeper stay inside.
+  A child's section whose heading matches a parent's exactly (case and
+  spacing included) **replaces it whole**, in the parent's place: a weaker
+  restatement of `## Safety` drops the parent's wording, so write children
+  as deltas and leave unchanged sections out. Sections the child does not
+  mention are kept. Everything else a child has (text before its first
+  `## ` heading, which is never replaced, and new sections) follows the
+  parent's text, as before, so a child without `## ` headings reads exactly
+  as it did when the files were joined whole. `jas profile show --resolved` prints the merged text and warns
+  on each replacement and on paragraphs a child repeats word for word. The
+  project's `AGENTS.md` is appended after the merged text, not merged, so a
+  repo file cannot replace a profile section. Each file is capped at 64 KB
+  on its own before the merge. `replace_agents: true` drops the parents'
+  `AGENTS.md` text (a full fork); it affects instructions only. No model
+  merges or rewrites instructions.
 - Skills: project, then the profile, its parent, … the root, then the built-in
   manual; the first skill of a name wins. `exclude` is cumulative along the
   chain and hides a skill from the catalog only; it is not a security
