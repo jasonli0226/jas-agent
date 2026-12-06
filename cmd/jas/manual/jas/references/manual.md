@@ -201,7 +201,9 @@ The chat prints into your terminal's scrollback (no full-screen mode).
 Under the input, a status line shows the active profile, model, approval level, context use,
 token counts and the number of queued messages. While a reply runs, a dim
 spinner line above the input reads `working…`, or `thinking…` while the model
-reasons. Edits and writes show a diff in the approval prompt and under the
+reasons, then the elapsed time and, once a request has returned, the prompt
+tokens this reply has sent so far (`⠋ working… 1m 05s · ↑1.2M`), so a turn
+that keeps growing is visible before it ends. Edits and writes show a diff in the approval prompt and under the
 tool row.
 
 ### Keys

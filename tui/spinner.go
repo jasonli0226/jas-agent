@@ -42,8 +42,8 @@ func (m *Model) onTick() tea.Cmd {
 func (m *Model) animating() bool { return m.running() }
 
 // loader is the dim line above the input while a run is active: a braille
-// spinner, what the run is doing, and how long it has been running. Empty
-// when idle.
+// spinner, what the run is doing, how long it has been running, and the
+// prompt tokens it has sent so far, once there are any. Empty when idle.
 func (m *Model) loader() string {
 	if !m.running() {
 		return ""
@@ -52,8 +52,11 @@ func (m *Model) loader() string {
 	if m.tr.thinking {
 		what = "thinking…"
 	}
-	elapsed := formatElapsed(m.o.Now().Sub(m.run.started))
-	return dimStyle.Render(fmt.Sprintf("%c %s %s", spinnerFrames[m.frame], what, elapsed))
+	line := fmt.Sprintf("%c %s %s", spinnerFrames[m.frame], what, formatElapsed(m.o.Now().Sub(m.run.started)))
+	if sent := m.usage.in - m.run.inAt; sent > 0 {
+		line += " · ↑" + formatTokens(sent)
+	}
+	return dimStyle.Render(line)
 }
 
 // formatElapsed shortens a run duration for the loader: "3s", "1m 05s".

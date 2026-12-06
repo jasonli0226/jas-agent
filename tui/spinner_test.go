@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/providers"
 	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
@@ -105,4 +106,25 @@ func loaderAboveInput(view string) bool {
 		}
 	}
 	return false
+}
+
+// Once a request of this message has reported usage, the loader shows the
+// prompt tokens sent since the message started, so a ballooning turn is
+// visible before it ends (#336).
+func TestChat_LoaderShowsMessageTokens(t *testing.T) {
+	release := make(chan struct{})
+	b := newTestBackend(t,
+		fake.Turn{Text: "a", Usage: providers.Usage{PromptTokens: 5000}},
+		fake.Turn{Calls: []fake.Call{{Name: "ls", Args: `{}`}}, Usage: providers.Usage{PromptTokens: 12000}},
+		fake.Turn{Text: "done", OnEmit: func() { <-release }})
+	c := newTestChat(t, b)
+	c.submit("first")
+	c.pump()
+	c.submit("second")
+	assert.Contains(t, c.view(), "⠋ working… 0s")
+	assert.NotContains(t, c.view(), "0s · ↑")
+	c.pumpUntil(func(tea.Msg) bool { return c.m.usage.in == 17000 })
+	assert.Contains(t, c.view(), "⠋ working… 0s · ↑12.0k")
+	close(release)
+	c.pump()
 }
