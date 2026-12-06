@@ -254,3 +254,11 @@ func TestBlockedCommand_Exported(t *testing.T) {
 	assert.Eq(t, BlockedCommand(p, "cat .env"), blockedCommand(p, "cat .env"))
 	assert.Eq(t, BlockedCommand(p, "echo hi"), false)
 }
+
+// The description steers the model off `cmd | tail`, which hides a failing
+// command's exit status from the loop stop (#334).
+func TestShell_DescriptionWarnsAgainstPipingExitStatusAway(t *testing.T) {
+	d := Shell{}.Description()
+	assert.Contains(t, d, "tail")
+	assert.Contains(t, d, "exit status")
+}

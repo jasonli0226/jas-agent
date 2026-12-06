@@ -164,7 +164,7 @@ type Shell struct{}
 
 func (Shell) Name() string { return "shell" }
 func (Shell) Description() string {
-	return "Run a shell command (" + shellInvocation() + ") in the project root. Returns combined stdout and stderr, and the exit status when non-zero."
+	return "Run a shell command (" + shellInvocation() + ") in the project root. Returns combined stdout and stderr, and the exit status when non-zero. Long output is already cut to a limit, so do not pipe a test or build through tail or head: the pipe hides its exit status."
 }
 func (Shell) Kind() core.Kind { return core.Mutating }
 func (Shell) Schema() json.RawMessage {
