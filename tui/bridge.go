@@ -20,6 +20,11 @@ type (
 	}
 )
 
+// EvNotice is a UI-only event (never logged) that prints its "text" as a
+// dim notice: how the backend reports a provider refusal mid-session
+// without writing to stderr under the inline screen.
+const EvNotice = "chat_notice"
+
 // bridge is the core.UI of one session; it turns UI calls into tea messages.
 type bridge struct {
 	gen  int

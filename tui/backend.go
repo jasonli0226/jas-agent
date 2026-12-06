@@ -42,6 +42,10 @@ type Backend interface {
 	// stores this, not the reference, so requests never carry a provider
 	// prefix.
 	BareModel(ref string) string
+	// EffortNotice says when the model a reference resolves to has a
+	// remembered refusal of the reasoning_effort setting, so its requests
+	// go without it; "" when not.
+	EffortNotice(model string) string
 	SkillNames() []string
 	// MemoryReport is the /memory text: mode, dirs, index size and note counts.
 	MemoryReport() string

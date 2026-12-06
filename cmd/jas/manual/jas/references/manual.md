@@ -1088,6 +1088,11 @@ to retry sooner.
   for the rest of the process (other values are still sent). Later runs
   and chat sessions on that endpoint drop the same value up front (`jas run`
   warns).
+- In the chat these warnings are notices in the scrollback, not stderr: a
+  refusal mid-reply prints one when it happens, and a remembered effort
+  refusal prints one when a session opens or resumes, or when `/model`
+  switches to that model (`model M refused reasoning_effort "off" on <date>
+  (<reason>); sending none`).
 - On OpenRouter, `jas run` also checks the model id before the session
   opens: an id in the built-in catalog passes; any other is looked up in
   OpenRouter's model list (`GET /models`, cached for 24 hours in

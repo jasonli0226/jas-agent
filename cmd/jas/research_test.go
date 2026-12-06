@@ -136,7 +136,7 @@ func TestResearchFactory_SessionConfig(t *testing.T) {
 	e := testEnv(t)
 	e.cfg.BaseURL = url
 	b := &chatBackend{e: e}
-	prov, err := b.provider(e.cfg.Provider, url)
+	prov, err := b.provider(e.cfg.Provider, url, core.NewQuietUI())
 	assert.NoErr(t, err)
 	f := b.researchFactory(prov, func() string { return "m" }, testGate())
 	dir := t.TempDir()

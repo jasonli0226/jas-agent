@@ -26,13 +26,26 @@ func (b *chatBackend) providerFor(model string) (name, baseURL, bare string, err
 	return name, baseURL, bare, err
 }
 
-// provider builds the Chat Completions client for a resolved provider.
-func (b *chatBackend) provider(name, baseURL string) (providers.Provider, error) {
+// provider builds the Chat Completions client for a resolved provider. Its
+// refusal warnings go to ui as notices: a stderr write would tear the
+// inline screen. They fire on the request's goroutine, never in Update.
+func (b *chatBackend) provider(name, baseURL string, ui core.UI) (providers.Provider, error) {
 	key, _, err := settings.ResolveKey(name, os.Getenv, b.e.auth)
 	if err != nil {
 		return nil, err
 	}
-	return newProvider(b.e.home, baseURL, key, providers.CacheMode(b.e.cfg.PromptCache), b.e.red.Redact, nil), nil
+	warn := func(s string) { ui.Event(tui.EvNotice, map[string]any{"text": s}) }
+	return newProvider(b.e.home, baseURL, key, providers.CacheMode(b.e.cfg.PromptCache), b.e.red.Redact, warn), nil
+}
+
+// EffortNotice says when model has a remembered refusal of the
+// reasoning_effort setting on the endpoint it resolves to; "" when not.
+func (b *chatBackend) EffortNotice(model string) string {
+	_, baseURL, bare, err := b.providerFor(model)
+	if err != nil {
+		return ""
+	}
+	return effortNotice(loadRejects(b.e.home, time.Now()), baseURL, bare, b.e.cfg.ReasoningEffort)
 }
 
 // NewSession starts a session in a new directory under <home>/sessions.
@@ -41,7 +54,7 @@ func (b *chatBackend) NewSession(model string, ui core.UI, gate core.Gate) (*tui
 	if err != nil {
 		return nil, err
 	}
-	prov, err := b.provider(provName, baseURL)
+	prov, err := b.provider(provName, baseURL, ui)
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +76,9 @@ func (b *chatBackend) NewSession(model string, ui core.UI, gate core.Gate) (*tui
 	}
 	live := b.live(provName, path, model, log, s, c.Budget, rec, tk, nil)
 	live.Notices = memNotices
+	if n := b.EffortNotice(model); n != "" {
+		live.Notices = append(live.Notices, n)
+	}
 	return live, nil
 }
 
@@ -97,7 +113,7 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	if err != nil {
 		return nil, nil, errors.Join(err, log.Close())
 	}
-	prov, err := b.provider(provName, baseURL) // resume picks the recorded model's provider
+	prov, err := b.provider(provName, baseURL, ui) // resume picks the recorded model's provider
 	if err != nil {
 		return nil, nil, errors.Join(err, log.Close())
 	}
@@ -113,6 +129,9 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	notices := append(slices.Clone(st.Notices), memNotices...)
 	if notice != "" {
 		notices = append(notices, notice)
+	}
+	if n := b.EffortNotice(model); n != "" {
+		notices = append(notices, n)
 	}
 	if active := b.e.activeProfile(); st.Profile != "" && st.Profile != active {
 		notices = append(notices, fmt.Sprintf("session was on profile %q; continuing on %q", st.Profile, active))

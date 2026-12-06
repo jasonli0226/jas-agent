@@ -56,6 +56,10 @@ func (m *Model) setModel(name string) tea.Cmd {
 		m.tipWindow(bare, known)
 	}
 	live := m.live
+	lines := []string{"model " + name}
+	if n := m.b.EffortNotice(name); n != "" {
+		lines = append(lines, n)
+	}
 	return tea.Batch(
 		func() tea.Msg {
 			if err := live.Session.SetModel(bare); err != nil {
@@ -63,7 +67,7 @@ func (m *Model) setModel(name string) tea.Cmd {
 			}
 			return nil
 		},
-		m.notice("model "+name),
+		m.notice(lines...),
 	)
 }
 

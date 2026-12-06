@@ -114,6 +114,9 @@ func (m *Model) startCompact(focus string) tea.Cmd {
 // and compaction rows.
 func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 	switch msg.typ {
+	case EvNotice:
+		text, _ := msg.data["text"].(string)
+		return m.notice(text)
 	case core.EvUsage:
 		m.usage.prompt = intField(msg.data, "prompt_tokens")
 		m.usage.in += m.usage.prompt
