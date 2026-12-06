@@ -56,6 +56,7 @@ type activeRun struct {
 	done    chan struct{} // closed when the work returns
 	compact bool          // a /compact, which prints its own result line
 	started time.Time     // when spawn began; drives the loader elapsed
+	inAt    int           // usage.in when spawn began; the loader shows what the run added
 }
 
 func (m *Model) running() bool { return m.run != nil }
@@ -64,7 +65,7 @@ func (m *Model) running() bool { return m.run != nil }
 // ctx and posts the message it returns.
 func (m *Model) spawn(compact bool, work func(context.Context) tea.Msg) {
 	ctx, cancel := context.WithCancel(context.Background())
-	r := &activeRun{cancel: cancel, done: make(chan struct{}), compact: compact, started: m.o.Now()}
+	r := &activeRun{cancel: cancel, done: make(chan struct{}), compact: compact, started: m.o.Now(), inAt: m.usage.in}
 	m.run = r
 	m.frame = 0 // the loader starts from the first frame
 	send := m.send
@@ -286,6 +287,9 @@ func runNotice(res core.TurnResult) string {
 	reason := core.Sanitize(res.Reason)
 	switch res.Status {
 	case "ok":
+		if strings.HasPrefix(res.Reason, core.WaitingPrefix) {
+			return "stopped: " + reason
+		}
 		return ""
 	case "interrupted":
 		return "interrupted"

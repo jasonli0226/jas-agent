@@ -50,7 +50,8 @@ modifier), a paste over 10 lines or 1000 chars shows as one
 `[paste #N +L lines]` marker (Backspace/Delete removes it whole; sent in
 full), Up/Down recalls input, `/` opens the command menu (Tab completes).
 While a reply runs, a dim spinner line above the input shows the run in
-progress (`working…`, or `thinking…` while the model reasons).
+progress (`working…`, or `thinking…` while the model reasons), the elapsed
+time, and the prompt tokens the reply has sent so far (`↑1.2M`).
 A start banner (version, key hints, the active `[Profile]`, loaded context files and skills; a
 context file the trust decision declined is marked `not loaded`; the active
 profile's `AGENTS.md`, loaded before the project's, is listed first) shows

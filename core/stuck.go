@@ -10,7 +10,9 @@ import (
 
 // Loop stop (#333, #340): a model that repeats a call with the same result,
 // or keeps hitting denials (policy refusals, or the user's "no"), gets one note in the tool results; if it
-// carries on, the user message ends as stuck.
+// carries on, the user message ends as stuck. A model that only polls
+// background tasks gets a note too, and then the message ends as waiting
+// (#336): their results arrive on their own.
 
 // Thresholds per user message.
 const (
@@ -18,21 +20,46 @@ const (
 	stuckRepeatStop = 5 // ... stop
 	stuckDenyNote   = 3 // denied results in a row: note
 	stuckDenyStop   = 6 // ... stop
+	stuckPollNote   = 3 // poll-only batches in a row: note
+	stuckPollStop   = 6 // ... end as waiting
 )
 
 // Verdict kinds (the loop_note event's kind).
 const (
 	stuckKindRepeat = "repeat"
 	stuckKindDenied = "denied"
+	stuckKindPoll   = "poll"
 )
 
 // StuckPrefix starts every reason the loop stop ends a message with.
 const StuckPrefix = "stuck: "
 
-// stuckDenyKey is the denial streak's entry in stuckDetector.notedAt.
-const stuckDenyKey = "\x00denied"
+// WaitingPrefix starts the reason a message ends with when the model only
+// polled background tasks. Such a message ends ok, not stuck.
+const WaitingPrefix = "waiting: "
+
+// stuckDenyKey and stuckPollKey are the streaks' entries in
+// stuckDetector.notedAt.
+const (
+	stuckDenyKey = "\x00denied"
+	stuckPollKey = "\x00poll"
+)
 
 var digitsRe = regexp.MustCompile(`[0-9]+`)
+
+// exitStatusRe matches ExitStatusNote at the end of a shell result.
+var exitStatusRe = regexp.MustCompile(`\n\[exit status -?[0-9]+\]$`)
+
+// ExitStatusNote is what the shell tool appends to the output of a command
+// that exits non-zero. The result is not an error, but the loop stop counts
+// it as a failing call.
+func ExitStatusNote(code int) string { return fmt.Sprintf("\n[exit status %d]", code) }
+
+// failing reports whether a non-denied result counts toward repeats: an
+// error, or a shell command that exited non-zero.
+func failing(call, result providers.ContentBlock, status string) bool {
+	return status == statusError || call.Name == "shell" && exitStatusRe.MatchString(result.Text)
+}
 
 // stuckVerdict is what one tool batch adds: a note for the model (Kind and
 // Count describe it), and/or the reason to stop ("" = carry on).
@@ -44,8 +71,8 @@ type stuckVerdict struct {
 }
 
 // stuckDetector counts, over one user message, identical failing calls with
-// the same normalized result and consecutive denials. Successful results
-// never count: polling a task or re-checking status while waiting, or a
+// the same normalized result and consecutive denials. A shell command that
+// exits non-zero is failing too. Successful results never count: polling a task or re-checking status while waiting, or a
 // passing test after each edit, is legitimate. A stop needs a note delivered
 // in an earlier batch, so the model is always warned once first.
 //
@@ -58,6 +85,7 @@ type stuckDetector struct {
 	counts  map[string]int // repeat key → failing calls seen
 	notedAt map[string]int // repeat key or stuckDenyKey → batch of its note
 	streak  int            // consecutive denied results
+	polls   int            // consecutive poll-only batches
 }
 
 // observe feeds one batch: calls and their results and statuses, in call
@@ -68,6 +96,7 @@ func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuse
 	}
 	d.batches++
 	var v stuckVerdict
+	d.observePolls(&v, calls, statuses)
 	for i, r := range results {
 		var call providers.ContentBlock
 		if i < len(calls) {
@@ -85,7 +114,7 @@ func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuse
 		}
 		d.streak = 0
 		delete(d.notedAt, stuckDenyKey)
-		if statuses[i] != statusError {
+		if !failing(call, r, statuses[i]) {
 			continue
 		}
 		key := repeatKey(call, r.Text)
@@ -100,6 +129,39 @@ func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuse
 			stuckKindRepeat)
 	}
 	return v
+}
+
+// observePolls counts a batch made only of successful task_status and
+// task_output calls toward the poll streak; any other batch resets it.
+func (d *stuckDetector) observePolls(v *stuckVerdict, calls []providers.ContentBlock, statuses []string) {
+	if !pollOnly(calls, statuses) {
+		d.polls = 0
+		delete(d.notedAt, stuckPollKey)
+		return
+	}
+	d.polls++
+	d.hit(v, stuckPollKey, d.polls, stuckPollNote, stuckPollStop,
+		func() string {
+			return "[jas] Background tasks report on their own when they finish; polling them only grows the context. End your turn now and say what you are waiting for: the results will be delivered to you."
+		},
+		func() string {
+			return fmt.Sprintf(WaitingPrefix+"%d polls of background tasks; their results arrive on their own", d.polls)
+		},
+		stuckKindPoll)
+}
+
+// pollOnly reports whether every call in a batch is a successful
+// task_status or task_output.
+func pollOnly(calls []providers.ContentBlock, statuses []string) bool {
+	if len(calls) == 0 || len(calls) != len(statuses) {
+		return false
+	}
+	for i, c := range calls {
+		if c.Name != TaskStatusTool && c.Name != TaskOutputTool || statuses[i] != statusOK {
+			return false
+		}
+	}
+	return true
 }
 
 // hit applies one counter's thresholds to v: the first note of the batch,

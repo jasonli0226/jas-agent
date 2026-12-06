@@ -201,7 +201,9 @@ The chat prints into your terminal's scrollback (no full-screen mode).
 Under the input, a status line shows the active profile, model, approval level, context use,
 token counts and the number of queued messages. While a reply runs, a dim
 spinner line above the input reads `working…`, or `thinking…` while the model
-reasons. Edits and writes show a diff in the approval prompt and under the
+reasons, then the elapsed time and, once a request has returned, the prompt
+tokens this reply has sent so far (`⠋ working… 1m 05s · ↑1.2M`), so a turn
+that keeps growing is visible before it ends. Edits and writes show a diff in the approval prompt and under the
 tool row.
 
 ### Keys
@@ -586,18 +588,27 @@ watched for two loops that burn tokens without progress:
 - **Repeats:** the same failing tool call with the same error. Errors are
   compared with digit runs ignored (timings, counts); the same call with a
   different error is progress, and successful results never count (polling
-  a background task or re-checking status while waiting is fine). The same
-  failure after an edit still repeats. The third repeat of a call gets a
+  a background task or re-checking status while waiting is fine). A
+  `shell` command that exits non-zero counts as failing, so rerunning the
+  same failing test is a repeat; piping it (`go test … | tail`) hides the
+  exit status and the run does not count. The same failure after an edit
+  still repeats. The third repeat of a call gets a
   note; the fifth ends the message.
 - **Denials:** denied calls in a row — policy refusals (see above) or a
   "no" at the approval prompt; any other result resets the run. The third
   gets a note; the sixth ends the message.
+- **Polling** (chat only): tool batches made only of successful
+  `task_status` / `task_output` calls, in a row; any other call resets the
+  run. Background tasks report on their own, so the third such batch gets
+  a note telling the agent to end its turn, and the sixth ends the message
+  with status `ok` and a reason starting `waiting:`. The chat prints
+  `stopped: waiting: …`; the results arrive per `auto_continue_tasks`.
 
 The note is appended to that tool-results message (event `loop_note`) and
 asks the agent to change approach or stop and report. A stop always comes
 after a note in an earlier request. With `--wrap-up`, the stop is one last
 request with tools off asking for the final answer and what blocked it
-(`wrap_up` reason `stuck`); either way the message ends with status
+(`wrap_up` reason `stuck`); either way a repeat or denial stop ends with status
 `turn_cap`, exit 4, and a reason starting `stuck:`, e.g.
 `stuck: 6 denied calls in a row`. Counters start fresh with each message,
 and a steering message typed while the agent works clears a pending stop.
@@ -1098,7 +1109,7 @@ one bumps `v`.
 | `tool_started` | tool, call_id, args, mutating |
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); only when someone was asked, not for calls the approve level or a standing grant lets through |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
-| `loop_note` | kind (`repeat` \| `denied`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, or gets 3 denials in a row; see [Loop stop](#loop-stop) |
+| `loop_note` | kind (`repeat` \| `denied` \| `poll`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, gets 3 denials in a row, or only polls background tasks 3 times in a row; see [Loop stop](#loop-stop) |
 | `elided` | count, tokens_before, tokens_after |
 | `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens, prompt_tokens_last |
 | `model_changed` | model, provider, base_url |

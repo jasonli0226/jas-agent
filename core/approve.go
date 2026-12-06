@@ -168,8 +168,13 @@ func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) str
 	return s
 }
 
-// TaskShellTool is the tool that starts a background shell job.
-const TaskShellTool = "task_shell"
+// Background task tools: TaskShellTool starts a shell job; TaskStatusTool
+// and TaskOutputTool check on running tasks.
+const (
+	TaskShellTool  = "task_shell"
+	TaskStatusTool = "task_status"
+	TaskOutputTool = "task_output"
+)
 
 // ShellTool reports whether name runs a shell command: shell, or task_shell,
 // which gates, grants and summarizes the same way.

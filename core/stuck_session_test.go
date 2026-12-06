@@ -161,3 +161,35 @@ func TestReplay_LoopNote(t *testing.T) {
 	got, _ := json.Marshal(st.Messages)
 	assert.Eq(t, string(got), string(want))
 }
+
+// pollTool stands in for task_status: it always succeeds.
+type pollTool struct{}
+
+func (pollTool) Name() string            { return core.TaskStatusTool }
+func (pollTool) Description() string     { return "poll" }
+func (pollTool) Kind() core.Kind         { return core.ReadOnly }
+func (pollTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (pollTool) Call(context.Context, core.ExecPolicy, json.RawMessage) (core.Result, error) {
+	return core.Result{Output: "#1 shell running"}, nil
+}
+
+// Six poll-only turns end the message ok, as waiting, with no further
+// request (#336).
+func TestRun_PollingEndsAsWaiting(t *testing.T) {
+	poll := fake.Call{Name: core.TaskStatusTool, Args: `{"id":1}`}
+	var turns []fake.Turn
+	for i := 0; i < 6; i++ {
+		turns = append(turns, fake.Turn{Calls: []fake.Call{poll}})
+	}
+	r := newRig(t, append(turns, fake.Turn{Text: "never sent"}), pollTool{})
+	r.cfg.LoopStop = true
+	_, err := core.Run(context.Background(), r.cfg)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(r.prov.Requests), 6)
+	notes := eventsOf(r.events(t), "loop_note")
+	assert.Eq(t, len(notes), 1)
+	assert.Eq(t, notes[0]["kind"], "poll")
+	ended := eventsOf(r.events(t), "turn_ended")
+	assert.Eq(t, ended[0]["status"], "ok")
+	assert.Eq(t, ended[0]["reason"], core.WaitingPrefix+"6 polls of background tasks; their results arrive on their own")
+}
