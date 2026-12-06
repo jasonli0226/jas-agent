@@ -408,13 +408,15 @@ func TestOpenAI_ErrorNeverContainsKey(t *testing.T) {
 	assert.Contains(t, he.Body, "[REDACTED]")
 }
 
-func TestOpenAI_CachedTokens(t *testing.T) {
+func TestOpenAI_UsageDetails(t *testing.T) {
 	cases := []struct {
 		name, usage string
 		want        Usage
 	}{
-		{"with cache", `{"prompt_tokens":100,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":80}}`, Usage{100, 5, 80}},
-		{"no details", `{"prompt_tokens":100,"completion_tokens":5}`, Usage{100, 5, 0}},
+		{"with cache", `{"prompt_tokens":100,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":80}}`, Usage{PromptTokens: 100, CompletionTokens: 5, CachedTokens: 80}},
+		{"no details", `{"prompt_tokens":100,"completion_tokens":5}`, Usage{PromptTokens: 100, CompletionTokens: 5}},
+		{"cache write", `{"prompt_tokens":100,"completion_tokens":5,"prompt_tokens_details":{"cached_tokens":0,"cache_write_tokens":90}}`, Usage{PromptTokens: 100, CompletionTokens: 5, CacheWriteTokens: 90}},
+		{"reasoning", `{"prompt_tokens":100,"completion_tokens":500,"completion_tokens_details":{"reasoning_tokens":480}}`, Usage{PromptTokens: 100, CompletionTokens: 500, ReasoningTokens: 480}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

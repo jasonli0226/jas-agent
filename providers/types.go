@@ -64,9 +64,13 @@ type Request struct {
 	ReasoningEffort string
 }
 
-// Usage reports token counts for a request.
+// Usage reports token counts for a request. CachedTokens (read from the
+// prompt cache) and CacheWriteTokens (written to it) are parts of
+// PromptTokens; ReasoningTokens (hidden thinking) is part of
+// CompletionTokens.
 type Usage struct {
 	PromptTokens, CompletionTokens, CachedTokens int
+	CacheWriteTokens, ReasoningTokens            int
 }
 
 // ToolCallDelta is a fragment of a streamed tool call. ID and Name usually

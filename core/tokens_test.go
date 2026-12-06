@@ -83,21 +83,25 @@ func TestSession_TurnResultNamesRefusingPool(t *testing.T) {
 
 func TestChargeTokens(t *testing.T) {
 	cases := []struct {
-		name   string
-		u      providers.Usage
-		weight float64
-		want   int
+		name          string
+		u             providers.Usage
+		weight, write float64
+		want          int
 	}{
-		{"no cache", providers.Usage{PromptTokens: 1000, CompletionTokens: 50}, 0.1, 1050},
-		{"cached", providers.Usage{PromptTokens: 1000, CachedTokens: 900, CompletionTokens: 50}, 0.1, 240},
-		{"weight 1", providers.Usage{PromptTokens: 1000, CachedTokens: 900, CompletionTokens: 50}, 1, 1050},
-		{"cached above prompt", providers.Usage{PromptTokens: 1000, CachedTokens: 5000, CompletionTokens: 50}, 0.1, 150},
-		{"negative cached", providers.Usage{PromptTokens: 1000, CachedTokens: -5, CompletionTokens: 50}, 0.1, 1050},
-		{"rounds half up", providers.Usage{PromptTokens: 10, CachedTokens: 5}, 0.1, 6},
+		{"no cache", providers.Usage{PromptTokens: 1000, CompletionTokens: 50}, 0.1, 1.25, 1050},
+		{"cached", providers.Usage{PromptTokens: 1000, CachedTokens: 900, CompletionTokens: 50}, 0.1, 1.25, 240},
+		{"weight 1", providers.Usage{PromptTokens: 1000, CachedTokens: 900, CompletionTokens: 50}, 1, 1.25, 1050},
+		{"cached above prompt", providers.Usage{PromptTokens: 1000, CachedTokens: 5000, CompletionTokens: 50}, 0.1, 1.25, 150},
+		{"negative cached", providers.Usage{PromptTokens: 1000, CachedTokens: -5, CompletionTokens: 50}, 0.1, 1.25, 1050},
+		{"rounds half up", providers.Usage{PromptTokens: 10, CachedTokens: 5}, 0.1, 1.25, 6},
+		{"cache write", providers.Usage{PromptTokens: 1000, CacheWriteTokens: 800, CompletionTokens: 50}, 0.1, 1.25, 1250},
+		{"read and write", providers.Usage{PromptTokens: 1000, CachedTokens: 500, CacheWriteTokens: 400, CompletionTokens: 50}, 0.1, 1.25, 700},
+		{"write above uncached", providers.Usage{PromptTokens: 1000, CachedTokens: 900, CacheWriteTokens: 5000}, 0.1, 1.25, 215},
+		{"negative write", providers.Usage{PromptTokens: 1000, CacheWriteTokens: -5}, 0.1, 1.25, 1000},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			assert.Eq(t, core.ChargeTokens(c.u, c.weight), c.want)
+			assert.Eq(t, core.ChargeTokens(c.u, c.weight, c.write), c.want)
 		})
 	}
 }
@@ -113,6 +117,32 @@ func TestTokenPool_SettleUsageUsesRootWeight(t *testing.T) {
 	r.SettleUsage(cachedUsage)
 	assert.Eq(t, child.Used(), 240)
 	assert.Eq(t, root.Used(), 240)
+}
+
+var writeUsage = providers.Usage{PromptTokens: 1000, CacheWriteTokens: 800, CompletionTokens: 50}
+
+func TestTokenPool_SettleUsageUsesRootWriteWeight(t *testing.T) {
+	root := core.NewTokenPool("parent", 0, nil)
+	root.SetCacheWriteWeight(1.25)
+	child := core.NewTokenPool("part/a", 0, root)
+	r, err := child.Reserve(1050)
+	assert.NoErr(t, err)
+	r.SettleUsage(writeUsage)
+	assert.Eq(t, child.Used(), 1250)
+	assert.Eq(t, root.Used(), 1250)
+}
+
+// An unset or out-of-range write weight charges cache writes at 1, like
+// any other prompt token.
+func TestTokenPool_SettleUsageBadWriteWeightIsOne(t *testing.T) {
+	for _, w := range []float64{0, math.NaN(), math.Inf(1), 0.5, 11} {
+		p := core.NewTokenPool("run", 0, nil)
+		p.SetCacheWriteWeight(w)
+		r, err := p.Reserve(1050)
+		assert.NoErr(t, err)
+		r.SettleUsage(writeUsage)
+		assert.Eq(t, p.Used(), 1050)
+	}
 }
 
 func TestTokenPool_SettleUsageUnsetWeightIsFull(t *testing.T) {
@@ -147,4 +177,25 @@ func TestSession_CachedTokensChargedAtWeight(t *testing.T) {
 	_, err = s.Send(context.Background(), "hi")
 	assert.NoErr(t, err)
 	assert.Eq(t, pool.Used(), 240)
+}
+
+// usage events carry reasoning and cache-write counts only when the
+// provider reported them, so older logs and plain providers look the same.
+func TestSession_UsageEventDetails(t *testing.T) {
+	r := newRig(t, []fake.Turn{
+		{Text: "a", Usage: providers.Usage{PromptTokens: 100, CompletionTokens: 500, ReasoningTokens: 480, CacheWriteTokens: 90}},
+		{Text: "b", Usage: providers.Usage{PromptTokens: 100, CompletionTokens: 5}},
+	})
+	s := newSession(t, r)
+	ctx := context.Background()
+	send(t, s, ctx, "one")
+	send(t, s, ctx, "two")
+	usage := eventsOf(r.events(t), "usage")
+	assert.Eq(t, len(usage), 2)
+	assert.Eq[any](t, usage[0]["reasoning_tokens"], float64(480))
+	assert.Eq[any](t, usage[0]["cache_write_tokens"], float64(90))
+	_, hasReasoning := usage[1]["reasoning_tokens"]
+	_, hasWrite := usage[1]["cache_write_tokens"]
+	assert.Eq(t, hasReasoning, false)
+	assert.Eq(t, hasWrite, false)
 }

@@ -286,15 +286,25 @@ func (s *Session) recordUsage(m *msgState, u providers.Usage) {
 	m.usage = addUsage(m.usage, u)
 	m.lastPrompt = u.PromptTokens // the turn's last usage-bearing request (#315)
 	s.usage = addUsage(s.usage, u)
-	s.note(s.c.Log.Append(EvUsage, map[string]any{
+	data := map[string]any{
 		"prompt_tokens": u.PromptTokens, "completion_tokens": u.CompletionTokens, "cached_tokens": u.CachedTokens,
-	}))
+	}
+	// Only when reported, so plain providers' events keep their shape.
+	if u.CacheWriteTokens > 0 {
+		data["cache_write_tokens"] = u.CacheWriteTokens
+	}
+	if u.ReasoningTokens > 0 {
+		data["reasoning_tokens"] = u.ReasoningTokens
+	}
+	s.note(s.c.Log.Append(EvUsage, data))
 }
 
 func addUsage(a, b providers.Usage) providers.Usage {
 	a.PromptTokens += b.PromptTokens
 	a.CompletionTokens += b.CompletionTokens
 	a.CachedTokens += b.CachedTokens
+	a.CacheWriteTokens += b.CacheWriteTokens
+	a.ReasoningTokens += b.ReasoningTokens
 	return a
 }
 

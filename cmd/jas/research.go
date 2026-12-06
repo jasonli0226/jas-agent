@@ -5,6 +5,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/tasks"
 	"github.com/jasonli0226/jas-agent/tools"
 )
@@ -56,7 +57,7 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 			Exec: exec, Log: log, UI: core.NewQuietUI(), MaxTurns: cfg.MaxTurns,
 			Meta:      map[string]any{"task_id": spec.ID, "kind": "research"},
 			MaxOutput: cfg.MaxOutputTokens, ReasoningEffort: cfg.ReasoningEffort,
-			Tokens: researchPool(cfg.CachedTokenWeight),
+			Tokens: researchPool(cfg),
 			WrapUp: true,
 		})
 		if err != nil {
@@ -72,7 +73,7 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 }
 
 // researchPool is a researcher's own token budget, tasks.ResearchTokens,
-// charging cached prompt tokens at cachedWeight like jas run's.
-func researchPool(cachedWeight float64) *core.TokenPool {
-	return rootPool("research", tasks.ResearchTokens, cachedWeight)
+// charging cached and cache-write prompt tokens like jas run's.
+func researchPool(cfg settings.Run) *core.TokenPool {
+	return rootPool("research", tasks.ResearchTokens, cfg)
 }

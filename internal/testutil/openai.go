@@ -91,7 +91,8 @@ func writeTurn(w http.ResponseWriter, r *http.Request, turn fake.Turn) {
 	chunk(delta(map[string]any{}, reason))
 	chunk(map[string]any{"choices": []any{}, "usage": map[string]any{
 		"prompt_tokens": turn.Usage.PromptTokens, "completion_tokens": turn.Usage.CompletionTokens,
-		"prompt_tokens_details": map[string]any{"cached_tokens": turn.Usage.CachedTokens},
+		"prompt_tokens_details":     map[string]any{"cached_tokens": turn.Usage.CachedTokens, "cache_write_tokens": turn.Usage.CacheWriteTokens},
+		"completion_tokens_details": map[string]any{"reasoning_tokens": turn.Usage.ReasoningTokens},
 	}})
 	fmt.Fprint(w, "data: [DONE]\n\n")
 	if fl != nil {

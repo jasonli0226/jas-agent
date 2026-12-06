@@ -251,11 +251,11 @@ func TestResearchFactory_FollowsModelSwitch(t *testing.T) {
 }
 
 func TestResearchPool_WeighsCachedTokens(t *testing.T) {
-	p := researchPool(0.1)
+	p := researchPool(settings.Run{CachedTokenWeight: 0.1, CacheWriteWeight: 1.25})
 	r, err := p.Reserve(1)
 	assert.NoErr(t, err)
-	r.SettleUsage(providers.Usage{PromptTokens: 1000, CachedTokens: 1000, CompletionTokens: 10})
-	assert.Eq(t, p.Used(), 110)
+	r.SettleUsage(providers.Usage{PromptTokens: 1000, CachedTokens: 600, CacheWriteTokens: 400, CompletionTokens: 10})
+	assert.Eq(t, p.Used(), 570)
 }
 
 // The factory runs on a researcher's starter (a tool call or /bg) while
