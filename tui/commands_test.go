@@ -283,6 +283,22 @@ func TestChat_Cost(t *testing.T) {
 	assert.Contains(t, out, "last turn: in 2000 · out 10 tokens")
 }
 
+// A provider notice (a refused reasoning_effort) prints as a dim notice.
+func TestChat_ProviderNoticePrints(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	c.update(eventMsg{gen: c.m.gen, typ: EvNotice, data: map[string]any{"text": `model m refused reasoning_effort "off"`}})
+	assert.Contains(t, c.printedText(), `model m refused reasoning_effort "off"`)
+}
+
+// /model to a model with a remembered effort refusal says so.
+func TestChat_ModelSwitchNoticesEffortRefusal(t *testing.T) {
+	b := newTestBackend(t)
+	b.effortNotice = `model m2 refused reasoning_effort "off" on 2026-12-01 (mandatory); sending none`
+	c := newTestChat(t, b)
+	c.submit("/model m2")
+	assert.Contains(t, c.printedText(), `model m2 refused reasoning_effort "off"`)
+}
+
 func TestChat_AllowedRemovesGrant(t *testing.T) {
 	b := newTestBackend(t, shellTurn("echo hi"), fake.Turn{Text: "ok"})
 	c := newTestChatOpts(t, b, Options{Level: core.ShellOnly})

@@ -49,6 +49,7 @@ type testBackend struct {
 	windowGuess   bool                   // Window reports the window as unknown
 	maxTurns      int                    // per-message turn cap; 0 = default
 	provider      string                 // what ProviderOf reports; "" is unknown, so /model never refuses
+	effortNotice  string                 // what EffortNotice reports for every model
 	keep          int                    // compaction keep tokens; 0 is core.DefaultCompactKeep
 	ctxFiles      []ContextFile          // the start banner's [Context] rows; nil hides the section
 	closes        atomic.Int32           // calls to Live.Close, across all sessions; Close runs from tea commands
@@ -218,6 +219,8 @@ func (b *testBackend) SetDefaultModel(name string) error {
 
 // BareModel mirrors the real backend: a known provider prefix is stripped,
 // anything else is already a bare id.
+func (b *testBackend) EffortNotice(string) string { return b.effortNotice }
+
 func (b *testBackend) BareModel(ref string) string {
 	if name, rest, found := strings.Cut(ref, "/"); found {
 		switch name {

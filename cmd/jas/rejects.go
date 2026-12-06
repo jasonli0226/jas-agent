@@ -147,6 +147,19 @@ func newProvider(home, baseURL, key string, cache providers.CacheMode, redact fu
 	return p
 }
 
+// effortNotice says that model refused effort at baseURL, as remembered in
+// s, so requests go without it; "" when effort is unset or not refused.
+func effortNotice(s rejectStore, baseURL, model, effort string) string {
+	if effort == "" {
+		return ""
+	}
+	r, ok := s.Efforts[rejectKey(baseURL, model, effort)]
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("model %s refused reasoning_effort %q on %s (%s); sending none", model, effort, r.At.Format(time.DateOnly), r.Reason)
+}
+
 // checkModel runs before jas run opens its log. A model the endpoint
 // refused within rejectTTL, or an id OpenRouter does not list, is a usage
 // error; a remembered effort refusal drops the effort up front.
@@ -157,10 +170,8 @@ func (e *env) checkModel(ctx context.Context, p *providers.OpenAI) error {
 		return usageErr("model %q was refused by %s on %s: %s (remembered in %s for %s; delete the entry to retry sooner)",
 			model, baseURL, r.At.Format(time.DateOnly), r.Reason, filepath.Join(e.home, rejectsFile), rejectTTL)
 	}
-	if effort := e.cfg.ReasoningEffort; effort != "" {
-		if r, ok := s.Efforts[rejectKey(baseURL, model, effort)]; ok { // newProvider already skips it
-			e.warn(fmt.Sprintf("model %s refused reasoning_effort %q on %s (%s); sending none", model, effort, r.At.Format(time.DateOnly), r.Reason))
-		}
+	if n := effortNotice(s, baseURL, model, e.cfg.ReasoningEffort); n != "" { // newProvider already skips it
+		e.warn(n)
 	}
 	if !isOpenRouter(baseURL) {
 		return nil
