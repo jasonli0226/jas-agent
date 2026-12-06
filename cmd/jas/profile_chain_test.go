@@ -70,7 +70,18 @@ func TestRun_FlatProfilePromptUnchanged(t *testing.T) {
 func TestRun_ChainAgentsOrder(t *testing.T) {
 	userHome, _ := chainHome(t, map[string]string{"AGENTS.md": "PARENT-7102"}, map[string]string{"AGENTS.md": "CHILD-7103"})
 	sys, _ := chainPrompt(t, userHome)
-	assertBefore(t, sys, "Profile instructions (p AGENTS.md):", "PARENT-7102", "Profile instructions (c AGENTS.md):", "CHILD-7103")
+	assertBefore(t, sys, "Profile instructions (p → c AGENTS.md, merged by section):", "PARENT-7102", "CHILD-7103")
+}
+
+// The prompt merges the chain by section: the child's ## Testing replaces
+// the parent's, and the parent's ## Safety it did not mention stays (#347).
+func TestRun_ChainAgentsMergeBySection(t *testing.T) {
+	userHome, _ := chainHome(t,
+		map[string]string{"AGENTS.md": "## Safety\nSAFETY-7104\n\n## Testing\nPARENT-TEST-7105\n"},
+		map[string]string{"AGENTS.md": "## Testing\nCHILD-TEST-7106\n"})
+	sys, _ := chainPrompt(t, userHome)
+	assertBefore(t, sys, "## Safety", "SAFETY-7104", "## Testing", "CHILD-TEST-7106")
+	assert.NotContains(t, sys, "PARENT-TEST-7105")
 }
 
 func TestRun_ReplaceAgentsDropsParent(t *testing.T) {

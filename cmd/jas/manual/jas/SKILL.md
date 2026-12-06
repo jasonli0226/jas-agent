@@ -108,8 +108,9 @@ global and project config (no endpoint keys, no `profile`), and its
 the flag or env is a usage error; from config it warns and uses `default`.
 `/resume` stays on the chat's active profile (the notice names the recorded
 one when it differs); a profile may `extends` one parent through
-`profile.yaml` (chain of at most 3; settings child-wins, skills child first;
-see `jas profile show --resolved`).
+`profile.yaml` (chain of at most 3; settings child-wins, skills child first,
+`AGENTS.md` merged by `## ` section with a child's same-heading section
+replacing the parent's; see `jas profile show --resolved`).
 
 ## Approval and safety
 

@@ -114,20 +114,36 @@ func (ps profileState) agentParts() []profilePart {
 }
 
 // profileAgentsText is the prompt's profile section: a flat profile's
-// AGENTS.md under today's heading, or one block per agentParts entry under
-// a heading naming the profile. Each part is redacted and capped on its own,
-// with the heading outside the cap.
+// AGENTS.md under today's heading, or the agentParts merged by section
+// (mergeAgents) under a heading naming the profiles they come from.
 func profileAgentsText(ps profileState, redact func(string) string) string {
-	flat := len(ps.parts()) == 1
-	var blocks []string
+	text, _ := profileAgentsMerge(ps, redact)
+	return text
+}
+
+// profileAgentsMerge is profileAgentsText with mergeAgents' warnings. Each
+// part is redacted and capped on its own before the merge, with the heading
+// outside the cap.
+func profileAgentsMerge(ps profileState, redact func(string) string) (string, []string) {
+	var (
+		texts []agentsText
+		names []string
+	)
 	for _, p := range ps.agentParts() {
-		heading := "Profile instructions (" + profileAgentsFile + "):\n"
-		if !flat {
-			heading = "Profile instructions (" + p.name + " " + profileAgentsFile + "):\n"
-		}
-		blocks = append(blocks, heading+core.CapContext(redact(string(p.agents))))
+		texts = append(texts, agentsText{name: p.name, text: core.CapContext(redact(string(p.agents)))})
+		names = append(names, p.name)
 	}
-	return strings.Join(blocks, "\n\n")
+	if len(texts) == 0 {
+		return "", nil
+	}
+	merged, warns := mergeAgents(texts)
+	switch {
+	case len(ps.parts()) == 1:
+		return "Profile instructions (" + profileAgentsFile + "):\n" + merged, warns
+	case len(texts) == 1:
+		return "Profile instructions (" + names[0] + " " + profileAgentsFile + "):\n" + merged, warns
+	}
+	return "Profile instructions (" + strings.Join(names, " → ") + " " + profileAgentsFile + ", merged by section):\n" + merged, warns
 }
 
 // discoverChainSkills discovers each chain skills folder on its own

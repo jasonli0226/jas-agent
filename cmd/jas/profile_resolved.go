@@ -43,10 +43,14 @@ func profileShowResolved(home, name string, src settings.Source) error {
 		return err
 	}
 	redact := sessionRedactor(os.Getenv(settings.EnvAPIKey), auth).Redact
-	if text := profileAgentsText(prof, redact); text != "" {
+	text, mergeWarns := profileAgentsMerge(prof, redact)
+	if text != "" {
 		fmt.Println(text)
 	} else {
 		fmt.Println("  (none)")
+	}
+	for _, w := range mergeWarns {
+		fmt.Fprintln(os.Stderr, "jas: "+w)
 	}
 	policy := profilePolicy(core.ExecPolicy{Deny: denyPatterns(home)}, home, prof)
 	folders, fw := chainSkillFolders(policy, home, prof)
