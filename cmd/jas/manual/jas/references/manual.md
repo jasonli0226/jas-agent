@@ -586,8 +586,11 @@ watched for two loops that burn tokens without progress:
 - **Repeats:** the same failing tool call with the same error. Errors are
   compared with digit runs ignored (timings, counts); the same call with a
   different error is progress, and successful results never count (polling
-  a background task or re-checking status while waiting is fine). The same
-  failure after an edit still repeats. The third repeat of a call gets a
+  a background task or re-checking status while waiting is fine). A
+  `shell` command that exits non-zero counts as failing, so rerunning the
+  same failing test is a repeat; piping it (`go test … | tail`) hides the
+  exit status and the run does not count. The same failure after an edit
+  still repeats. The third repeat of a call gets a
   note; the fifth ends the message.
 - **Denials:** denied calls in a row — policy refusals (see above) or a
   "no" at the approval prompt; any other result resets the run. The third

@@ -34,6 +34,20 @@ const stuckDenyKey = "\x00denied"
 
 var digitsRe = regexp.MustCompile(`[0-9]+`)
 
+// exitStatusRe matches ExitStatusNote at the end of a shell result.
+var exitStatusRe = regexp.MustCompile(`\n\[exit status -?[0-9]+\]$`)
+
+// ExitStatusNote is what the shell tool appends to the output of a command
+// that exits non-zero. The result is not an error, but the loop stop counts
+// it as a failing call.
+func ExitStatusNote(code int) string { return fmt.Sprintf("\n[exit status %d]", code) }
+
+// failing reports whether a non-denied result counts toward repeats: an
+// error, or a shell command that exited non-zero.
+func failing(call, result providers.ContentBlock, status string) bool {
+	return status == statusError || call.Name == "shell" && exitStatusRe.MatchString(result.Text)
+}
+
 // stuckVerdict is what one tool batch adds: a note for the model (Kind and
 // Count describe it), and/or the reason to stop ("" = carry on).
 type stuckVerdict struct {
@@ -44,8 +58,8 @@ type stuckVerdict struct {
 }
 
 // stuckDetector counts, over one user message, identical failing calls with
-// the same normalized result and consecutive denials. Successful results
-// never count: polling a task or re-checking status while waiting, or a
+// the same normalized result and consecutive denials. A shell command that
+// exits non-zero is failing too. Successful results never count: polling a task or re-checking status while waiting, or a
 // passing test after each edit, is legitimate. A stop needs a note delivered
 // in an earlier batch, so the model is always warned once first.
 //
@@ -85,7 +99,7 @@ func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuse
 		}
 		d.streak = 0
 		delete(d.notedAt, stuckDenyKey)
-		if statuses[i] != statusError {
+		if !failing(call, r, statuses[i]) {
 			continue
 		}
 		key := repeatKey(call, r.Text)

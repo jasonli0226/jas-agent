@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -45,4 +46,32 @@ func TestStuck_DenialNoteIsNeutral(t *testing.T) {
 	}
 	assert.Contains(t, v.Note, "were denied")
 	assert.NotContains(t, v.Note, "by policy")
+}
+
+// A shell command that exits non-zero is a failing call though the tool
+// returns it as a plain result: the same failing test rerun is a repeat
+// (#334).
+func TestStuck_ShellNonZeroExitRepeats(t *testing.T) {
+	d := &stuckDetector{}
+	var got []stuckVerdict
+	for i := 0; i < 5; i++ {
+		out := fmt.Sprintf("--- FAIL: TestX (0.%d1s)\nFAIL\n[exit status 1]", i)
+		got = append(got, d.see(batch{}.add("shell", goTest, out, statusOK)))
+	}
+	assert.Eq(t, got[2].Kind, stuckKindRepeat)
+	assert.Eq(t, got[4].Stop, `stuck: shell "go test ./..." repeated 5 times with the same result`)
+}
+
+// Only the shell tool's own trailing marker counts: a file that mentions an
+// exit status is not a failure.
+func TestStuck_ExitStatusTextElsewhereIsNotFailing(t *testing.T) {
+	for _, c := range []struct{ tool, out string }{
+		{"read", "log line\n[exit status 1]"},
+		{"shell", "[exit status 1]\nmore output"},
+	} {
+		d := &stuckDetector{}
+		for i := 0; i < 6; i++ {
+			assert.Eq(t, d.see(batch{}.add(c.tool, goTest, c.out, statusOK)), stuckVerdict{})
+		}
+	}
 }

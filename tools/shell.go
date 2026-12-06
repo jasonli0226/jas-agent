@@ -226,7 +226,7 @@ func RunCommand(ctx context.Context, p core.ExecPolicy, cmd string, timeout time
 		return errResult("could not run command: %v", runErr)
 	}
 	if exitErr != nil {
-		text += fmt.Sprintf("\n[exit status %d]", exitErr.ExitCode())
+		text += core.ExitStatusNote(exitErr.ExitCode())
 	}
 	return core.Result{Output: text}, nil
 }
