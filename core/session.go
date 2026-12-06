@@ -426,6 +426,13 @@ func (s *Session) Close(status string, code int) error {
 	ev := map[string]any{
 		"status": status, "exit_code": code, "turns": s.turns,
 		"prompt_tokens": s.usage.PromptTokens, "completion_tokens": s.usage.CompletionTokens,
+		"cached_tokens": s.usage.CachedTokens,
+	}
+	if s.usage.CacheWriteTokens > 0 {
+		ev["cache_write_tokens"] = s.usage.CacheWriteTokens
+	}
+	if s.usage.ReasoningTokens > 0 {
+		ev["reasoning_tokens"] = s.usage.ReasoningTokens
 	}
 	if code != ExitOK && s.reason != "" {
 		ev["reason"] = s.reason

@@ -67,6 +67,9 @@ func (m *Model) spawn(compact bool, work func(context.Context) tea.Msg) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &activeRun{cancel: cancel, done: make(chan struct{}), compact: compact, started: m.o.Now(), inAt: m.usage.in}
 	m.run = r
+	if !compact {
+		m.turnAt = m.usage // /cost's last turn counts from here
+	}
 	m.frame = 0 // the loader starts from the first frame
 	send := m.send
 	go func() {
@@ -115,6 +118,9 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 		m.usage.prompt = intField(msg.data, "prompt_tokens")
 		m.usage.in += m.usage.prompt
 		m.usage.out += intField(msg.data, "completion_tokens")
+		m.usage.cached += intField(msg.data, "cached_tokens")
+		m.usage.cacheWrite += intField(msg.data, "cache_write_tokens")
+		m.usage.reasoning += intField(msg.data, "reasoning_tokens")
 	case core.EvTaskFinished:
 		// A background researcher's own model calls: count them live. Replay
 		// prints through the transcript only, so a resume never adds them.

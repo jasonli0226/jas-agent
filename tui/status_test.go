@@ -19,6 +19,13 @@ func TestStatus_Format(t *testing.T) {
 	assert.Eq(t, ansi.Strip(s.Render(0)), "glm · shell · 50% · ↑10.0k ↓2.3k · jas (main) · 2 queued")
 }
 
+// The cached share of ↑ shows beside it once any prompt token was cached,
+// so a long session's total does not read as fresh input (#343).
+func TestStatus_CachedShare(t *testing.T) {
+	s := statusInfo{Model: "glm", Level: core.ShellOnly, In: 2_500_000, Cached: 1_900_000, Out: 12_000, Root: "/x/jas"}
+	assert.Eq(t, ansi.Strip(s.Render(0)), "glm · shell · 0% · ↑2.5M (1.9M cached) ↓12.0k · jas")
+}
+
 func TestStatus_ThinkingShown(t *testing.T) {
 	s := statusInfo{Model: "glm", Level: core.ShellOnly, Root: "/x/jas"}
 	assert.Eq(t, ansi.Strip(s.Render(0)), "glm · shell · 0% · ↑0 ↓0 · jas")

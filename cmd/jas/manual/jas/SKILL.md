@@ -74,6 +74,7 @@ show it.
 | `/bg <prompt>`, `/bg ! <command>` | start a read-only background researcher on the prompt (its report goes to the agent), or run a shell command as a background task (no approval, like `!`) |
 | `/tasks [n \| stop n]` | list background tasks, show task n's log tail or a researcher's report start, or stop it |
 | `/session` | session file, tokens used, context use |
+| `/cost` | token breakdown (cached, cache write, reasoning) for the session and last turn |
 | `/thinking` | show or hide thinking |
 | `/approve [level]` | `never` / `shell` / `mutating` |
 | `/allowed` | list and remove always-grants |

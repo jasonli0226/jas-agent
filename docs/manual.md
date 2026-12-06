@@ -199,7 +199,9 @@ would, counting the project as trusted only when you already trusted it.
 
 The chat prints into your terminal's scrollback (no full-screen mode).
 Under the input, a status line shows the active profile, model, approval level, context use,
-token counts and the number of queued messages. While a reply runs, a dim
+token counts (`↑2.5M (1.9M cached) ↓12k`: prompt tokens sent, the part read
+from the provider's cache once there is any, and completion tokens) and the
+number of queued messages. While a reply runs, a dim
 spinner line above the input reads `working…`, or `thinking…` while the model
 reasons, then the elapsed time and, once a request has returned, the prompt
 tokens this reply has sent so far (`⠋ working… 1m 05s · ↑1.2M`), so a turn
@@ -259,6 +261,7 @@ in the transcript is the full text the model gets.
 | `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints both forms; `/bg !!` is refused (a task's result always goes to the agent). Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
 | `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview), or the first 40 lines of a researcher's report laid out like a reply (a longer one ends with a note naming its file, `tasks/<n>.md`); `/tasks stop <n>` stops it |
 | `/session` | session file, tokens used, context use |
+| `/cost` | token breakdown for the session and the last turn: `in N (C cached, P%; W cache write) · out N (R reasoning) tokens`; cached, cache-write and reasoning parts show only when the provider reported them. Tokens only, no prices |
 | `/thinking` | show or hide the model's thinking |
 | `/approve [level]` | show or set the approval level: `never` \| `shell` \| `mutating` |
 | `/allowed` | list and remove always grants |
@@ -1132,7 +1135,7 @@ one bumps `v`.
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |
 | `protect_denied` | call_id, tool, path, rule (a write or edit refused on a scenario-protected path, before the gate) |
 | `edit_check_ran` | path, cmd, exit_code, duration_ms, rolled_back, output tail (a scenario edit_check after a write or edit; a failure rolls the file back) |
-| `session_ended` | status, exit_code, turns, prompt_tokens, completion_tokens; reason on non-zero exits |
+| `session_ended` | status, exit_code, turns, prompt_tokens, completion_tokens, cached_tokens; cache_write_tokens and reasoning_tokens when the provider reported any; reason on non-zero exits |
 
 Field-level detail, reader rules and the resume rules: [event-log.md](event-log.md).
 
