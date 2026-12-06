@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/jasonli0226/jas-agent/providers"
 )
@@ -40,6 +41,9 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 		return true, endContextFull, ExitContextFull, "context window full"
 	}
 	w := s.stuckWrapUp(m)
+	if w == nil && strings.HasPrefix(m.stop, WaitingPrefix) { // only polled tasks
+		return true, endOK, ExitOK, m.stop
+	}
 	if w == nil && m.stop != "" { // stuck without WrapUp: end here
 		return true, endTurnCap, ExitTurnCap, m.stop
 	}

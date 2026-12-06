@@ -118,7 +118,7 @@ func (t taskResearch) Call(_ context.Context, _ core.ExecPolicy, args json.RawMe
 
 type taskStatus struct{ m *Manager }
 
-func (taskStatus) Name() string { return "task_status" }
+func (taskStatus) Name() string { return core.TaskStatusTool }
 func (taskStatus) Description() string {
 	return "List background tasks with their state. Results of finished tasks arrive on their own; do not poll this."
 }
@@ -157,7 +157,7 @@ func (t taskStatus) Call(_ context.Context, _ core.ExecPolicy, args json.RawMess
 
 type taskOutput struct{ m *Manager }
 
-func (taskOutput) Name() string { return "task_output" }
+func (taskOutput) Name() string { return core.TaskOutputTool }
 func (taskOutput) Description() string {
 	return "Show a background task's output so far. Without offset it returns the tail; with offset it returns that byte range of the log."
 }

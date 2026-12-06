@@ -14,6 +14,14 @@ func TestRunNotice_Stuck(t *testing.T) {
 	assert.Eq(t, got, "stopped: stuck: 6 denied calls in a row")
 }
 
+// A message the loop stop ended because the model only polled background
+// tasks ends ok, but says why it stopped (#336).
+func TestRunNotice_Waiting(t *testing.T) {
+	got := runNotice(core.TurnResult{Status: "ok", Reason: core.WaitingPrefix + "6 polls of background tasks; their results arrive on their own"})
+	assert.Eq(t, got, "stopped: waiting: 6 polls of background tasks; their results arrive on their own")
+	assert.Eq(t, runNotice(core.TurnResult{Status: "ok", Reason: "wrapped up at the turn cap"}), "")
+}
+
 func TestHints_StuckSkipsMaxTurnsTip(t *testing.T) {
 	m := &Model{o: Options{Hints: true}}
 	m.tipRunEnd(core.TurnResult{Status: "turn_cap", Code: core.ExitTurnCap, Reason: "stuck: 6 denied calls in a row"}, false)

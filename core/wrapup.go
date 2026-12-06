@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jasonli0226/jas-agent/providers"
@@ -70,7 +71,7 @@ func (s *Session) turnWrapUp(m *msgState) *wrapUp {
 // stuckWrapUp is the wrap-up for a message the loop stop ended, or nil when
 // it has not or WrapUp is off.
 func (s *Session) stuckWrapUp(m *msgState) *wrapUp {
-	if !s.c.WrapUp || m.stop == "" {
+	if !s.c.WrapUp || m.stop == "" || strings.HasPrefix(m.stop, WaitingPrefix) {
 		return nil
 	}
 	return &wrapUp{reason: wrapStuck, stop: m.stop}

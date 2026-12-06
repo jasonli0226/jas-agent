@@ -286,6 +286,9 @@ func runNotice(res core.TurnResult) string {
 	reason := core.Sanitize(res.Reason)
 	switch res.Status {
 	case "ok":
+		if strings.HasPrefix(res.Reason, core.WaitingPrefix) {
+			return "stopped: " + reason
+		}
 		return ""
 	case "interrupted":
 		return "interrupted"

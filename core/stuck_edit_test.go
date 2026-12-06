@@ -7,12 +7,11 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
-// A successful result never counts as a repeat: polling a background task
-// or re-checking status while waiting is legitimate, and so is a passing
-// test after each edit.
+// A successful result never counts as a repeat: re-checking status while
+// waiting is legitimate, and so is a passing test after each edit. Polling
+// background tasks has its own streak (stuck_poll_test.go).
 func TestStuck_OkResultsNeverRepeat(t *testing.T) {
 	for _, c := range []struct{ tool, args, out string }{
-		{"task_output", `{"id":1}`, "still running"},
 		{"shell", `{"command":"git status --short"}`, " M a.go"},
 		{"shell", goTest, "ok  \tpkg\t0.3s"},
 		{"read", `{"path":"a.go"}`, readUnchangedPrefix + "a.go 1 turn ago"},
