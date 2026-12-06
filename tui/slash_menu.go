@@ -72,6 +72,7 @@ var commandDesc = map[string]string{
 	"approve":  "set the approval level",
 	"allowed":  "list and remove always grants",
 	"session":  "session file, tokens and context use",
+	"cost":     "token breakdown: cached, cache write, reasoning",
 	"copy":     "copy the last reply",
 	"resume":   "continue a recent session",
 	"compact":  "summarize older messages",

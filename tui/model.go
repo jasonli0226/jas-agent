@@ -32,6 +32,7 @@ type Model struct {
 	branch    string // git branch of the root, refreshed per session and run
 	profile   string // active profile, cached: the backend is off limits during a switch
 	usage     usage
+	turnAt    usage // usage when the last turn began, for /cost
 	run       *activeRun
 	reloading bool            // /reload or /profile switch in progress (trust ask may be open)
 	frame     int             // loader frame while a run is active

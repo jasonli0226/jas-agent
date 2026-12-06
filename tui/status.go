@@ -20,6 +20,7 @@ type statusInfo struct {
 	Window  int // the model's context window
 	Relief  int // the window compaction measures against (context_max_tokens); 0 = Window
 	In, Out int // session totals of prompt and completion tokens
+	Cached  int // of In, prompt tokens read from the provider's cache
 	Root    string
 	Branch  string // git branch of Root, "" outside a repo
 	Title   string // session title, "" when unset
@@ -48,7 +49,11 @@ func (s statusInfo) Render(width int) string {
 	if s.Profile != "" {
 		head = core.Sanitize(s.Profile) + " · " + head
 	}
-	tail := fmt.Sprintf(" · ↑%s ↓%s · %s", formatTokens(s.In), formatTokens(s.Out), folder)
+	in := formatTokens(s.In)
+	if s.Cached > 0 {
+		in += " (" + formatTokens(s.Cached) + " cached)"
+	}
+	tail := fmt.Sprintf(" · ↑%s ↓%s · %s", in, formatTokens(s.Out), folder)
 	if s.Title != "" {
 		tail += " · " + core.Sanitize(s.Title)
 	}

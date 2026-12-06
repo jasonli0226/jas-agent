@@ -229,7 +229,7 @@ func (m *Model) onSession(msg sessionMsg) tea.Cmd {
 		m.relief = msg.live.Budget.EffWindow()
 	}
 	m.tipWindow(msg.live.Model, known)
-	m.usage = usage{}
+	m.usage, m.turnAt = usage{}, usage{}
 	for _, n := range msg.notices {
 		blocks = append(blocks, dimStyle.Render(m.clean(n)))
 	}

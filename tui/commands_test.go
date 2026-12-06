@@ -262,6 +262,27 @@ func TestChat_ThinkingApproveSessionCopy(t *testing.T) {
 	}
 }
 
+func TestChat_Cost(t *testing.T) {
+	b := newTestBackend(t,
+		fake.Turn{Text: "a", Usage: providers.Usage{PromptTokens: 1000, CachedTokens: 800, CacheWriteTokens: 100, CompletionTokens: 50, ReasoningTokens: 30}},
+		fake.Turn{Text: "b", Usage: providers.Usage{PromptTokens: 2000, CompletionTokens: 10}})
+	c := newTestChat(t, b)
+	c.submit("/cost")
+	assert.Contains(t, c.printedText(), "session: in 0 · out 0 tokens")
+	c.submit("one")
+	c.pump()
+	c.submit("/cost")
+	out := c.printedText()
+	assert.Contains(t, out, "session: in 1000 (800 cached, 80%; 100 cache write) · out 50 (30 reasoning) tokens")
+	assert.Contains(t, out, "last turn: in 1000 (800 cached, 80%; 100 cache write) · out 50 (30 reasoning) tokens")
+	c.submit("two")
+	c.pump()
+	c.submit("/cost")
+	out = c.printedText()
+	assert.Contains(t, out, "session: in 3000 (800 cached, 26%; 100 cache write) · out 60 (30 reasoning) tokens")
+	assert.Contains(t, out, "last turn: in 2000 · out 10 tokens")
+}
+
 func TestChat_AllowedRemovesGrant(t *testing.T) {
 	b := newTestBackend(t, shellTurn("echo hi"), fake.Turn{Text: "ok"})
 	c := newTestChatOpts(t, b, Options{Level: core.ShellOnly})

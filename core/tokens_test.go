@@ -199,3 +199,19 @@ func TestSession_UsageEventDetails(t *testing.T) {
 	assert.Eq(t, hasReasoning, false)
 	assert.Eq(t, hasWrite, false)
 }
+
+// session_ended carries every token total, so a jas run --json consumer
+// gets the whole breakdown from the last event.
+func TestSession_EndedCarriesTokenTotals(t *testing.T) {
+	r := newRig(t, []fake.Turn{
+		{Text: "a", Usage: providers.Usage{PromptTokens: 100, CachedTokens: 60, CacheWriteTokens: 30, CompletionTokens: 500, ReasoningTokens: 480}},
+	})
+	s := newSession(t, r)
+	res := send(t, s, context.Background(), "one")
+	assert.NoErr(t, s.Close(res.Status, res.Code))
+	ended := eventsOf(r.events(t), "session_ended")
+	assert.Eq(t, len(ended), 1)
+	assert.Eq[any](t, ended[0]["cached_tokens"], float64(60))
+	assert.Eq[any](t, ended[0]["cache_write_tokens"], float64(30))
+	assert.Eq[any](t, ended[0]["reasoning_tokens"], float64(480))
+}

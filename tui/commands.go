@@ -31,6 +31,7 @@ var commands = map[string]func(*Model, string) tea.Cmd{
 	"approve":  (*Model).cmdApprove,
 	"allowed":  (*Model).cmdAllowed,
 	"session":  (*Model).cmdSession,
+	"cost":     (*Model).cmdCost,
 	"copy":     (*Model).cmdCopy,
 	"resume":   (*Model).cmdResume,
 	"compact":  (*Model).startCompact,
@@ -322,6 +323,32 @@ func (m *Model) cmdSession(string) tea.Cmd {
 	return m.notice(m.live.Path,
 		fmt.Sprintf("in %d · out %d tokens", m.usage.in, m.usage.out),
 		fmt.Sprintf("%d%% of %d", pct, m.window))
+}
+
+// cmdCost prints the session's and the last turn's token breakdown.
+func (m *Model) cmdCost(string) tea.Cmd {
+	return m.notice("session: "+costLine(m.usage), "last turn: "+costLine(m.usage.sub(m.turnAt)))
+}
+
+// costLine is u's in and out tokens with their cached, cache-write and
+// reasoning parts, each shown only when the provider reported it.
+func costLine(u usage) string {
+	var in []string
+	if u.cached > 0 {
+		in = append(in, fmt.Sprintf("%d cached, %d%%", u.cached, u.cached*100/max(u.in, 1)))
+	}
+	if u.cacheWrite > 0 {
+		in = append(in, fmt.Sprintf("%d cache write", u.cacheWrite))
+	}
+	line := fmt.Sprintf("in %d", u.in)
+	if len(in) > 0 {
+		line += " (" + strings.Join(in, "; ") + ")"
+	}
+	line += fmt.Sprintf(" · out %d", u.out)
+	if u.reasoning > 0 {
+		line += fmt.Sprintf(" (%d reasoning)", u.reasoning)
+	}
+	return line + " tokens"
 }
 
 func (m *Model) cmdCopy(string) tea.Cmd {

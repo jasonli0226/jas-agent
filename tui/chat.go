@@ -45,6 +45,17 @@ type Options struct {
 type usage struct {
 	prompt  int // prompt tokens of the last request
 	in, out int // totals
+	// Parts of in (cached, cacheWrite) and of out (reasoning), as the
+	// provider reported them; background tasks report in and out only.
+	cached, cacheWrite, reasoning int
+}
+
+// sub is u minus an earlier snapshot of the same totals; prompt is u's.
+func (u usage) sub(at usage) usage {
+	return usage{
+		prompt: u.prompt, in: u.in - at.in, out: u.out - at.out,
+		cached: u.cached - at.cached, cacheWrite: u.cacheWrite - at.cacheWrite, reasoning: u.reasoning - at.reasoning,
+	}
 }
 
 // Messages the model posts to itself.
@@ -276,7 +287,7 @@ func (m *Model) statusLine() string {
 	}
 	return statusInfo{
 		Profile: m.profile, Model: m.model, Level: m.gate.Level(), Prompt: m.usage.prompt, Window: m.window, Relief: m.relief,
-		In: m.usage.in, Out: m.usage.out, Root: m.o.Root, Branch: m.branch, Title: m.title(),
+		In: m.usage.in, Cached: m.usage.cached, Out: m.usage.out, Root: m.o.Root, Branch: m.branch, Title: m.title(),
 		Queued: len(m.queued) + len(m.followUps), Tasks: running, Waiting: waiting, ShowThinking: m.tr.ShowThinking,
 	}.Render(m.width)
 }
