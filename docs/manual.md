@@ -218,7 +218,7 @@ tool row.
 | Ctrl+Q | while a reply runs, queue a **follow-up**: sent as the next message once the run ends ok (several go together); if the run stops early it comes back into the input. Idle, same as Enter |
 | Alt+Up | pull every queued steer and follow-up back into the input to edit |
 | Alt+Enter, Shift+Enter, Ctrl+J | newline |
-| Esc | stop the run (queued text comes back into the input); also closes an expanded tool output or a menu |
+| Esc | stop the run (queued text comes back into the input) or a running `/check`; also closes an expanded tool output or a menu |
 | Up / Down | recall earlier input (from the first or last line of the input) |
 | Ctrl+L | clear the screen and reprint the banner; the session and the terminal scrollback are kept |
 | Ctrl+O | expand or collapse the latest tool output (Up/Down scroll it) |
@@ -258,7 +258,7 @@ in the transcript is the full text the model gets.
 | `/settings <key> [value]` | show or set a setting (writes **local** unless `--global` / `--in-profile` / `--project` / `--local`; **global** in an untrusted project, where project and local writes are refused). `--in-profile` writes the chat's active profile's `config.json` (refused for `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`). `approve`, `model`, `hints` and `scenario_check` apply to the current session; other keys take effect on `/new` |
 | `/settings unset <key>` | remove a setting from local (or `--global` / `--in-profile` / `--project`; global by default in an untrusted project) |
 | `/memory` | show the memory mode, the profile and project memory dirs, index size against the cap and note counts; says why when the dir is ignored. See [Memory](#memory) |
-| `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail). Without a check it prints `no check: add check: to .jas/scenario.yaml`. Logs `check_ran` with `round` 1 |
+| `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail). Without a check it prints `no check: add check: to .jas/scenario.yaml`. While a check runs, `/check` again (or Esc) stops it and prints `check stopped`. Logs `check_ran` with `round` 1 |
 | `/bg <prompt>` | start a background researcher on the prompt (`by: owner`): a read-only agent whose report goes to the agent when it ends. Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
 | `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints both forms; `/bg !!` is refused (a task's result always goes to the agent). Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
 | `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview), or the first 40 lines of a researcher's report laid out like a reply (a longer one ends with a note naming its file, `tasks/<n>.md`); `/tasks stop <n>` stops it |
@@ -275,7 +275,7 @@ in the transcript is the full text the model gets.
 `/check` wait until no reply is running; `/new`, `/resume`, `/reload`,
 `/profile`, `/settings`, `/skill:<name>` and `/check` also wait
 while a reload or profile switch is in progress, and `/new`, `/resume`,
-`/reload` and `/profile` wait for a running check.
+`/reload` and `/profile` wait for a running check (Esc or `/check` stops it).
 
 ### Shell commands
 
@@ -644,7 +644,8 @@ tools:                          # named commands, run through the project tool
 `tools.<name>` takes `run`, `description`, `approve` (only `always`) and
 `timeout` (default 10 minutes). Names match `[a-z0-9_-]+`. In `edit_check`,
 `{file}` in `run` is the edited path, shell-quoted by jas (write `{file}`, not
-`"{file}"`); each command stops after 30 seconds.
+`"{file}"`); each command stops after 30 seconds. Globs match ignoring case on
+macOS and Windows, as `protect` does.
 Globs and paths are relative to the repo root and read in clean form
 (`./dist/**` is `dist/**`, `dist/` is `dist`). A glob matches files, not
 directories: `dist` protects only a file named `dist`; write `dist/**` for

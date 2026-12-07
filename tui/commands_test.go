@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"os"
 	"strings"
 	"testing"
@@ -966,6 +967,32 @@ func TestCheck_WaitsForRun(t *testing.T) {
 	assert.Contains(t, c.printedText(), "wait for the reply or press Esc first")
 	assert.Eq(t, b.checkCalls.Load(), 0)
 	assert.Eq(t, len(c.m.queued), 0)
+}
+
+func TestCheck_StoppedByEscOrCheck(t *testing.T) {
+	for _, stop := range []string{"esc", "/check"} {
+		b := newTestBackend(t)
+		c := newTestChat(t, b)
+		ctx, cancel := context.WithCancel(context.Background())
+		c.m.checking = &checkRun{cancel: cancel}
+		if stop == "esc" {
+			c.m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+		} else {
+			c.submit("/check")
+		}
+		if ctx.Err() == nil {
+			t.Fatalf("%s: the check was not cancelled", stop)
+		}
+		c.run(func() tea.Msg {
+			return checkDoneMsg{out: CheckOutcome{Cmd: "go test ./...", ExitCode: -1}, ok: true}
+		})
+		assert.Contains(t, c.printedText(), "check stopped")
+		assert.NotContains(t, c.printedText(), "check failed")
+		assert.Eq(t, c.m.ask == nil, true)
+		assert.Eq(t, c.m.checking == nil, true)
+		c.submit("/new") // no longer refused
+		assert.NotContains(t, c.printedText(), checkRunning)
+	}
 }
 
 func TestCheck_InHelpAndMenu(t *testing.T) {

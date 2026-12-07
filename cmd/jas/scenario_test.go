@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -80,6 +81,21 @@ func TestTrustLabel_SanitizesAndCaps(t *testing.T) {
 	}
 	assert.Eq(t, scenarioTrustLabel([]byte(b.String())),
 		".jas/scenario.yaml (runs: run-a; run-b; run-c; run-d; run-e and 2 more)")
+
+	long := "check: echo " + strings.Repeat("x", 500) + "\n"
+	got = scenarioTrustLabel([]byte(long))
+	assert.Contains(t, got, "…")
+	if n := utf8.RuneCountInString(got); n > len(".jas/scenario.yaml (runs: )")+scenarioLabelCommandRunes+1 {
+		t.Fatalf("label is %d runes: %q", n, got)
+	}
+}
+
+func TestInvalidScenario_ReasonSanitized(t *testing.T) {
+	e := &env{scenarioErr: errors.New(".jas/scenario.yaml: bad \x1b]0;pwned\x07 value")}
+	err := e.invalidScenario()
+	assert.NotContains(t, err.Error(), "\x1b")
+	assert.NotContains(t, err.Error(), "\x07")
+	assert.Contains(t, err.Error(), ".jas/scenario.yaml: bad")
 }
 
 func TestResolveScenario_UntrustedIgnored(t *testing.T) {

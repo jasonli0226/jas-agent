@@ -12,7 +12,8 @@ import (
 const (
 	checkMissing    = "no check: add check: to .jas/scenario.yaml"
 	checkSendPrompt = "send the output to the model? [y/N]"
-	checkRunning    = "a check is running · wait for it"
+	checkRunning    = "a check is running · Esc or /check stops it"
+	checkStopped    = "check stopped"
 	checkLiveLine   = "running the project check…"
 	checkModeTurn   = "turn" // scenario_check: check after a turn that changed files
 	checkTool       = "check"
@@ -20,7 +21,8 @@ const (
 
 // checkRun is the scenario check while it runs.
 type checkRun struct {
-	cancel context.CancelFunc
+	cancel  context.CancelFunc
+	stopped bool // the owner stopped it: no verdict, no offer
 }
 
 // checkDoneMsg reports a finished scenario check. ok is false when the
@@ -32,10 +34,11 @@ type checkDoneMsg struct {
 	auto bool
 }
 
-// cmdCheck is /check: run the scenario check now.
+// cmdCheck is /check: run the scenario check now, or stop the running one.
 func (m *Model) cmdCheck(string) tea.Cmd {
 	if m.checking != nil {
-		return m.notice(checkRunning)
+		m.stopCheck()
+		return nil
 	}
 	return m.startCheck(false)
 }
@@ -71,10 +74,14 @@ func (m *Model) turnCheck(res core.TurnResult, err error, fix, touched bool) tea
 // to the model as the next message when the chat is free; otherwise the
 // owner is asked whether to send it.
 func (m *Model) onCheckDone(msg checkDoneMsg) tea.Cmd {
+	stopped := m.checking != nil && m.checking.stopped
 	m.checking = nil
 	var logErr tea.Cmd
 	if err := msg.out.LogErr; err != nil {
 		logErr = m.print(errStyle.Render("event log error: " + m.clean(err.Error())))
+	}
+	if stopped {
+		return tea.Batch(logErr, m.notice(checkStopped))
 	}
 	return tea.Batch(logErr, m.checkVerdict(msg))
 }
@@ -148,6 +155,15 @@ func (m *Model) checkLine() string {
 		return ""
 	}
 	return dimStyle.Render(checkLiveLine)
+}
+
+// stopCheck stops a running check at the owner's request (Esc or /check);
+// onCheckDone then reports it stopped instead of failed.
+func (m *Model) stopCheck() {
+	if m.checking != nil {
+		m.checking.stopped = true
+		m.checking.cancel()
+	}
 }
 
 // cancelCheck stops a running check (on quit and shutdown).
