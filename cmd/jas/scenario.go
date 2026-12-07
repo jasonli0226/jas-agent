@@ -19,6 +19,10 @@ import (
 // scenarioLabelCommands is how many scenario commands the trust prompt lists.
 const scenarioLabelCommands = 5
 
+// scenarioLabelCommandRunes caps each command in the trust label, so one
+// long run: cannot swamp the prompt.
+const scenarioLabelCommandRunes = 100
+
 // readScenarioFile returns root's .jas/scenario.yaml, or nil when it does not
 // exist. Its commands run, so it joins the trust decision. Any other read
 // error (permissions, a directory) returns an empty non-nil file, so the
@@ -78,13 +82,21 @@ func scenarioTrustLabel(raw []byte) string {
 	}
 	shown := make([]string, 0, scenarioLabelCommands)
 	for _, c := range cmds[:min(len(cmds), scenarioLabelCommands)] {
-		shown = append(shown, core.Sanitize(c))
+		shown = append(shown, clipLabel(core.Sanitize(c), scenarioLabelCommandRunes))
 	}
 	list := strings.Join(shown, "; ")
 	if n := len(cmds) - len(shown); n > 0 {
 		list = fmt.Sprintf("%s and %d more", list, n)
 	}
 	return scenario.File + " (runs: " + list + ")"
+}
+
+// clipLabel cuts s to n runes, marking the cut with "…".
+func clipLabel(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
 }
 
 // resolveScenario applies the trust decision pt to its scenario: nil when
@@ -111,7 +123,7 @@ func (e *env) invalidScenario() error {
 	if e.scenarioErr == nil {
 		return nil
 	}
-	return &core.ExitError{Code: core.ExitUsage, Reason: e.scenarioErr.Error()}
+	return &core.ExitError{Code: core.ExitUsage, Reason: core.SanitizeText(e.scenarioErr.Error())}
 }
 
 // scenarioErrNotice is the chat's notice for an invalid scenario file.
@@ -164,6 +176,7 @@ func (e *env) wireScenario(x *core.Executor, log core.EventLog) {
 	c := &scenario.EditChecker{
 		Checks: e.scenario.EditCheck, Env: tools.ShellEnv(e.policy.Env), Log: log,
 		Redact: e.red.Redact, Run: tools.RunShell, Windows: runtime.GOOS == "windows",
+		FoldCase: core.FoldsCase(runtime.GOOS),
 	}
 	if h := c.Hook(); h != nil {
 		x.PostWrite = h

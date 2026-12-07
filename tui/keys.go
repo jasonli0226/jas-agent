@@ -85,6 +85,7 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 		if m.run != nil {
 			m.run.cancel()
 		}
+		m.stopCheck()
 		return next
 	case "ctrl+c":
 		return m.onCtrlC()

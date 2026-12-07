@@ -23,6 +23,9 @@ type EditChecker struct {
 	Redact  func(string) string
 	Run     func(ctx context.Context, dir, cmd string, env []string, out io.Writer) (int, error) // tools.RunShell
 	Windows bool
+	// FoldCase matches globs ignoring case, as protect rules do on the
+	// case-insensitive filesystems of macOS and Windows.
+	FoldCase bool
 }
 
 // Hook returns the post-write hook, or nil when there are no checks. Each
@@ -39,8 +42,16 @@ func (c *EditChecker) Hook() func(ctx context.Context, p core.ExecPolicy, resolv
 			// this does not happen today; an edit check never sees such a path.
 			return nil
 		}
+		match := rel
+		if c.FoldCase {
+			match = strings.ToLower(rel)
+		}
 		for _, ec := range c.Checks {
-			if hit, _ := doublestar.Match(ec.Glob, rel); !hit {
+			glob := ec.Glob
+			if c.FoldCase {
+				glob = strings.ToLower(glob)
+			}
+			if hit, _ := doublestar.Match(glob, match); !hit {
 				continue
 			}
 			if err := c.check(ctx, p.Root, rel, ec); err != nil {
@@ -86,10 +97,13 @@ func (c *EditChecker) check(ctx context.Context, root, rel string, ec EditCheck)
 }
 
 // QuoteArg quotes s as one shell argument: POSIX single quotes, or double
-// quotes for cmd.exe on Windows (a Windows path cannot hold a ").
+// quotes for cmd.exe on Windows (a Windows path cannot hold a "). cmd.exe
+// expands %VAR% even inside quotes, so each % is written outside them as
+// ^%: the caret breaks the variable name, then is removed (%% would only
+// collapse in a batch file, not on a cmd /c command line).
 func QuoteArg(s string, windows bool) string {
 	if windows {
-		return `"` + s + `"`
+		return `"` + strings.ReplaceAll(s, "%", `"^%"`) + `"`
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

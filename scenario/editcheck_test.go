@@ -72,6 +72,9 @@ func TestQuoteArg(t *testing.T) {
 		{"it's.ts", false, `'it'\''s.ts'`},
 		{"src/my file.ts", false, `'src/my file.ts'`},
 		{"my file.ts", true, `"my file.ts"`},
+		// cmd.exe expands %VAR% even inside quotes; a caret outside the
+		// quotes keeps each % literal (%% is a batch-file escape only).
+		{"a%PATH%b.ts", true, `"a"^%"PATH"^%"b.ts"`},
 	} {
 		if got := QuoteArg(c.in, c.windows); got != c.want {
 			t.Errorf("QuoteArg(%q, %v) = %s, want %s", c.in, c.windows, got, c.want)
@@ -217,5 +220,22 @@ func TestEditChecker_OutputTailCapped(t *testing.T) {
 	err := c.Hook()(context.Background(), core.ExecPolicy{Root: root}, filepath.Join(root, "a.ts"))
 	if err == nil || !strings.HasSuffix(err.Error(), "END") || len(err.Error()) > editCheckOutput+200 {
 		t.Fatalf("error length %d, want the last %d bytes", len(fmt.Sprint(err)), editCheckOutput)
+	}
+}
+
+func TestEditChecker_FoldCase(t *testing.T) {
+	root := realRoot(t)
+	for _, fold := range []bool{false, true} {
+		fake := &scriptedRun{}
+		c := &EditChecker{Checks: []EditCheck{{Glob: "src/**", Run: "fmt {file}"}}, Log: &memLog{}, Run: fake.run, FoldCase: fold}
+		if err := c.Hook()(context.Background(), core.ExecPolicy{Root: root}, filepath.Join(root, "Src", "x.ts")); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(fake.calls) == 1; got != fold {
+			t.Errorf("FoldCase=%v: calls = %v", fold, fake.calls)
+		}
+		if fold && fake.calls[0].cmd != "fmt 'Src/x.ts'" { // the real name is passed on
+			t.Errorf("cmd = %q", fake.calls[0].cmd)
+		}
 	}
 }

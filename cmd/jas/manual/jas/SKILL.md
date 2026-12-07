@@ -70,7 +70,7 @@ show it.
 | `/compact [focus]` | summarize older messages to free context |
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session |
 | `/memory` | memory mode, memory dirs, index size and note counts (same as `jas memory`) |
-| `/check` | run the scenario `check` now; on failure, offer to send its output to the model |
+| `/check` | run the scenario `check` now (again, or Esc, stops it); on failure, offer to send its output to the model |
 | `/bg <prompt>`, `/bg ! <command>` | start a read-only background researcher on the prompt (its report goes to the agent), or run a shell command as a background task (no approval, like `!`) |
 | `/tasks [n \| stop n]` | list background tasks, show task n's log tail or a researcher's report start, or stop it |
 | `/session` | session file, tokens used, context use |
