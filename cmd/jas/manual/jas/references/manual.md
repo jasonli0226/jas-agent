@@ -1196,7 +1196,7 @@ one bumps `v`.
 | `assistant_message` | text, content, final, finish_reason |
 | `usage` | prompt_tokens, completion_tokens, cached_tokens; cache_write_tokens (part of prompt_tokens) and reasoning_tokens (hidden thinking, part of completion_tokens) only when the provider reports them |
 | `tool_started` | tool, call_id, args, mutating |
-| `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); only when someone was asked, not for calls the approve level or a standing grant lets through |
+| `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); `stage: "result"` when it answers a fetched page or search result rather than a call; only when someone was asked, not for calls the approve level or a standing grant lets through |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
 | `loop_note` | kind (`repeat` \| `denied` \| `poll`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, gets 3 denials in a row, or only polls background tasks 3 times in a row; see [Loop stop](#loop-stop) |
 | `elided` | count, tokens_before, tokens_after |
