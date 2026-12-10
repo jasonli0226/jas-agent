@@ -20,8 +20,9 @@ type (
 		header string     // "<tool> <path>" above the diff
 		diff   *core.Diff // nil: nothing to show
 		reply  chan<- string
-		task   int  // 0: the main session; else the researcher's task id
-		always bool // the prompt offers always: the answer can keep a grant
+		task   int                   // 0: the main session; else the researcher's task id
+		always bool                  // the prompt offers always: the answer can keep a grant
+		review *core.UntrustedResult // non-nil: a review of a tool result, not a call approval
 	}
 	// noticeMsg is a dim line for scrollback.
 	noticeMsg struct{ s string }
@@ -29,6 +30,9 @@ type (
 
 // noGrantNotice answers "always" on a call no grant can cover.
 const noGrantNotice = "this command can't get an always grant; allowed once"
+
+// reviewNoGrantNotice answers "always" on a web_search result review.
+const reviewNoGrantNotice = "search results can't get an always grant; read once"
 
 // mustAskNotice answers "always" on a must-ask call (core.MustAsk).
 const mustAskNotice = "this call always asks; allowed once"
@@ -42,9 +46,12 @@ type Gate struct {
 	send    func(tea.Msg)
 	ask     chan struct{} // holds a token while a prompt is open
 
-	mu     sync.Mutex // guards level and grants
-	level  core.Level
-	grants *core.Grants
+	mu       sync.Mutex    // guards level, grants and viewed
+	stop     chan struct{} // closed by Cleanup
+	stopOnce sync.Once
+	viewed   map[string]struct{} // page temp files not yet removed
+	level    core.Level
+	grants   *core.Grants
 }
 
 var _ core.Gate = (*Gate)(nil)
@@ -56,7 +63,7 @@ func NewGate(level core.Level, windows bool, redact func(string) string, send fu
 		redact = func(s string) string { return s }
 	}
 	return &Gate{
-		windows: windows, redact: redact, send: send, ask: make(chan struct{}, 1),
+		windows: windows, redact: redact, send: send, ask: make(chan struct{}, 1), stop: make(chan struct{}),
 		level: level, grants: core.NewGrants(windows),
 	}
 }
@@ -195,6 +202,7 @@ const (
 	replyNo     reply = iota // n, no or empty: deny
 	replyYes                 // y or yes: allow once
 	replyAlways              // a or always: allow and add a standing grant
+	replyView                // v or view: open the page (a review prompt only)
 	replyFree                // anything else: deny, and the chat steers with it
 )
 
@@ -207,13 +215,19 @@ func classifyReply(text string) reply {
 		return replyYes
 	case "a", "always":
 		return replyAlways
+	case "v", "view":
+		return replyView
 	}
 	return replyFree
 }
 
 // replySteers reports whether an answer to the prompt is free text: a
-// denial whose text is also queued for the model as steering.
-func replySteers(text string) bool { return classifyReply(text) == replyFree }
+// denial whose text is also queued for the model as steering. "v" is a
+// command on a review prompt and free text on any other.
+func replySteers(text string, review bool) bool {
+	r := classifyReply(text)
+	return r == replyFree || (r == replyView && !review)
+}
 
 // redactArgs redacts a call's raw arguments before they are summarized (and
 // sanitized) for a prompt: redact first, then sanitize, as the chat does. A

@@ -160,3 +160,31 @@ func (s stubSearcher) Name() string { return s.name }
 func (s stubSearcher) Search(context.Context, string, int) ([]SearchResult, error) {
 	return s.res, s.err
 }
+
+func TestWebSearch_ErrorHasNoBody(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "INJECT-MARKER", http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	tl := WebSearch{Searchers: []Searcher{
+		searxngSearcher{BaseURL: srv.URL, Client: srv.Client()},
+		stubSearcher{name: "b", err: fmt.Errorf("HTTP 500")},
+	}}
+	r := call(t, tl, core.ExecPolicy{}, `{"query":"q"}`)
+	assert.Eq(t, r.IsError, true)
+	assert.Contains(t, r.Output, "HTTP 500")
+	assert.Eq(t, strings.Contains(r.Output, "INJECT-MARKER"), false)
+}
+
+func TestWebSearch_Untrusted(t *testing.T) {
+	var u core.UntrustedOutput = WebSearch{}
+	assert.Eq(t, u.UntrustedSource(), "web search results")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"results":[{"title":"Go","url":"https://go.dev","content":"x"}]}`))
+	}))
+	defer srv.Close()
+	r := call(t, WebSearch{BaseURL: srv.URL, Client: srv.Client()}, core.ExecPolicy{}, `{"query":"go"}`)
+	assert.Eq(t, r.IsError, false)
+	assert.Eq(t, r.Origin, srv.URL)
+}

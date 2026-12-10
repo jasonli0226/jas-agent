@@ -169,6 +169,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onParkedTick()
 	case approvalMsg:
 		return m, m.onApproval(msg)
+	case viewPageMsg:
+		return m, m.onViewPage(msg)
+	case viewDoneMsg:
+		m.onViewDone(msg)
+		return m, nil
 	case approvalGoneMsg:
 		return m, m.onApprovalGone(msg)
 	case askMsg:

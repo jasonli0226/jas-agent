@@ -25,6 +25,16 @@ type Result struct {
 	// it with status "denied" rather than "error".
 	Denied bool
 	Change *Change // display only: never sent to the model or logged as output
+	// Origin is the final URL an untrusted tool read ("" otherwise). It is
+	// never logged or sent to the model; the executor uses it for review.
+	Origin string
+}
+
+// UntrustedOutput is implemented by tools whose output carries remote text
+// the model must treat as data. UntrustedSource names it for the label:
+// "web page" or "web search results".
+type UntrustedOutput interface {
+	UntrustedSource() string
 }
 
 // Previewer is implemented by mutating tools that can say what a call would

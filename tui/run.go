@@ -377,6 +377,7 @@ func (m *Model) onClosed(msg closedMsg) tea.Cmd {
 // session still opening or closing, and closes any session left open (the
 // program ended without a clean quit, e.g. ctx cancelled).
 func (m *Model) shutdown() error {
+	m.gate.Cleanup() // page files from an editor view left open
 	if m.bang != nil {
 		m.bang.cancel()
 	}

@@ -34,6 +34,9 @@ func (WebFetch) Description() string {
 	return "Fetch a URL over HTTP(S) and return the page body as plain text (HTML tags stripped). Use for documentation and public pages; not for authenticated or binary content."
 }
 func (WebFetch) Kind() core.Kind { return core.ReadOnly }
+
+// UntrustedSource marks the output as remote text (core.UntrustedOutput).
+func (WebFetch) UntrustedSource() string { return "web page" }
 func (WebFetch) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` +
 		`"url":{"type":"string","description":"Absolute http(s) URL to fetch."}},` +
@@ -91,11 +94,12 @@ func (t WebFetch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMess
 		truncated = fmt.Sprintf("\n[truncated: response capped at %d bytes]", max)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		preview := string(body)
-		if len(preview) > 200 {
-			preview = preview[:200] + "…"
+		// Never echo the remote body: it is untrusted text.
+		host := u.Host
+		if resp.Request != nil && resp.Request.URL != nil {
+			host = resp.Request.URL.Host // the answering host, after redirects
 		}
-		return errResult("web_fetch: HTTP %d from %s: %s", resp.StatusCode, u.Host, strings.TrimSpace(preview))
+		return errResult("web_fetch: HTTP %d from %s", resp.StatusCode, host)
 	}
 	ct := resp.Header.Get("Content-Type")
 	text := string(body)
@@ -103,7 +107,11 @@ func (t WebFetch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMess
 		text = htmlToText(body)
 	}
 	out := Truncate([]byte(strings.TrimSpace(text)+truncated), p.OutputLimit())
-	return core.Result{Output: out}, nil
+	origin := u.String()
+	if resp.Request != nil && resp.Request.URL != nil {
+		origin = resp.Request.URL.String()
+	}
+	return core.Result{Output: out, Origin: origin}, nil
 }
 
 func looksLikeHTML(ct string, body []byte) bool {

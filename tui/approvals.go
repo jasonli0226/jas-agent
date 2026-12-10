@@ -41,7 +41,9 @@ func (m *Model) openApproval(msg approvalMsg) tea.Cmd {
 	}
 	m.approval = &msg
 	m.stashInput()
-	if msg.always {
+	if msg.review != nil {
+		m.tip(hintReview, reviewTip)
+	} else if msg.always {
 		m.tip(hintApproval, "y allows once · a or always allows matching calls until jas quits · other text denies and steers")
 	} else {
 		m.tip(hintOnce, "y allows once (this call can't be remembered) · other text denies and steers")
@@ -158,7 +160,7 @@ func (m *Model) answerApproval() tea.Cmd {
 	}
 	a := m.approval
 	var steerCmd tea.Cmd
-	if replySteers(text) {
+	if replySteers(text, a.review != nil) {
 		steerCmd = m.steerOwner(a.task, text)
 	}
 	a.reply <- text // buffered: the gate waits for exactly one answer
@@ -196,6 +198,12 @@ func (m *Model) steerOwner(task int, text string) tea.Cmd {
 
 // approvalChoices names the answers the open prompt offers.
 func (m *Model) approvalChoices() string {
+	if m.approval != nil && m.approval.review != nil {
+		if m.approval.always {
+			return "y, N, a, always or v"
+		}
+		return "y, N or v"
+	}
 	if m.approval != nil && m.approval.always {
 		return "y, N, a or always"
 	}

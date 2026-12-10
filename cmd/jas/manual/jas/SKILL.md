@@ -119,6 +119,10 @@ replacing the parent's; see `jas profile show --resolved`).
   call; `mutating` also prompts `write`/`edit`. A denied call returns
   `status: denied` to the model and the run continues. A gated call with no
   TTY exits 5.
+- Web results (`web_tools=true`) carry an untrusted label. At `shell` and
+  `mutating` the chat asks `[y/N/always/view]` before the model reads a
+  fetched page (`always` trusts the host until quit, `view` opens it in
+  `$VISUAL`/`$EDITOR`); `jas run` never asks.
 - Deny floor, always on for file tools: `.env*`, `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,
   `~/.jas/**`. Openings: the active profile's `skills/` and `memory/`
