@@ -30,6 +30,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas sessions [--prune]` | other jas sessions working in this repo |
 | `jas memory [--path]` | memory dirs, index size and note counts; `--path` prints the project memory dir |
 | `jas dream [flags]` | consolidate the profile's memory into a reviewed proposal ([Dreams](#dreams)) |
+| `jas bootstrap [--json] [--dry-run]` | draft `.jas/scenario.yaml` from a scan of the repo ([`jas bootstrap`](#jas-bootstrap)) |
 | `jas dream list\|diff\|apply\|discard\|undo` | review, apply, drop or revert a dream ([Dreams](#dreams)) |
 | `jas --version` | print the version: the release tag; `git describe` for `make build`; the Go-stamped module version for a plain `go build`/`go install`; `dev` when there is none (e.g. `go run`) |
 
@@ -196,6 +197,63 @@ would, counting the project as trusted only when you already trusted it.
 | flag | does |
 |---|---|
 | `--path` | print only the project memory dir (even with memory off) |
+
+### `jas bootstrap`
+
+Drafts a [scenario](#scenarios) for the repo you are in: it scans the files
+on disk and writes `.jas/scenario.yaml` with a comment on every line naming
+the file that justifies it. The repo root is the git top-level, or the
+current directory outside git. The scan is deterministic: no model, no
+network.
+
+- **Read only, nothing run.** It reads marker files (`go.mod`,
+  `package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`,
+  `Makefile`, `tsconfig.json`, `Chart.yaml`, …), a fixed list of folders,
+  root lockfiles and tool configs (prettier, eslint, ruff), plus a walk up to
+  4 levels deep (20000 files) for `*.ipynb` and `*.tf`. It never runs a
+  command, never opens a file the deny floor covers (`.env`, `secrets/`, …;
+  [Tools](#tools)), never follows a symlinked folder, and never reads a
+  symlinked file that points outside the repo.
+- **Types and stacks.** A framework or tool dependency is enough to pick a
+  type (`fastapi` → `server`, `react` → `web`, `torch` → `ml`, `*.tf` →
+  `infra`); a folder alone never is (`cmd/` counts only with `go.mod`).
+  `library` is used only when no other type matched. Stacks come from a
+  fixed list: `go`, `node`, `typescript`, `python`, `rust`, `react`,
+  `vite`, `next`, `vue`, `svelte`, `express`, `nestjs`, `prisma`,
+  `fastapi`, `django`, `tensorflow`, `torch`, `terraform`.
+- **Only commands the repo has.** `check`, `edit_check`, `protect` and
+  `tools` come from per-stack defaults that apply only when the repo has
+  what they need: `npm run lint` only with a `lint` script, the prettier
+  `edit_check` only with a prettier config, `pytest -q` only with a
+  `pytest` dependency. Nothing is looked up on `PATH`, so a laptop and CI
+  get the same draft. Go gets no `edit_check` (`gofmt -l` never fails).
+- **Makefile first.** A `check` target makes the whole `check` `make check`;
+  otherwise a `test` target makes it `make test`, preceded by `make lint`
+  when that target exists. `.PHONY` lines, pattern rules and targets inside
+  `ifeq`/`ifdef` blocks do not count.
+- **Lockfiles** become `generated` entries with their regenerate command
+  (`package-lock.json`, `yarn.lock` (Berry or classic), `pnpm-lock.yaml`,
+  `Cargo.lock`, `uv.lock`).
+- **Never overwrites.** When `.jas/scenario.yaml` exists (even one that does
+  not parse), it is left unchanged: the draft goes to
+  `.jas/scenario.draft.yaml` (replacing an earlier draft) and the report
+  shows the diff. Files are written through a temp file and a rename.
+- **Inert until trusted.** Writing the file changes its content, so the next
+  `jas` start asks for [trust](#scenarios) before anything in it applies.
+  `.mcp.json` is reported, not converted. A manifest that does not parse is
+  skipped with a warning.
+
+The report lists each type, stack and field with its evidence, any
+warnings, the diff when a scenario existed, and ends
+`Next: review <path>, then start jas to trust it.`
+
+| flag | does |
+|---|---|
+| `--dry-run` | write nothing; the report also prints the draft |
+| `--json` | print the report as one JSON object: `path` (file written, or that would be), `wrote_draft_file`, `dry_run`, `types` and `stacks` (`name`, `evidence`), `fields` (`check`, `edit_check`, `protect`, `generated`, `tools`, each `value` and `evidence`), `warnings`, `scenario_yaml`, `diff` (plain diff rows; `null` when no scenario existed) |
+
+Exit 0 on success, 2 on a usage error, 1 when a file cannot be read or
+written (the message names the path).
 
 ## Chat
 
@@ -624,7 +682,8 @@ and a steering message typed while the agent works clears a pending stop.
 
 `.jas/scenario.yaml` in the project root says what the repo is and which
 rules jas enforces there. `AGENTS.md` instructs the model; the scenario is
-enforced by jas. Commit it. Every key is optional:
+enforced by jas. Commit it. `jas bootstrap` drafts one from the repo
+([`jas bootstrap`](#jas-bootstrap)). Every key is optional:
 
 ```yaml
 types: [web, server]            # web server cli library ml infra other

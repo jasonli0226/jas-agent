@@ -25,6 +25,7 @@ flags, keys, defaults, exit codes and event fields, read
 | `jas auth add <provider>` | store a key in `~/.jas/auth.json` (0600) |
 | `jas skill install\|remove\|list` | install the bundled `jas-run` skill (how another agent invokes `jas run`) into other agents' skill dirs |
 | `jas memory [--path]` | memory report: mode, profile and project memory dirs, index size, note counts |
+| `jas bootstrap [--json] [--dry-run]` | draft `.jas/scenario.yaml` from a read-only scan of the repo; an existing scenario is never touched (the draft goes to `.jas/scenario.draft.yaml` with a diff); nothing applies until the project is trusted |
 | `jas dream [list\|diff\|apply\|discard\|undo]` | propose a cleanup of the profile's memory from recent sessions; the live store changes only on `apply` (`undo` reverts) |
 
 Shared flags: `--model <ref>` (`provider/model`; with OpenRouter as the

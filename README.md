@@ -6,7 +6,7 @@
 The project is jas-agent; the command it installs is `jas`.
 
 **Status:** v1 — `jas` (chat), `jas run`, `jas config`, `jas auth`,
-`jas profile`, `jas sessions`, `jas memory`, `jas dream`. See
+`jas profile`, `jas sessions`, `jas memory`, `jas dream`, `jas bootstrap`. See
 [docs/design.md](docs/design.md).
 
 ## The pitch
@@ -30,8 +30,9 @@ them:
   which rules jas enforces: a `check` that `jas run` runs at the end, paths
   `write` and `edit` must not touch, a per-file `edit_check`, and named
   project commands (see the [manual](docs/manual.md#scenarios)). It runs
-  commands, so it needs project trust. Project init and study→scenario
-  (`jas spec`) are proposed.
+  commands, so it needs project trust. `jas bootstrap` drafts one from a
+  read-only scan of the repo ([manual](docs/manual.md#jas-bootstrap));
+  project init (`jas spec`) is proposed.
 - **profiles** — named bundles of skills, `AGENTS.md` and settings under
   `~/.jas/profiles/<name>/`; pick one with `--profile` or `JAS_PROFILE`, or
   switch live in the chat with `/profile`. A profile may `extends` a parent to
@@ -343,7 +344,7 @@ the key comes from `jas auth add openrouter` (or `OPENROUTER_API_KEY`).
 Full design in [docs/design.md](docs/design.md); how jas compares with pi is
 §14. Real-world use in
 [docs/use-cases.md](docs/use-cases.md) — interactive pair programming, one-shot
-`jas run`, project init and study→scenario (v2 / proposed), CI runs, and
+`jas run`, project init (proposed) and study→scenario (`jas bootstrap`), CI runs, and
 what jas deliberately isn't. Core bets:
 
 1. Small core, pluggable everything — 6 interfaces total (§3)
