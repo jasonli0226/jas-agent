@@ -43,7 +43,8 @@ type Gate struct {
 	send    func(tea.Msg)
 	ask     chan struct{} // holds a token while a prompt is open
 
-	mu     sync.Mutex // guards level and grants
+	mu     sync.Mutex          // guards level, grants and viewed
+	viewed map[string]struct{} // page temp files not yet removed
 	level  core.Level
 	grants *core.Grants
 }

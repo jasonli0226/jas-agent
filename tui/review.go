@@ -68,16 +68,15 @@ func (g *Gate) Review(ctx context.Context, t core.Tool, args json.RawMessage, r 
 			return core.Denied, ctx.Err()
 		case text := <-reply:
 			if classifyReply(text) == replyView {
-				g.view(ctx, r.Text)
+				if err := g.showPage(ctx, r.Text); err != nil {
+					return core.Denied, err
+				}
 				continue
 			}
 			return g.decideReview(t, r, text), nil
 		}
 	}
 }
-
-// view shows the whole page to the owner; Task 5 opens it in an editor.
-func (g *Gate) view(ctx context.Context, text string) error { return nil }
 
 // decideReview turns the answer to a review prompt into a decision,
 // recording a host grant on always.
@@ -201,7 +200,10 @@ func (t *taskGate) Review(ctx context.Context, tl core.Tool, args json.RawMessag
 			return core.Denied, ctx.Err()
 		case text := <-reply:
 			if classifyReply(text) == replyView {
-				t.g.view(ctx, r.Text)
+				if err := t.g.showPage(ctx, r.Text); err != nil {
+					t.g.send(approvalGoneMsg{reply: reply})
+					return core.Denied, err
+				}
 				continue
 			}
 			return t.g.decideReview(tl, r, text), nil

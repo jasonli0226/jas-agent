@@ -102,6 +102,7 @@ func TestGateReview_ViewReprompts(t *testing.T) {
 	g, msgs := newRecordingGate(core.ShellOnly)
 	res := reviewAsync(context.Background(), g, fetchTool, fetchArgs("https://b.example/"), pageResult("b.example", "x"))
 	nextApproval(t, msgs).reply <- "view"
+	nextViewMsg(t, msgs).done <- nil
 	nextApproval(t, msgs).reply <- "y"
 	assert.Eq(t, (<-res).d, core.Granted)
 }
