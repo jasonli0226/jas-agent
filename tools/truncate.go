@@ -40,7 +40,7 @@ func omitMarker(n int) string {
 	return fmt.Sprintf("\n[truncated: %d more lines]", n)
 }
 
-// keepHeadOnly is the old head-only truncation: cut at the last newline
+// keepHeadOnly is head-only truncation: cut at the last newline
 // before max (or at max when there is none) and append the marker.
 func keepHeadOnly(s string, max int) string {
 	cut := strings.LastIndexByte(s[:max], '\n')

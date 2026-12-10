@@ -114,7 +114,7 @@ func (ps profileState) agentParts() []profilePart {
 }
 
 // profileAgentsText is the prompt's profile section: a flat profile's
-// AGENTS.md under today's heading, or the agentParts merged by section
+// AGENTS.md under "Profile instructions (AGENTS.md):", or the agentParts merged by section
 // (mergeAgents) under a heading naming the profiles they come from.
 func profileAgentsText(ps profileState, redact func(string) string) string {
 	text, _ := profileAgentsMerge(ps, redact)

@@ -248,5 +248,3 @@ func parseRetryAfter(v string) time.Duration {
 	}
 	return 0
 }
-
-// --- request encoding ---

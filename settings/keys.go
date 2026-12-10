@@ -89,5 +89,3 @@ func LookupKey(name string) (KeySpec, bool) {
 	}
 	return KeySpec{}, false
 }
-
-// Source says which layer supplied a value.

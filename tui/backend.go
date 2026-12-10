@@ -148,6 +148,6 @@ type Live struct {
 	// from Update.
 	Tasks *tasks.Manager
 	// TaskEvents lists a resumed session's replayed task events, so the
-	// resume reprint shows its tasks (design §153). nil in a new session.
+	// resume reprint shows its tasks. nil in a new session.
 	TaskEvents []core.TaskEvent
 }

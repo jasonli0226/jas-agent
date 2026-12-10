@@ -1,5 +1,5 @@
-// Package settings holds jas configuration: the model context-window catalog
-// and (later) config file loading.
+// Package settings holds jas configuration: config files and layers,
+// provider auth, profiles and the model context-window catalog.
 package settings
 
 //go:generate go run ../cmd/gencatalog -out catalog.json

@@ -55,6 +55,3 @@ type fsOps struct {
 var osOps = fsOps{rename: os.Rename, copyTree: copyPlainTree, save: Save, removeAll: os.RemoveAll}
 
 type swapTags struct{ stage, old string }
-
-// lockDreams takes the profile-level lock that keeps applies, undos and
-// discards from interleaving.

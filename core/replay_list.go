@@ -13,10 +13,6 @@ import (
 	"github.com/jasonli0226/jas-agent/providers"
 )
 
-// This file holds the session-picker side of the event log: listing saved
-// sessions for a root and reading just a file's head (start, first user
-// message, latest title). The conversation rebuild lives in replay.go.
-
 // SessionInfo describes one saved session for a picker.
 type SessionInfo struct {
 	Path         string

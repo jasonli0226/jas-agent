@@ -62,18 +62,12 @@ type ExecPolicy struct {
 	// directories) that read-only tools may open; see ResolveRead.
 	ReadRoots []string
 	// ProfileSkills is the active profile's skills directory as spelled,
-	// <jas home>/profiles/<name>/skills; "" disables the read exception.
-	// Read-only scopes rooted in it skip JasHomeFloor and HomeDeny for paths
-	// inside it, under its spelled and its resolved form (see readRoot and
-	// profileLift). Rules: a symlinked $HOME, jas home or profile directory
-	// keeps the exception; skills/ itself may link to a folder outside the
-	// jas home and ~/.jas (discovery warns that it resolves outside the
-	// home); a skills/ that resolves to, inside or above the jas home or
-	// ~/.jas (the home, its profiles, another profile's skills) gets no
-	// exception and ProfileSkillsIgnored says why. Denied still checks every
-	// resolved path against the full floor, so a link inside a skill into
-	// the jas home stays denied. Resolve lets writes through only inside
-	// the lifted directory (see profileWrite); DeniedToken never lifts.
+	// <jas home>/profiles/<name>/skills; "" disables it. Reads and writes
+	// inside it skip JasHomeFloor and HomeDeny (see readRoot and
+	// profileWrite); writes there are put to the user (InProfileHome).
+	// Denied still checks every resolved path against the full floor, and
+	// DeniedToken never lifts. Symlink and alias rules: see liftDir
+	// (ProfileSkillsIgnored says why one is refused).
 	ProfileSkills string
 	// InheritedSkills are the skills directories of the active profile's
 	// ancestors (extends), as spelled, <jas home>/profiles/<name>/skills,
@@ -97,18 +91,12 @@ type ExecPolicy struct {
 	HomeDeny string
 	// JasHome is the jas home directory (settingsHome), resolved through
 	// symlinks; "" disables the home write lift. Set by cmd/jas's
-	// profilePolicy. It lifts writes (Resolve, never reads or the shell
-	// filter) into every profile directory <home>/profiles/<name>/ —
-	// AGENTS.md, profile.yaml, config.json, skills/ and memory/ of a missing,
-	// existing or inactive profile — so an agent can create and fill a
-	// profile; every lifted write is put to the user (InProfileHome). A
-	// profile directory that resolves to, inside or above the jas home, or
-	// anywhere outside <home>/profiles, lifts nothing (liftDir allows a
-	// skills/ link outside; the home lift is stricter). The floor still
-	// applies inside a lifted profile directory (.env, secrets/**, id_rsa*).
-	// Home lifts are consulted only by profileWrite, liftedWrite and
-	// InProfileHome: never by lifts (denyMatch, readRoot, ProfileScope), so
-	// reads, walks and the shell filter keep the full jas home floor.
+	// profilePolicy. It lifts writes only (never reads or the shell filter;
+	// see profileWrite) into every profile directory <home>/profiles/<name>/,
+	// missing, existing or inactive, so an agent can create and fill a
+	// profile; every lifted write is put to the user (InProfileHome). The
+	// floor still applies inside (.env, secrets/**, id_rsa*). Symlink and
+	// alias rules: see homeLifts.
 	JasHome string
 	// liftHome is set only by readRoot/ProfileScope on a read scope rooted
 	// inside a profile lift (ProfileSkills, InheritedSkills or

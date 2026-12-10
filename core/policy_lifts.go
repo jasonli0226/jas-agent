@@ -7,20 +7,17 @@ import (
 	"strings"
 )
 
-// This file holds the profile lift machinery: the read and write exceptions
-// for the active profile's skills, inherited skills and memory directories,
-// and the home write lifts under the jas home. See the ExecPolicy fields
-// ProfileSkills, InheritedSkills, ProfileMemory and JasHome in tools.go.
-
 // profileWrite resolves path for a write in the active profile's skills (own
 // or inherited) or memory directory, or in any profile directory under the
 // jas home (see JasHome). ok reports that path resolves inside one; the deny
 // floor then applies there without JasHomeFloor and HomeDeny, rooted at that
 // directory (and at the project too when the project holds it), so a skill's
-// or note's .env or a link out to auth.json stays refused. With home=false
-// the home lifts are left out: the read path resolves only a skills or
-// memory lift, so reads of a profile's AGENTS.md, config.json or of an
-// inactive profile stay denied.
+// or note's .env or a link out to auth.json stays refused.
+//
+// The home lift never widens reads: with home=false (the read path) only a
+// skills or memory lift resolves, so reads of a profile's AGENTS.md,
+// config.json or of an inactive profile stay denied. The other policy
+// comments point here; TestResolve_ProfileHomeReadsAndShellUnchanged pins it.
 func (p ExecPolicy) profileWrite(path string, home bool) (_ string, ok bool, _ error) {
 	ls := p.lifts()
 	if home {
@@ -371,7 +368,7 @@ func liftDir(dir, leaf string) (_ lift, why string) {
 // at, inside or above the jas home, or anywhere else, lifts nothing, so no
 // lift can widen onto auth.json or beyond profiles. Home lifts are never
 // part of lifts(): only profileWrite, liftedWrite and InProfileHome consult
-// them, so reads, walks and the shell filter keep the full floor.
+// them, so walks and the shell filter keep the full floor too.
 func (p ExecPolicy) homeLifts() []lift {
 	if p.JasHome == "" {
 		return nil

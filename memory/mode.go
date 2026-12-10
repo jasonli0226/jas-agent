@@ -51,5 +51,3 @@ func ResolveMode(base, project string) (mode Mode, hideProject bool) {
 	}
 	return ModeOn, false
 }
-
-// Guard holds the write rules for the memory folders.

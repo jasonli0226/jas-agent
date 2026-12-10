@@ -39,7 +39,7 @@ func (c *EditChecker) Hook() func(ctx context.Context, p core.ExecPolicy, resolv
 		rel, ok := p.RelPath(resolved)
 		if !ok {
 			// Out of the root: writeTarget resolves against the same root, so
-			// this does not happen today; an edit check never sees such a path.
+			// an edit check never sees such a path; skip rather than fail.
 			return nil
 		}
 		match := rel

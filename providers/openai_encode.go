@@ -183,5 +183,3 @@ func encodeMessage(m Message) []oaiMessage {
 	}
 	return msgs
 }
-
-// --- response parsing ---

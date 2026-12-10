@@ -340,9 +340,6 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	r.emitResult(s)
 }
 
-// write-target plumbing (protected paths, memory guards, PostWrite snapshot
-// and rollback) lives in exec_writeguard.go.
-
 // preview returns the gate's preview of s: the diff its tool would make, or
 // nil when the tool cannot preview, the preview fails, or nothing changes.
 func (r *run) preview(ctx context.Context, s *slot) func() *Diff {

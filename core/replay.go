@@ -11,10 +11,6 @@ import (
 	"github.com/jasonli0226/jas-agent/providers"
 )
 
-// This file holds the state folding of a session file back into a
-// conversation: Replay and the replayer that folds events into messages. The
-// line scanner lives in replay_log.go; the session picker in replay_list.go.
-
 const (
 	// interruptedOutput stands in for a tool call that never logged a result.
 	interruptedOutput = "interrupted: jas stopped while this call was running; it may have partly run. Inspect the current state before retrying."
@@ -298,7 +294,7 @@ func exitOf(code *int) int {
 
 // stopRunningTasks appends a stopped task_finished for every task_started
 // with no task_finished: the chat's close killed it, so it cannot still be
-// running (design §153). kind defaults to shell, as taskKind does.
+// running (docs/event-log.md, Resume rules). kind defaults to shell, as taskKind does.
 //
 // The synthesized events append at the end of TaskEvents rather than in
 // chronological position, so with multiple crashes an older task's stop can

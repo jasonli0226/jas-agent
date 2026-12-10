@@ -456,8 +456,8 @@ func TestStatus_TasksWaiting(t *testing.T) {
 	assert.NotContains(t, ansi.Strip(s.Render(0)), "waiting")
 }
 
-// A resume reprints the session's task events as their transcript lines
-// (design §153): a task that ran while the session was closed shows its
+// A resume reprints the session's task events as their transcript lines:
+// a task that ran while the session was closed shows its
 // start and finish, and one that was still running shows as stopped.
 func TestResume_ReprintsTaskLines(t *testing.T) {
 	b := newTestBackend(t, fake.Turn{Text: "hi"})

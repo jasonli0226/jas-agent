@@ -7,10 +7,6 @@ import (
 	"strings"
 )
 
-// This file holds the low-level event-log reader shared by Replay, readHead
-// and cmd-side scans: a length-tolerant line scanner (a line over the 16 MiB
-// limit is skipped, not fatal) and ScanEvents, its exported callback form.
-
 const (
 	eventsFileName = "events.jsonl"
 	// maxLogLine bounds one event line; tool outputs can be large, and a line

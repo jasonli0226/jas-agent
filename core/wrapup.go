@@ -12,9 +12,10 @@ import (
 )
 
 // Wrap-up (#195): with SessionConfig.WrapUp, the request that would end a
-// run at its turn cap or token cap becomes a last request with tools off and
-// a note asking for the final answer, so a capped run still answers. The
-// note goes into that request only, not into the history.
+// run at its turn cap, token cap, timeout or loop stop (stuck.go) becomes a
+// last request with tools off and a note asking for the final answer, so a
+// capped run still answers. The note goes into that request only, not into
+// the history.
 
 // Wrap-up reasons (the wrap_up event's reason).
 const (
@@ -153,7 +154,7 @@ const defaultWrapReserve = 32000
 // wrapTimeReserve is the least time a run with --wrap-up holds back for the
 // final answer, and the reserve otherwise: 10% of --timeout with a 30s
 // floor, matching the slow requests a reasoning model takes. A wrap-up
-// reply that overruns it is still cut off by the deadline as today.
+// reply that overruns it is still cut off by the deadline.
 const wrapTimeReserve = 30 * time.Second
 
 // timeReserve is the wrap-up's time reserve: 10% of the run's timeout, at

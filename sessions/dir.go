@@ -51,5 +51,3 @@ const (
 	ignoreFile    = ".gitignore"
 	ignoreContent = "*\n"
 )
-
-// ensureIgnored writes dir's ignoreFile unless one is there.

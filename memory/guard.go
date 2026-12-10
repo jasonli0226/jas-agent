@@ -8,6 +8,7 @@ import (
 	"strings"
 )
 
+// Guard holds the write rules for the memory folders.
 type Guard struct {
 	Dirs     Dirs
 	Mode     Mode
