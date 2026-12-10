@@ -1,0 +1,3 @@
+# Test fixtures are compared byte for byte; keep Windows checkouts from
+# rewriting their line endings.
+scenario/testdata/** -text
