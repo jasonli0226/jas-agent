@@ -69,15 +69,13 @@ var typeSignals = []signal{
 }
 
 // Classify maps facts to types (in Types order) and stacks (in Stacks
-// order). With no type found, types is [other]. library is dropped when
-// web, server or cli was found.
+// order). With no type found, types is [other]. library is only ever the
+// sole type: publish metadata (a pyproject name) is too common to add it
+// next to another type.
 func Classify(f Facts) (types, stacks []Pick) {
 	stacks = pickAll(stackSignals, f, nil)
 	types = pickAll(typeSignals, f, stacks)
-	app := slices.ContainsFunc(types, func(p Pick) bool {
-		return p.Name == "web" || p.Name == "server" || p.Name == "cli"
-	})
-	if app {
+	if len(types) > 1 {
 		types = slices.DeleteFunc(types, func(p Pick) bool { return p.Name == "library" })
 	}
 	slices.SortStableFunc(types, func(a, b Pick) int {

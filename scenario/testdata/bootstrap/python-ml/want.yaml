@@ -1,0 +1,11 @@
+# drafted by jas bootstrap 2026-01-02 — review, then trust
+# Nothing here is active until you trust this project on the next jas start.
+types: [ml] # ml: pyproject.toml, notebooks/explore.ipynb
+stacks: [python, torch] # python: pyproject.toml; torch: pyproject.toml
+check: pytest -q # pyproject.toml
+edit_check:
+  - {glob: '**/*.py', run: 'ruff format --check {file}'} # pyproject.toml
+protect:
+  - data/raw/** # data/raw
+generated:
+  - {path: uv.lock, regenerate: uv lock} # uv.lock

@@ -1,0 +1,12 @@
+# drafted by jas bootstrap 2026-01-02 — review, then trust
+# Nothing here is active until you trust this project on the next jas start.
+types: [server] # server: package.json
+stacks: [node, typescript, nestjs, prisma] # node: package.json; typescript: tsconfig.json, package.json; nestjs: package.json; prisma: package.json, prisma/schema.prisma
+check: npm run lint && npx tsc --noEmit && npm test # package.json:3, tsconfig.json
+protect:
+  - prisma/migrations/** # prisma/migrations
+generated:
+  - {path: yarn.lock, regenerate: yarn install --mode=update-lockfile} # yarn.lock, .yarnrc.yml
+tools:
+  generate: {run: npx prisma generate, description: regenerate the Prisma client} # package.json, prisma/schema.prisma
+  migrate: {run: npx prisma migrate dev, description: create and apply a dev migration, approve: always} # package.json, prisma/schema.prisma

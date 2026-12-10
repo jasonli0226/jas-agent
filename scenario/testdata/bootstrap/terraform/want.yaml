@@ -1,0 +1,6 @@
+# drafted by jas bootstrap 2026-01-02 — review, then trust
+# Nothing here is active until you trust this project on the next jas start.
+types: [infra] # infra: main.tf
+stacks: [terraform] # terraform: main.tf
+tools:
+  plan: {run: terraform plan, description: show the infrastructure changes} # main.tf
