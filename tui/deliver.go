@@ -126,10 +126,10 @@ func (m *Model) autoDeliverIDs() []int {
 
 // answerDelivery answers the open delivery offer with the input's text:
 // y sends the results to the agent (a turn starts on them), v shows them
-// and leaves the offer open, anything else keeps them held — and, since anything but y or a command is a
-// plain message, sends that text as a new run, which the held results
-// ride in front of. Commands are refused like a researcher's prompt:
-// answer first.
+// and leaves the offer open, anything else keeps them held — and, since
+// anything but y, v, n or a command is a plain message, sends that text
+// as a new run, which the held results ride in front of. Commands are
+// refused like a researcher's prompt: answer first.
 func (m *Model) answerDelivery() tea.Cmd {
 	text := m.submitText()
 	m.input.Reset()
