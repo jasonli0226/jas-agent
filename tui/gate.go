@@ -20,8 +20,9 @@ type (
 		header string     // "<tool> <path>" above the diff
 		diff   *core.Diff // nil: nothing to show
 		reply  chan<- string
-		task   int  // 0: the main session; else the researcher's task id
-		always bool // the prompt offers always: the answer can keep a grant
+		task   int                   // 0: the main session; else the researcher's task id
+		always bool                  // the prompt offers always: the answer can keep a grant
+		review *core.UntrustedResult // non-nil: a review of a tool result, not a call approval
 	}
 	// noticeMsg is a dim line for scrollback.
 	noticeMsg struct{ s string }
@@ -195,6 +196,7 @@ const (
 	replyNo     reply = iota // n, no or empty: deny
 	replyYes                 // y or yes: allow once
 	replyAlways              // a or always: allow and add a standing grant
+	replyView                // v or view: open the page (a review prompt only)
 	replyFree                // anything else: deny, and the chat steers with it
 )
 
@@ -207,13 +209,19 @@ func classifyReply(text string) reply {
 		return replyYes
 	case "a", "always":
 		return replyAlways
+	case "v", "view":
+		return replyView
 	}
 	return replyFree
 }
 
 // replySteers reports whether an answer to the prompt is free text: a
-// denial whose text is also queued for the model as steering.
-func replySteers(text string) bool { return classifyReply(text) == replyFree }
+// denial whose text is also queued for the model as steering. "v" is a
+// command on a review prompt and free text on any other.
+func replySteers(text string, review bool) bool {
+	r := classifyReply(text)
+	return r == replyFree || (r == replyView && !review)
+}
 
 // redactArgs redacts a call's raw arguments before they are summarized (and
 // sanitized) for a prompt: redact first, then sanitize, as the chat does. A

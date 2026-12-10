@@ -78,8 +78,8 @@ func TestClassifyReply(t *testing.T) {
 	for text, want := range cases {
 		assert.Eq(t, classifyReply(text), want)
 	}
-	assert.Eq(t, replySteers("farm"), true)
-	assert.Eq(t, replySteers("n"), false)
+	assert.Eq(t, replySteers("farm", false), true)
+	assert.Eq(t, replySteers("n", false), false)
 }
 
 func TestHelp_SaysCtrlCClosesPicker(t *testing.T) {
