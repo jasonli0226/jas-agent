@@ -38,6 +38,12 @@ from another agent (#288); managed background tasks in the chat (#247).
   inside `Update` — never reads. Log from a `tea.Cmd` instead (see
   `tui/commands.go` `setModel`).
 - Commits: `type: description`. Keep `go test -race ./...` green; `CGO_ENABLED=0`.
+- Code comments: minimal — write why, invariant and security-constraint
+  comments only; never restate the code. No file-layout signposts ("this
+  file holds ...") or time-relative wording ("today", "later"). When a
+  comment would restate the code, prefer carrying the constraint in a test
+  or type name. If a change moves, renames or alters what an existing
+  comment describes, update or delete that comment in the same change.
 - PRs: a jas review is optional. After opening a PR, ask the owner whether
   to run one (the `pr-review-loop` skill in `.agents/skills/`), merge, or
   leave the PR open; do not review or merge without their answer. Claude
