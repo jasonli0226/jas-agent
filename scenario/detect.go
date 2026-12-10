@@ -116,6 +116,7 @@ func (s *scanner) scan() (Facts, []string, error) {
 		}
 	}
 	s.scanConfigs()
+	s.scanMakefile()
 	s.scanPackageJSON()
 	s.scanGoMod()
 	s.scanRequirements()
