@@ -56,6 +56,9 @@ type Model struct {
 	deliver         *deliverMsg
 	deliveryPending []deliverMsg
 	autoDeliver     bool
+	// deliverViewing is set while the owner's viewer shows the offer's
+	// results, so a second v cannot stack another viewer on the terminal.
+	deliverViewing bool
 	// parkTickPend is set while a re-check of the parked prompts is armed.
 	parkTickPend bool
 	// after arms a timer (tea.Tick; tests record it instead).

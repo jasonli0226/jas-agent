@@ -94,8 +94,8 @@ global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
 `web_tools`, `search_base_url`, `hints`, `scenario_check`
 (`off` | `turn`: the chat checks after a turn that changed files),
 `auto_continue_tasks` (`ask` | `auto` | `never`: how a finished background
-task's result reaches the agent while the chat is idle — parked `y/N`
-prompt, automatic turn, or held for the next message), per-model
+task's result reaches the agent while the chat is idle — parked `y/N/view`
+prompt (`v` shows the results in your editor first), automatic turn, or held for the next message), per-model
 `models.<name>.context_window` and named endpoints
 `providers.<name>.base_url`. Project (`<root>/.jas/config.json`) and local
 (`config.local.json`) files apply only in a trusted project; endpoint keys
