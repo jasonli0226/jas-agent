@@ -171,6 +171,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onApproval(msg)
 	case viewPageMsg:
 		return m, m.onViewPage(msg)
+	case deliveryViewedMsg:
+		m.deliverViewing = false
+		return m, nil
 	case viewDoneMsg:
 		m.onViewDone(msg)
 		return m, nil

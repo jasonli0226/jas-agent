@@ -1,7 +1,9 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +69,7 @@ func TestDelivery_AskOpensWhenIdle(t *testing.T) {
 	if c.m.deliver == nil {
 		t.Fatal("delivery prompt did not open on an idle chat")
 	}
-	assert.Contains(t, ansi.Strip(c.m.prompt()), "task #1 finished — send results to the agent? [y/N]")
+	assert.Contains(t, ansi.Strip(c.m.prompt()), "task #1 finished — send results to the agent? [y/N/view]")
 
 	c.submit("y")
 	c.pump()
@@ -161,6 +163,7 @@ func TestDelivery_AutoStartsTurnAfterIdle(t *testing.T) {
 	assert.Contains(t, requestUser(t, b, 0), "[background task #1 finished")
 	assert.Contains(t, requestUser(t, b, 0), tasks.UntrustedNote)
 	assert.Eq(t, len(taskEvents(t, c.m.live.Path, core.EvTaskDelivered)), 1)
+	assert.NotContains(t, c.view(), "[y/N/view]")
 }
 
 func TestDelivery_AutoDraftHolds(t *testing.T) {
@@ -184,6 +187,7 @@ func TestDelivery_Never(t *testing.T) {
 	c.update(parkedTickMsg{})
 	assert.Eq(t, len(b.prov.Requests), 0)
 	assert.Eq(t, len(c.m.live.Tasks.Held()), 1)
+	assert.NotContains(t, c.view(), "[y/N/view]")
 }
 
 func TestDelivery_MultipleResultsOnePrompt(t *testing.T) {
@@ -279,4 +283,177 @@ func TestDelivery_SessionSwitchResolvesOffer(t *testing.T) {
 	assert.Eq(t, c.m.deliver == nil, true)
 	assert.Eq(t, len(c.m.deliveryPending), 0)
 	assert.Eq(t, len(b.prov.Requests), 0)
+}
+
+// openedView is a viewer request the chat posted, with the file's content
+// read while the view still holds it.
+type openedView struct {
+	msg  viewPageMsg
+	text string
+}
+
+// startDeliveryView answers the open offer with v. The view command blocks
+// until the viewer exits, so it runs on its own goroutine as under the
+// program; the viewer request it posts is captured instead of executed.
+func startDeliveryView(c *testChat) openedView {
+	c.t.Helper()
+	c.typeText("v")
+	_, cmd := c.m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if cmd == nil {
+		c.t.Fatal("v at the offer returned no command")
+	}
+	go func() {
+		if msg := cmd(); msg != nil {
+			c.msgs <- msg
+		}
+	}()
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case msg := <-c.msgs:
+			if v, ok := msg.(viewPageMsg); ok {
+				b, err := os.ReadFile(v.path)
+				assert.NoErr(c.t, err)
+				return openedView{msg: v, text: string(b)}
+			}
+			c.update(msg)
+		case <-timeout:
+			c.t.Fatal("no viewer request")
+		}
+	}
+}
+
+// finishDeliveryView reports the viewer's exit and pumps until the view
+// command is done.
+func finishDeliveryView(c *testChat, v openedView, err error) {
+	c.t.Helper()
+	v.msg.done <- err
+	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(deliveryViewedMsg); return ok })
+}
+
+// assertNoViewer fails if a viewer request is posted; other posted
+// messages (log events) are fed to the model.
+func assertNoViewer(t *testing.T, c *testChat) {
+	t.Helper()
+	for {
+		select {
+		case msg := <-c.msgs:
+			if _, ok := msg.(viewPageMsg); ok {
+				t.Fatal("a viewer was opened")
+			}
+			c.update(msg)
+		case <-time.After(50 * time.Millisecond):
+			return
+		}
+	}
+}
+
+// openOffer is an ask-mode chat with its offer open for pending.
+func openOffer(t *testing.T, pending ...core.PendingTask) (*testChat, *testBackend) {
+	t.Helper()
+	b := newTestBackend(t, fake.Turn{Text: "ok"})
+	b.tasks = true
+	b.delivery = "ask"
+	b.pending = pending
+	c := newTestChat(t, b)
+	armedDelivery(c)
+	c.idle()
+	if c.m.deliver == nil {
+		t.Fatal("no delivery offer")
+	}
+	return c, b
+}
+
+func TestDeliveryViewText_FiltersAndOrders(t *testing.T) {
+	held := []core.PendingTask{{ID: 1, Text: "r1"}, {ID: 3, Text: "r3"}, {ID: 4, Text: "r4"}}
+	assert.Eq(t, deliveryViewText(held, []int{3, 1}), "r1\n\nr3")
+	assert.Eq(t, deliveryViewText(held, []int{9}), "")
+}
+
+func TestDelivery_ViewOpensResultsAndKeepsOffer(t *testing.T) {
+	c, b := openOffer(t, core.PendingTask{ID: 1, Text: heldTaskText})
+	assert.Contains(t, ansi.Strip(c.m.prompt()), "[y/N/view]")
+	v := startDeliveryView(c)
+	assert.Contains(t, v.text, "[background task #1 finished")
+	finishDeliveryView(c, v, nil)
+	if c.m.deliver == nil {
+		t.Fatal("offer closed by a view")
+	}
+	assert.Eq(t, len(b.prov.Requests), 0)
+	assert.Eq(t, len(c.m.live.Tasks.Held()), 1)
+	assert.Eq(t, len(taskEvents(t, c.m.live.Path, core.EvTaskDelivered)), 0)
+}
+
+func TestDelivery_YesAfterViewDelivers(t *testing.T) {
+	c, b := openOffer(t, core.PendingTask{ID: 1, Text: heldTaskText})
+	finishDeliveryView(c, startDeliveryView(c), nil)
+	c.submit("y")
+	c.pump()
+	assert.Eq(t, len(b.prov.Requests), 1)
+	assert.Contains(t, requestUser(t, b, 0), "[background task #1 finished")
+}
+
+func TestDelivery_ViewTwoTasks(t *testing.T) {
+	c, _ := openOffer(t, core.PendingTask{ID: 1, Text: "r1"}, core.PendingTask{ID: 3, Text: "r3"})
+	v := startDeliveryView(c)
+	assert.Contains(t, v.text, "r1")
+	assert.Contains(t, v.text, "r3")
+	finishDeliveryView(c, v, nil)
+}
+
+func TestDelivery_ViewSkipsResultAfterOffer(t *testing.T) {
+	// The fake pending id stays clear of the ids the manager hands out.
+	c, _ := openOffer(t, core.PendingTask{ID: 5, Text: "r5"})
+	_, err := c.m.live.Tasks.StartShell("echo two", 0, "owner")
+	assert.NoErr(t, err)
+	c.pumpUntil(func(tea.Msg) bool { return len(c.m.live.Tasks.Held()) == 2 })
+	v := startDeliveryView(c)
+	assert.Contains(t, v.text, "r5")
+	assert.NotContains(t, v.text, "echo two")
+	finishDeliveryView(c, v, nil)
+}
+
+func TestDelivery_ViewNothingLeft(t *testing.T) {
+	c, _ := openOffer(t, core.PendingTask{ID: 1, Text: heldTaskText})
+	c.m.live.Tasks.Deliver("inject")
+	c.submit("v")
+	assert.Contains(t, c.printedText(), "nothing left to view: the results were already sent")
+	assertNoViewer(t, c)
+	if c.m.deliver == nil {
+		t.Fatal("offer closed")
+	}
+}
+
+func TestDelivery_ViewEditorErrorKeepsOffer(t *testing.T) {
+	c, _ := openOffer(t, core.PendingTask{ID: 1, Text: heldTaskText})
+	finishDeliveryView(c, startDeliveryView(c), errors.New("boom"))
+	assert.Contains(t, c.printedText(), "could not open editor: boom")
+	if c.m.deliver == nil {
+		t.Fatal("offer closed by a viewer error")
+	}
+}
+
+func TestDelivery_SecondViewWhileOpenIgnored(t *testing.T) {
+	c, _ := openOffer(t, core.PendingTask{ID: 1, Text: heldTaskText})
+	v := startDeliveryView(c)
+	c.submit("v")
+	assertNoViewer(t, c)
+	finishDeliveryView(c, v, nil)
+}
+
+func TestDelivery_ViewedAfterSwitchDoesNotReopen(t *testing.T) {
+	c, _ := openOffer(t, core.PendingTask{ID: 1, Text: heldTaskText})
+	v := startDeliveryView(c)
+	c.m.resolveDelivery()
+	finishDeliveryView(c, v, nil)
+	assert.Eq(t, c.m.deliver == nil, true)
+	assert.Eq(t, c.m.deliverViewing, false)
+}
+
+func TestDelivery_EscAfterViewDismisses(t *testing.T) {
+	c, _ := openOffer(t, core.PendingTask{ID: 1, Text: heldTaskText})
+	finishDeliveryView(c, startDeliveryView(c), nil)
+	c.key("esc")
+	assert.Eq(t, c.m.deliver == nil, true)
+	assert.Eq(t, len(c.m.live.Tasks.Held()), 1)
 }

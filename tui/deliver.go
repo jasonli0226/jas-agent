@@ -125,17 +125,20 @@ func (m *Model) autoDeliverIDs() []int {
 }
 
 // answerDelivery answers the open delivery offer with the input's text:
-// y sends the results to the agent (a turn starts on them), anything
-// else keeps them held — and, since anything but y or a command is a
-// plain message, sends that text as a new run, which the held results
-// ride in front of. Commands are refused like a researcher's prompt:
-// answer first.
+// y sends the results to the agent (a turn starts on them), v shows them
+// and leaves the offer open, anything else keeps them held — and, since
+// anything but y, v, n or a command is a plain message, sends that text
+// as a new run, which the held results ride in front of. Commands are
+// refused like a researcher's prompt: answer first.
 func (m *Model) answerDelivery() tea.Cmd {
 	text := m.submitText()
 	m.input.Reset()
 	if strings.HasPrefix(text, "/") {
-		m.hint = "answer first (y to send the results, anything else keeps them); commands work after"
+		m.hint = "answer first (y to send the results, v to view them, anything else keeps them); commands work after"
 		return nil
+	}
+	if classifyReply(text) == replyView {
+		return m.viewDelivery()
 	}
 	offer := m.deliver
 	m.deliver = nil
@@ -163,6 +166,44 @@ func (m *Model) answerDelivery() tea.Cmd {
 		return m.startRun(note+"\n\n"+text, shown)
 	}
 	return tea.Batch(m.startRun(text, shown), m.openPrompts())
+}
+
+// deliveryViewedMsg ends a view of the offer's results.
+type deliveryViewedMsg struct{}
+
+const nothingToViewNotice = "nothing left to view: the results were already sent"
+
+// viewDelivery opens the open offer's results in the owner's viewer and
+// leaves the offer open. It goes through the gate's viewPage so the file
+// gets the same 0600 temp file, sanitizing and removal on quit as a web
+// review page.
+func (m *Model) viewDelivery() tea.Cmd {
+	if m.deliverViewing {
+		return nil
+	}
+	text := deliveryViewText(m.liveTasks().Held(), m.deliver.ids)
+	if text == "" {
+		return m.notice(nothingToViewNotice)
+	}
+	m.deliverViewing = true
+	g := m.gate
+	return func() tea.Msg {
+		_ = g.showPage(context.Background(), text)
+		return deliveryViewedMsg{}
+	}
+}
+
+// deliveryViewText is what DeliverIDs would send for ids now: results that
+// finished after the offer armed are not in ids, and ids already taken by
+// another delivery are no longer held.
+func deliveryViewText(held []core.PendingTask, ids []int) string {
+	var texts []string
+	for _, h := range held {
+		if slices.Contains(ids, h.ID) {
+			texts = append(texts, h.Text)
+		}
+	}
+	return strings.Join(texts, "\n\n")
 }
 
 // dismissDelivery closes the open delivery offer without an answer (Esc,
@@ -217,5 +258,5 @@ func (m *Model) deliveryPrompt(ids []int) string {
 	if len(ids) > 1 {
 		subject = "tasks " + strings.Join(listed, ", ") + " finished"
 	}
-	return subject + " — send results to the agent? [y/N]"
+	return subject + " — send results to the agent? [y/N/view]"
 }

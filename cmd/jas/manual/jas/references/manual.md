@@ -384,10 +384,12 @@ A finished task's result (state, exit code, output tail) goes to the agent
 once: after the next tool results in the current turn, or else in front of
 your next message. When it finishes while the chat is idle, the
 `auto_continue_tasks` setting decides what happens first: `ask` (the
-default) parks a `tasks #1 finished — send results to the agent? [y/N]`
+default) parks a `tasks #1 finished — send results to the agent? [y/N/view]`
 prompt that opens once you pause typing with an empty input (`y` starts a
-turn on the results, `n` or Esc keeps them held but re-arms the offer, any
-other text is a plain message the results ride in front of);
+turn on the results, `v` opens exactly what the agent would get in your
+editor — `$VISUAL`, then `$EDITOR`, then `vi` (`notepad` on Windows) — and
+asks again when it closes, `n` or Esc keeps them held but re-arms the
+offer, any other text is a plain message the results ride in front of);
 `auto` starts that turn without asking, after the same pause; `never` holds
 them silently. A plain message you send resolves a parked prompt: the
 results ride it. Every result the agent receives is marked as untrusted
@@ -517,7 +519,7 @@ or `--local` shows the file as written.
 | `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
 | `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |
 | `scenario_check` | off | `off` \| `turn`: in the chat, `turn` runs the scenario `check` after a turn that ended ok and changed files (the agent's own `write` or `edit`; your edits and `shell` calls do not count) and sends a failure to the model as the next message, once per turn of yours: a failure after that fix turn is only offered (`send the output to the model? [y/N]`), never sent again. Off by default: a full suite after every turn slows pair programming; `/check` runs it on demand. Applies from the next turn end. `jas run` checks either way |
-| `auto_continue_tasks` | `ask` | `ask` \| `auto` \| `never`: what the chat does when a background task finishes while it is idle. `ask` parks a `tasks #n finished — send results to the agent? [y/N]` prompt that opens once you pause typing with an empty input; `y` starts a turn on the results, anything else holds them for your next message. `auto` sends them and starts the turn without asking, after the same pause. `never` holds them silently (current behavior): they ride your next message. Live: applies at once. The chat only — `jas run` has no background tasks, and an invalid value fails config validation for every command |
+| `auto_continue_tasks` | `ask` | `ask` \| `auto` \| `never`: what the chat does when a background task finishes while it is idle. `ask` parks a `tasks #n finished — send results to the agent? [y/N/view]` prompt that opens once you pause typing with an empty input; `y` starts a turn on the results, `v` shows them in your editor first and asks again, anything else holds them for your next message. `auto` sends them and starts the turn without asking, after the same pause. `never` holds them silently (current behavior): they ride your next message. Live: applies at once. The chat only — `jas run` has no background tasks, and an invalid value fails config validation for every command |
 | `memory` | on | `on` \| `read` \| `off`: profile memory under `~/.jas/profiles/<name>/memory/` ([Memory](#memory)): the index goes in the system prompt, notes are readable, writes are asked every time; headless runs read only. `read` refuses writes; `off` removes it — and in the chat, where the home
 lift could otherwise be approved into, `off` also refuses writes into the
 profile's `memory/` outright. `JAS_MEMORY` is the base above profile and global; project and local values can only narrow it (project `off` hides project index from the prompt and makes the store read-only; its notes stay readable on request) and apply only once the project is trusted. Not live: takes effect on `/reload`, `/new`, `/resume`, a profile switch or the next session |
