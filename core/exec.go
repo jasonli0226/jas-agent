@@ -73,8 +73,9 @@ type run struct {
 	e       *Executor
 	history []providers.Message // the session's messages, for dedupRead
 	slots   []*slot
-	stopErr error // Unavailable
-	logErr  error // first event-log failure
+	stopErr error      // Unavailable
+	logMu   sync.Mutex // guards logErr: batch goroutines log result reviews
+	logErr  error      // first event-log failure
 }
 
 // Run executes calls and returns one tool_result block per call, in order.
@@ -149,6 +150,8 @@ func (r *run) withLogErr(primary error) error {
 }
 
 func (r *run) noteLogErr(err error) {
+	r.logMu.Lock()
+	defer r.logMu.Unlock()
 	if err != nil && r.logErr == nil {
 		r.logErr = fmt.Errorf("event log: %w", err)
 	}
@@ -228,11 +231,11 @@ func (r *run) runBatch(ctx context.Context, batch []*slot) {
 		go func() {
 			defer wg.Done()
 			r.touched(s, r.execute(ctx, s))
+			r.reviewUntrusted(ctx, s)
 		}()
 	}
 	wg.Wait()
 	for _, s := range batch {
-		r.reviewUntrusted(ctx, s)
 		r.emitResult(s)
 	}
 }

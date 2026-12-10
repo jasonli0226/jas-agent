@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/providers"
@@ -173,4 +174,57 @@ func TestApprovalEvent_NoStageOnCall(t *testing.T) {
 	assert.Eq(t, len(ev), 1)
 	_, has := ev[0].Data["stage"]
 	assert.Eq(t, has, false)
+}
+
+// A slow fetch must not hold back the review of a fast one in the same batch.
+func TestUntrusted_ReviewsInsideBatchGoroutines(t *testing.T) {
+	release := make(chan struct{})
+	reviewed := make(chan string, 2)
+	slow := &slowUntrusted{fakeUntrusted: *newFetch(), name: "slow", release: release}
+	fast := &slowUntrusted{fakeUntrusted: *newFetch(), name: "fast"}
+	g := &reviewGate{fn: func(context.Context, UntrustedResult) (Decision, error) { return AutoGranted, nil }}
+	rg := &namedReviewGate{reviewGate: g, seen: reviewed}
+	e := untrustedExec(&fakeLog{}, rg, slow)
+	e.Reg = NewRegistry(slow, fast)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = e.Run(context.Background(), []providers.ContentBlock{
+			{Type: providers.BlockToolUse, ToolUseID: "1", Name: "slow", Input: json.RawMessage(`{}`)},
+			{Type: providers.BlockToolUse, ToolUseID: "2", Name: "fast", Input: json.RawMessage(`{}`)},
+		})
+	}()
+	select {
+	case got := <-reviewed:
+		assert.Eq(t, got, "fast")
+	case <-time.After(5 * time.Second):
+		t.Fatal("fast result was not reviewed while the slow call was running")
+	}
+	close(release)
+	<-done
+	assert.Eq(t, <-reviewed, "slow")
+}
+
+type slowUntrusted struct {
+	fakeUntrusted
+	name    string
+	release chan struct{}
+}
+
+func (s *slowUntrusted) Name() string { return s.name }
+func (s *slowUntrusted) Call(ctx context.Context, p ExecPolicy, a json.RawMessage) (Result, error) {
+	if s.release != nil {
+		<-s.release
+	}
+	return s.fakeUntrusted.Call(ctx, p, a)
+}
+
+type namedReviewGate struct {
+	*reviewGate
+	seen chan string
+}
+
+func (g *namedReviewGate) Review(ctx context.Context, t Tool, a json.RawMessage, r UntrustedResult) (Decision, error) {
+	g.seen <- t.Name()
+	return AutoGranted, nil
 }
