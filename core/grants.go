@@ -205,6 +205,33 @@ func (g *Grants) CoversSkill(dir string) bool {
 	return ok
 }
 
+// webKeyPrefix starts the internal key of a web host grant; NUL keeps
+// it apart from other key families.
+const webKeyPrefix = "web\x00"
+
+// AddHost records a grant for a web host and returns its display text. The host
+// is lowercased for case-insensitive matching. Exact host match only, no wildcard.
+func (g *Grants) AddHost(host string) (grant string) {
+	lowercased := strings.ToLower(host)
+	grant = "web: " + lowercased
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.items[webKeyPrefix+lowercased] = grant
+	return grant
+}
+
+// CoversHost reports whether a grant covers the web host. It is exact equality
+// on the lowercased host, with no wildcard matching. Empty host never covered.
+func (g *Grants) CoversHost(host string) bool {
+	if host == "" {
+		return false
+	}
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	_, ok := g.items[webKeyPrefix+strings.ToLower(host)]
+	return ok
+}
+
 // List returns the display text of every grant, sorted.
 func (g *Grants) List() []string {
 	g.mu.RLock()

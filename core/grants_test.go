@@ -292,3 +292,16 @@ func TestGrants_DropProject(t *testing.T) {
 	assert.Eq(t, g.Covers("project", json.RawMessage(`{"name":"lint"}`)), true)
 	assert.Eq(t, g.Covers("shell", json.RawMessage(`{"command":"go test"}`)), true)
 }
+
+func TestGrants_Host(t *testing.T) {
+	g := NewGrants(false)
+	grant := g.AddHost("Docs.Example.com")
+	assert.Eq(t, grant, "web: docs.example.com")
+	assert.Eq(t, g.CoversHost("docs.example.com"), true)
+	assert.Eq(t, g.CoversHost("example.com"), false)
+	assert.Eq(t, g.CoversHost("evil.docs.example.com"), false)
+	assert.Eq(t, g.Covers("shell", shellArgs("go test")), false)
+	assert.Eq(t, g.Remove("web: docs.example.com"), true)
+	assert.Eq(t, g.CoversHost("docs.example.com"), false)
+	assert.Eq(t, g.CoversHost(""), false)
+}
