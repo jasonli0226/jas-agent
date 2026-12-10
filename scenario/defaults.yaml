@@ -1,0 +1,65 @@
+# What jas bootstrap proposes for each stack and type it detects.
+#
+# Each entry is a list of fragments. A fragment holds scenario fields
+# (check, edit_check, protect, tools) and applies only when every fact in
+# `when` was found in the repo. `order` sorts check commands:
+# 10 build, 20 lint, 30 typecheck, 40 test.
+#
+# Every command must be backed by a fact: a script, target or config the
+# repo has, or a marker file proving the toolchain. An edit_check must exit
+# non-zero on a bad file (gofmt -l does not, so Go has none).
+# Every stack in scenario.Stacks has an entry, even an empty one.
+
+stacks:
+  go:
+    - {check: "go build ./...", order: 10, when: [file:go.mod]}
+    - {check: "go test ./...", order: 40, when: [file:go.mod]}
+  node:
+    - {check: "npm run lint", order: 20, when: [script:lint]}
+    - {check: "npm test", order: 40, when: [script:test]}
+  typescript:
+    - {check: "npx tsc --noEmit", order: 30, when: [file:tsconfig.json]}
+    - edit_check: [{glob: "**/*.{ts,tsx}", run: "npx prettier --check {file}"}]
+      when: [config:prettier]
+  python:
+    - {check: "pytest -q", order: 40, when: [dep:py:pytest]}
+    - edit_check: [{glob: "**/*.py", run: "ruff format --check {file}"}]
+      when: [config:ruff]
+  rust:
+    - {check: "cargo clippy -- -D warnings", order: 20, when: [file:Cargo.toml]}
+    - {check: "cargo test", order: 40, when: [file:Cargo.toml]}
+    - edit_check: [{glob: "**/*.rs", run: "rustfmt --check {file}"}]
+      protect: ["target/**"]
+      when: [file:Cargo.toml]
+  react: []
+  vite: []
+  next: []
+  vue: []
+  svelte: []
+  express: []
+  nestjs: []
+  prisma:
+    - protect: ["prisma/migrations/**"]
+      when: [dir:prisma/migrations]
+    - tools:
+        generate: {run: "npx prisma generate", description: "regenerate the Prisma client"}
+        migrate: {run: "npx prisma migrate dev", approve: always, description: "create and apply a dev migration"}
+  fastapi: []
+  django: []
+  tensorflow: []
+  torch: []
+  terraform:
+    - tools:
+        plan: {run: "terraform plan", description: "show the infrastructure changes"}
+
+types:
+  web:
+    - {protect: ["dist/**"], when: [dir:dist]}
+    - {protect: ["build/**"], when: [dir:build]}
+    - tools:
+        build: {run: "npm run build", description: "build the app"}
+      when: [script:build]
+  server:
+    - {protect: ["migrations/**"], when: [dir:migrations]}
+  ml:
+    - {protect: ["data/raw/**"], when: [dir:data/raw]}
