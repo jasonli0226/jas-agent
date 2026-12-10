@@ -131,11 +131,10 @@ func (g *Gate) reviewTarget(t core.Tool, args json.RawMessage, r core.UntrustedR
 		URL string `json:"url"`
 	}
 	_ = json.Unmarshal(args, &a)
-	path := ""
-	if u, err := url.Parse(a.URL); err == nil {
-		path = u.EscapedPath()
-		if r.Host == "" {
-			r.Host = u.Hostname()
+	path := r.Path
+	if r.Host == "" { // no final URL: fall back to the requested one
+		if u, err := url.Parse(a.URL); err == nil {
+			path, r.Host = u.EscapedPath(), u.Hostname()
 		}
 	}
 	s := clean(r.Host + path)

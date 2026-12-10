@@ -78,6 +78,7 @@ func TestUntrusted_ReviewSeesRedactedText(t *testing.T) {
 	assert.NotContains(t, g.gotRes.Text, "sk-ant-")
 	assert.Eq(t, g.gotRes.Host, "b.example")
 	assert.Eq(t, g.gotRes.From, "a.example")
+	assert.Eq(t, g.gotRes.Path, "/x")
 	assert.Eq(t, g.gotRes.Source, "web page")
 	assert.Eq(t, int(filters.Load()), 1)
 	assert.Eq(t, strings.HasPrefix(res[0].Text, untrustedLabel), true)

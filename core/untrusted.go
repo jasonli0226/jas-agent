@@ -11,6 +11,7 @@ import (
 type UntrustedResult struct {
 	Source string // UntrustedSource()
 	Host   string // host of Result.Origin; "" when none
+	Path   string // escaped path of Result.Origin; "" when none
 	From   string // requested URL's host when it differs from Host; "" otherwise
 	Text   string // redacted output, before the label
 }
@@ -40,6 +41,15 @@ func urlHost(raw string) string {
 	return u.Hostname()
 }
 
+// urlPath is the escaped path of raw, or "".
+func urlPath(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.EscapedPath()
+}
+
 // requestedHost is the host of the call's "url" argument, or "".
 func requestedHost(args json.RawMessage) string {
 	var a struct {
@@ -65,7 +75,7 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 	s.filtered = true
 	source, host := u.UntrustedSource(), urlHost(s.res.Origin)
 	if rv, ok := r.e.Gate.(ResultReviewer); ok {
-		view := UntrustedResult{Source: source, Host: host, Text: s.res.Output}
+		view := UntrustedResult{Source: source, Host: host, Path: urlPath(s.res.Origin), Text: s.res.Output}
 		if from := requestedHost(s.call.Input); host != "" && from != host {
 			view.From = from
 		}

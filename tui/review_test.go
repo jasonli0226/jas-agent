@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -59,10 +60,10 @@ func TestGateReview_NeverLevelAuto(t *testing.T) {
 
 func TestGateReview_PromptShape(t *testing.T) {
 	g, msgs := newRecordingGate(core.ShellOnly)
-	r := core.UntrustedResult{Source: "web page", Host: "b.example", From: "a.example", Text: "first line\nsecond\n"}
+	r := core.UntrustedResult{Source: "web page", Host: "b.example", Path: "/y", From: "a.example", Text: "first line\nsecond\n"}
 	res := reviewAsync(context.Background(), g, fetchTool, fetchArgs("https://a.example/x?q=1"), r)
 	a := nextApproval(t, msgs)
-	assert.Contains(t, a.prompt, "review web_fetch: a.example → b.example/x  (")
+	assert.Contains(t, a.prompt, "review web_fetch: a.example → b.example/y  (")
 	assert.Contains(t, a.prompt, "2 lines")
 	assert.Contains(t, a.prompt, "  │ first line")
 	assert.Contains(t, a.prompt, "[y/N/always/view]")
@@ -136,6 +137,7 @@ func TestGateReview_AlwaysCoversQueued(t *testing.T) {
 	first := reviewAsync(context.Background(), g, fetchTool, fetchArgs("https://b.example/1"), pageResult("b.example", "1"))
 	a := nextApproval(t, msgs)
 	second := reviewAsync(context.Background(), g, fetchTool, fetchArgs("https://b.example/2"), pageResult("b.example", "2"))
+	time.Sleep(100 * time.Millisecond) // let it pass the first check and queue on g.ask
 	a.reply <- "always"
 	assert.Eq(t, (<-first).d, core.Granted)
 	assert.Eq(t, (<-second).d, core.AutoGranted)
