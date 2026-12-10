@@ -48,6 +48,9 @@ func (g *Gate) Review(ctx context.Context, t core.Tool, args json.RawMessage, r 
 	if g.reviewCovered(t, r) {
 		return core.AutoGranted, nil
 	}
+	if err := ctx.Err(); err != nil { // a dead run gets no prompt
+		return core.Denied, err
+	}
 	select {
 	case g.ask <- struct{}{}:
 	case <-ctx.Done():
@@ -89,7 +92,7 @@ func (g *Gate) decideReview(t core.Tool, r core.UntrustedResult, text string) co
 			grant := g.Grants().AddHost(r.Host)
 			g.send(noticeMsg{g.redact("always: " + core.Sanitize(grant) + " (pages from this host until jas quits)")})
 		} else {
-			g.send(noticeMsg{g.redact(noGrantNotice)})
+			g.send(noticeMsg{g.redact(reviewNoGrantNotice)})
 		}
 		return core.Granted
 	}
@@ -136,11 +139,11 @@ func (g *Gate) reviewTarget(t core.Tool, args json.RawMessage, r core.UntrustedR
 			path, r.Host = u.EscapedPath(), u.Hostname()
 		}
 	}
-	s := clean(r.Host + path)
+	s := r.Host + path
 	if r.From != "" {
-		s = clean(r.From) + " → " + s
+		s = r.From + " → " + s
 	}
-	return s
+	return clean(cutRunes(s, reviewPreviewCols))
 }
 
 // previewLines returns the first reviewPreviewLines lines of text and the

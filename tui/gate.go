@@ -31,6 +31,9 @@ type (
 // noGrantNotice answers "always" on a call no grant can cover.
 const noGrantNotice = "this command can't get an always grant; allowed once"
 
+// reviewNoGrantNotice answers "always" on a web_search result review.
+const reviewNoGrantNotice = "search results can't get an always grant; read once"
+
 // mustAskNotice answers "always" on a must-ask call (core.MustAsk).
 const mustAskNotice = "this call always asks; allowed once"
 

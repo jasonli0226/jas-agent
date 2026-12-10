@@ -46,7 +46,8 @@ func TestGateReview_SearchNoAlways(t *testing.T) {
 	assert.NotContains(t, a.prompt, "always")
 	a.reply <- "a"
 	assert.Eq(t, (<-res).d, core.Granted)
-	assert.Eq(t, (<-msgs).(noticeMsg).s, noGrantNotice)
+	assert.Eq(t, (<-msgs).(noticeMsg).s, reviewNoGrantNotice)
+	assert.Contains(t, reviewNoGrantNotice, "search results can't get an always grant")
 	assert.Eq(t, len(g.Grants().List()), 0)
 }
 
@@ -194,4 +195,29 @@ func TestTaskGateReview_Parks(t *testing.T) {
 	a.reply <- "y"
 	assert.Eq(t, (<-ch).d, core.Granted)
 	eqBools(t, w.got(), []bool{true, false})
+}
+
+func TestGateReview_LongPathBounded(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	r := core.UntrustedResult{Source: "web page", Host: "b.example", Path: "/" + strings.Repeat("p", 5000), From: strings.Repeat("f", 3000), Text: "x"}
+	res := reviewAsync(context.Background(), g, fetchTool, fetchArgs("https://a.example/"), r)
+	a := nextApproval(t, msgs)
+	first, _, _ := strings.Cut(a.prompt, "\n")
+	if n := len([]rune(first)); n > reviewPreviewCols+80 {
+		t.Fatalf("header is %d runes, want bounded", n)
+	}
+	a.reply <- "n"
+	<-res
+}
+
+func TestGateReview_DoneCtxSendsNoPrompt(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for i := 0; i < 50; i++ {
+		d, err := g.Review(ctx, fetchTool, fetchArgs("https://b.example/"), pageResult("b.example", "x"))
+		assert.Eq(t, d, core.Denied)
+		assert.Eq(t, err != nil, true)
+	}
+	assert.Eq(t, len(msgs), 0)
 }

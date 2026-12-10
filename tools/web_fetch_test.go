@@ -133,3 +133,17 @@ func TestWebFetch_Untrusted(t *testing.T) {
 	var u core.UntrustedOutput = WebFetch{}
 	assert.Eq(t, u.UntrustedSource(), "web page")
 }
+
+func TestWebFetch_HTTPErrorNamesAnsweringHost(t *testing.T) {
+	b := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "nope", http.StatusNotFound)
+	}))
+	defer b.Close()
+	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, b.URL+"/y", http.StatusFound)
+	}))
+	defer a.Close()
+	r := call(t, WebFetch{Client: a.Client()}, core.ExecPolicy{}, `{"url":`+mustJSON(a.URL)+`}`)
+	assert.Eq(t, r.IsError, true)
+	assert.Contains(t, r.Output, "HTTP 404 from "+strings.TrimPrefix(b.URL, "http://"))
+}

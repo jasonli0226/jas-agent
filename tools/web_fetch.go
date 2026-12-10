@@ -95,7 +95,11 @@ func (t WebFetch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMess
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		// Never echo the remote body: it is untrusted text.
-		return errResult("web_fetch: HTTP %d from %s", resp.StatusCode, u.Host)
+		host := u.Host
+		if resp.Request != nil && resp.Request.URL != nil {
+			host = resp.Request.URL.Host // the answering host, after redirects
+		}
+		return errResult("web_fetch: HTTP %d from %s", resp.StatusCode, host)
 	}
 	ct := resp.Header.Get("Content-Type")
 	text := string(body)
