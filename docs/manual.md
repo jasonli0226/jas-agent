@@ -229,15 +229,19 @@ network.
   get the same draft. Go gets no `edit_check` (`gofmt -l` never fails).
 - **Makefile first.** A `check` target makes the whole `check` `make check`;
   otherwise a `test` target makes it `make test`, preceded by `make lint`
-  when that target exists. `.PHONY` lines, pattern rules and targets inside
-  `ifeq`/`ifdef` blocks do not count.
+  when that target exists. `.PHONY` lines, pattern rules, assignments
+  (`IMAGE = repo/name:tag`) and lines inside `ifeq`/`ifdef` or
+  `define` blocks do not count.
 - **Lockfiles** become `generated` entries with their regenerate command
   (`package-lock.json`, `yarn.lock` (Berry or classic), `pnpm-lock.yaml`,
   `Cargo.lock`, `uv.lock`).
 - **Never overwrites.** When `.jas/scenario.yaml` exists (even one that does
   not parse), it is left unchanged: the draft goes to
   `.jas/scenario.draft.yaml` (replacing an earlier draft) and the report
-  shows the diff. Files are written through a temp file and a rename.
+  shows the diff. Files are written through a temp file and a rename, with
+  mode 0644; a symlinked `.jas` is refused rather than followed out of the
+  repo. Only regular files are read (a FIFO named `package.json` is
+  ignored).
 - **Inert until trusted.** Writing the file changes its content, so the next
   `jas` start asks for [trust](#scenarios) before anything in it applies.
   `.mcp.json` is reported, not converted. A manifest that does not parse is

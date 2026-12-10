@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
 )
@@ -96,4 +97,24 @@ func TestScan_SymlinkOutsideRootNotRead(t *testing.T) {
 	f, _, err := Scan(root)
 	assert.NoErr(t, err)
 	assert.Eq(t, f.Has("dep:go:a.b/c"), false)
+}
+
+func TestScan_FIFONotRead(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no FIFOs")
+	}
+	root := t.TempDir()
+	if err := mkfifo(filepath.Join(root, "package.json")); err != nil {
+		t.Skip("mkfifo:", err)
+	}
+	writeTree(t, root, map[string]string{"go.mod": "module x\n"})
+	done := make(chan Facts, 1)
+	go func() { f, _, _ := Scan(root); done <- f }()
+	select {
+	case f := <-done:
+		assert.Eq(t, f.Has("file:package.json"), false)
+		assert.Eq(t, f.Has("file:go.mod"), true)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Scan blocked on a FIFO")
+	}
 }

@@ -117,6 +117,9 @@ func scenarioDiff(old, draft string) []string {
 func writeAtomic(root, rel string, b []byte) error {
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	dir := filepath.Dir(path)
+	if fi, err := os.Lstat(dir); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
+		return fmt.Errorf("%s is a symlink; refusing to write outside the repo", filepath.Dir(rel))
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", filepath.Dir(rel), err)
 	}
@@ -124,7 +127,11 @@ func writeAtomic(root, rel string, b []byte) error {
 	if err != nil {
 		return fmt.Errorf("write %s: %w", rel, err)
 	}
-	defer os.Remove(tmp.Name()) // no-op after a successful rename
+	defer os.Remove(tmp.Name())              // no-op after a successful rename
+	if err := tmp.Chmod(0o644); err != nil { // CreateTemp makes it 0600; the file is meant to be committed
+		tmp.Close()
+		return fmt.Errorf("write %s: %w", rel, err)
+	}
 	if _, err := tmp.Write(b); err != nil {
 		tmp.Close()
 		return fmt.Errorf("write %s: %w", rel, err)

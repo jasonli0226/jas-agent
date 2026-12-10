@@ -38,3 +38,24 @@ func TestScan_MakeFacts(t *testing.T) {
 	f, _ := scanTree(t, map[string]string{"Makefile": "\ncheck:\n\tgo vet\n"})
 	assert.Eq(t, f.Source("make:check"), "Makefile:2")
 }
+
+func TestMakeTargets_DefineAndAssignments(t *testing.T) {
+	cases := map[string]string{
+		"define block":          "define T\ncheck: x\nendef\n",
+		"assignment colon":      "test = foo:bar\n",
+		"image tag":             "IMAGE = repo/name:tag\n",
+		"append colon":          "X += a:b\n",
+		"conditional assign":    "Y ?= c:d\n",
+		"nested define in ifeq": "ifeq (1,1)\ndefine T\nendef\nendif\n",
+	}
+	for name, src := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := makeTargets([]byte(src)); len(got) != 0 {
+				t.Errorf("makeTargets(%q) = %v, want none", src, got)
+			}
+		})
+	}
+	got := makeTargets([]byte("define T\nx:\nendef\ntest:\n"))
+	assert.Eq(t, got["test"], 4)
+	assert.Eq(t, len(got), 1)
+}

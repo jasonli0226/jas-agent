@@ -206,3 +206,33 @@ func TestBootstrap_Usage(t *testing.T) {
 		t.Errorf("stderr = %q", errOut)
 	}
 }
+
+func TestBootstrap_FileMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no unix modes")
+	}
+	repo := fixtureRepo(t, "go-cli")
+	_, _, code := runJasIn(t, repo, nil, "bootstrap")
+	assert.Eq(t, code, 0)
+	fi, err := os.Stat(filepath.Join(repo, ".jas", "scenario.yaml"))
+	assert.NoErr(t, err)
+	if fi.Mode().Perm()&0o044 != 0o044 {
+		t.Errorf("mode = %v, want group and other readable", fi.Mode().Perm())
+	}
+}
+
+func TestBootstrap_SymlinkedJasRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	repo := fixtureRepo(t, "go-cli")
+	outside := t.TempDir()
+	assert.NoErr(t, os.Symlink(outside, filepath.Join(repo, ".jas")))
+	_, errOut, code := runJasIn(t, repo, nil, "bootstrap")
+	assert.Eq(t, code, 1)
+	if !strings.Contains(errOut, ".jas") {
+		t.Errorf("stderr = %q", errOut)
+	}
+	entries, _ := os.ReadDir(outside)
+	assert.Eq(t, len(entries), 0)
+}

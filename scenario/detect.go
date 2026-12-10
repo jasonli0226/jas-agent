@@ -133,9 +133,15 @@ func (s *scanner) lstat(rel string) (os.FileInfo, bool) {
 	return fi, err == nil
 }
 
+// isFile reports whether rel is a regular file, or a symlink to one. A FIFO
+// or device never counts: reading one could block the scan forever.
 func (s *scanner) isFile(rel string) bool {
 	fi, ok := s.lstat(rel)
-	return ok && !fi.IsDir()
+	if ok && fi.Mode()&os.ModeSymlink != 0 {
+		fi, err := os.Stat(s.abs(rel))
+		return err == nil && fi.Mode().IsRegular()
+	}
+	return ok && fi.Mode().IsRegular()
 }
 
 func (s *scanner) isDir(rel string) bool {
