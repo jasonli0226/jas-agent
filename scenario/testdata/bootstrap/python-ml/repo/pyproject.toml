@@ -1,0 +1,10 @@
+[project]
+name = "model"
+dependencies = [
+    "torch>=2.0",
+    "pandas",
+    "pytest",
+]
+
+[tool.ruff]
+line-length = 100

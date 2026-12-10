@@ -464,9 +464,13 @@ One file per project, `.jas/scenario.yaml`; see the spec.
 
 See the spec's Scenario file section.
 
-### 8.3 `jas bootstrap` — scenario from an existing project (no LLM)
+### 8.3 `jas bootstrap` — scenario from an existing project
 
-Designed in the spec (`jas bootstrap`), not built yet.
+Designed in the spec (`jas bootstrap`). Stage 1 is shipped: a deterministic
+scan (no model, no network) drafts `.jas/scenario.yaml` with an evidence
+comment per line; see the manual's `jas bootstrap` section. Stage 2, the
+read-only model study that settles ambiguity and drafts `AGENTS.md`
+additions (with `--no-llm` and `bootstrap_result`), is not built yet.
 
 ## 9. Secrets & sensitive data (layers 1, 2, 4 shipped; layer 3 blind secret access = v2)
 

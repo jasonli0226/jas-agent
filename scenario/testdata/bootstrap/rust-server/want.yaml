@@ -1,0 +1,11 @@
+# drafted by jas bootstrap 2026-01-02 — review, then trust
+# Nothing here is active until you trust this project on the next jas start.
+types: [server] # server: Cargo.toml
+stacks: [rust] # rust: Cargo.toml
+check: cargo clippy -- -D warnings && cargo test # Cargo.toml
+edit_check:
+  - {glob: '**/*.rs', run: 'rustfmt --check {file}'} # Cargo.toml
+protect:
+  - target/** # Cargo.toml
+generated:
+  - {path: Cargo.lock, regenerate: cargo update --workspace} # Cargo.lock

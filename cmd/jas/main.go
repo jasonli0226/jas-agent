@@ -52,6 +52,7 @@ const usage = `usage:
   jas skill install|remove|list
   jas sessions [--prune]
   jas memory [--path]
+  jas bootstrap [--json] [--dry-run]
   jas dream [--since D] [--sessions N] [--max-tokens N] [--timeout D] [--json] [--profile NAME]
   jas --version
 
@@ -97,6 +98,8 @@ func dispatch(ctx context.Context, args []string) int {
 		return report(sessionsCmd(args[1:]))
 	case "dream":
 		return report(dreamCmd(ctx, args[1:]))
+	case "bootstrap":
+		return report(bootstrapCmd(args[1:]))
 	default:
 		fmt.Fprintf(os.Stderr, "jas: unknown command %q\n%s\n", args[0], usage)
 		return core.ExitUsage

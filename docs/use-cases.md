@@ -106,28 +106,32 @@ jas    # pair: "scaffold a Go module with cmd/, internal/, Makefile, AGENTS.md"
 of how it got there, and `AGENTS.md` (or equivalent) so the next chat session
 keeps the same rules.
 
-## 2b. Study an existing project → draft a scenario (`jas bootstrap` — v2, proposed)
+## 2b. Study an existing project → draft a scenario (`jas bootstrap` — shipped, stage 1)
 
 **Who:** someone adopting jas on a real repo. **Job:** turn "how this project
 already works" into a draft agent policy they can edit and commit.
 
-**Not shipped.** Design §8.3: `jas bootstrap` is a **deterministic** scan (no
-LLM) that writes a draft `.jas/scenario.yaml` from signals like `go.mod`,
-`package.json`, `Makefile`, `AGENTS.md`, `.env` presence, `.mcp.json`, etc.
-You hand-edit the draft; scenarios stay data.
+`jas bootstrap` is a **deterministic** scan (no model, no network; design
+§8.3) that writes a draft `.jas/scenario.yaml` from what the repo already has:
+`go.mod`, `package.json` scripts and dependencies, `pyproject.toml`,
+`Cargo.toml`, `Makefile` targets, lockfiles and tool configs. Every line
+carries a comment naming the file behind it, and only commands the repo
+really has are proposed. It runs nothing and never opens `.env` or other
+deny-floor files. You review and edit the draft; scenarios stay data.
 
 ```sh
-# proposed (v2) — illustrative; not in the current binary
-jas bootstrap                 # draft .jas/scenario.yaml from the repo
+jas bootstrap                      # draft .jas/scenario.yaml from the repo
+jas bootstrap --dry-run --json     # CI: print the draft and report, write nothing
 ```
 
-Until that ships, the practical path is the same as §1: chat over the repo,
-capture conventions in `AGENTS.md`, and keep the session log as the audit of
-what you learned.
+An existing scenario is never touched: the draft goes to
+`.jas/scenario.draft.yaml` with a diff. Conventions that need prose (the
+`AGENTS.md` part) wait for stage 2, the model study; until then, capture
+them in `AGENTS.md` from a chat over the repo.
 
-**Done when (v2):** a repeatable draft scenario appears, deny patterns cover
-secrets paths the scan found, and a first-time contributor gets the scenario
-trust prompt (design §11).
+**Done when:** a repeatable draft scenario appears, every command in it is
+one the repo has, and the next `jas` start asks for trust before it applies
+(design §11).
 
 ## 2c. Personal context across sessions (profiles, memory, dreams — shipped)
 
@@ -369,7 +373,7 @@ secrets fixture (design §11) passes under this scenario's deny floor.
   a replacement for a general chat client.
 - **Not a file-tree cookie-cutter.** Blueprints / `jas new` were dropped
   (design §8). Init today is chat + `AGENTS.md` / skills; reusable *agent*
-  policy is scenarios (`jas bootstrap`, v2) and, proposed, `jas spec` scaffold.
+  policy is scenarios (`jas bootstrap` drafts one) and, proposed, `jas spec` scaffold.
 - **Not autonomous infra.** Shell is YOLO-mode in v1 (documented; containerize
   if you care). jas doesn't manage servers, deploy, or hold production keys.
 - **Not a secret store.** Secrets never enter the transcript (§9), but jas is

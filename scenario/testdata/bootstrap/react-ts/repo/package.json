@@ -1,0 +1,10 @@
+{
+  "name": "app",
+  "scripts": {
+    "build": "vite build",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {"react": "^18.0.0"},
+  "devDependencies": {"vite": "^5.0.0", "typescript": "^5.0.0"}
+}
