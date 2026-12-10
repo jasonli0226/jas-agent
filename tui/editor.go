@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"runtime"
@@ -57,6 +58,8 @@ func (m *Model) onViewDone(msg viewDoneMsg) {
 	}
 }
 
+var errGateStopped = errors.New("chat is shutting down")
+
 // viewPage writes the redacted, sanitized page to a private temp file, has
 // the chat open it in the editor and waits for the editor to exit. When ctx
 // ends while the editor is open it still waits for it, then returns
@@ -84,8 +87,16 @@ func (g *Gate) viewPage(ctx context.Context, text string) error {
 	select {
 	case err := <-done:
 		return err
+	case <-g.stop:
+		return errGateStopped
 	case <-ctx.Done():
-		<-done // the editor is still open; do not pull the file from under it
+		// The editor is still open; do not pull the file from under it,
+		// unless the chat is shutting down and no result will ever arrive.
+		select {
+		case <-done:
+		case <-g.stop:
+			return errGateStopped
+		}
 		return ctx.Err()
 	}
 }
@@ -95,6 +106,9 @@ func (g *Gate) viewPage(ctx context.Context, text string) error {
 // caller re-sends the prompt.
 func (g *Gate) showPage(ctx context.Context, text string) error {
 	err := g.viewPage(ctx, text)
+	if errors.Is(err, errGateStopped) {
+		return err
+	}
 	if cerr := ctx.Err(); cerr != nil {
 		return cerr
 	}
@@ -118,7 +132,10 @@ func (g *Gate) trackPath(path string, add bool) {
 }
 
 // Cleanup removes any page file left behind (the chat quit mid-view).
+// It also stops the gate: no view waits on an editor result afterwards, as
+// the program that would deliver it is gone. Safe to call twice.
 func (g *Gate) Cleanup() {
+	g.stopOnce.Do(func() { close(g.stop) })
 	g.mu.Lock()
 	paths := make([]string, 0, len(g.viewed))
 	for p := range g.viewed {

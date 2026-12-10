@@ -135,3 +135,40 @@ func TestModel_ViewPageRunsExec(t *testing.T) {
 		t.Fatal("done not sent")
 	}
 }
+
+func TestViewPage_StoppedGateNeverWaits(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	ctx, cancel := context.WithCancel(context.Background())
+	errc := make(chan error, 1)
+	go func() { errc <- g.viewPage(ctx, "x") }()
+	v := nextViewMsg(t, msgs)
+	cancel()
+	g.Cleanup() // shutdown: the editor's result will never be delivered
+	select {
+	case <-errc:
+	case <-time.After(2 * time.Second):
+		t.Fatal("viewPage still waiting on a stopped gate")
+	}
+	if _, err := os.Stat(v.path); !os.IsNotExist(err) {
+		t.Fatalf("file still there: %v", err)
+	}
+}
+
+func TestViewPage_StoppedGateNormalWait(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	errc := make(chan error, 1)
+	go func() { errc <- g.viewPage(context.Background(), "x") }()
+	nextViewMsg(t, msgs)
+	g.Cleanup()
+	select {
+	case <-errc:
+	case <-time.After(2 * time.Second):
+		t.Fatal("viewPage still waiting on a stopped gate")
+	}
+}
+
+func TestGate_CleanupTwice(t *testing.T) {
+	g, _ := newRecordingGate(core.ShellOnly)
+	g.Cleanup()
+	g.Cleanup()
+}

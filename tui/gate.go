@@ -43,10 +43,12 @@ type Gate struct {
 	send    func(tea.Msg)
 	ask     chan struct{} // holds a token while a prompt is open
 
-	mu     sync.Mutex          // guards level, grants and viewed
-	viewed map[string]struct{} // page temp files not yet removed
-	level  core.Level
-	grants *core.Grants
+	mu       sync.Mutex    // guards level, grants and viewed
+	stop     chan struct{} // closed by Cleanup
+	stopOnce sync.Once
+	viewed   map[string]struct{} // page temp files not yet removed
+	level    core.Level
+	grants   *core.Grants
 }
 
 var _ core.Gate = (*Gate)(nil)
@@ -58,7 +60,7 @@ func NewGate(level core.Level, windows bool, redact func(string) string, send fu
 		redact = func(s string) string { return s }
 	}
 	return &Gate{
-		windows: windows, redact: redact, send: send, ask: make(chan struct{}, 1),
+		windows: windows, redact: redact, send: send, ask: make(chan struct{}, 1), stop: make(chan struct{}),
 		level: level, grants: core.NewGrants(windows),
 	}
 }
