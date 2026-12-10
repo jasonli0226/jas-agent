@@ -117,6 +117,7 @@ func (s *scanner) scan() (Facts, []string, error) {
 	}
 	s.scanConfigs()
 	s.scanMakefile()
+	s.scanExts()
 	s.scanPackageJSON()
 	s.scanGoMod()
 	s.scanRequirements()
@@ -147,6 +148,9 @@ func (s *scanner) isDir(rel string) bool {
 func (s *scanner) readFile(rel string) ([]byte, bool) {
 	abs := s.abs(rel)
 	if s.deny(abs) || !s.isFile(rel) {
+		return nil, false
+	}
+	if s.isSymlink(rel) && !s.insideRoot(abs) {
 		return nil, false
 	}
 	b, err := s.read(abs)
