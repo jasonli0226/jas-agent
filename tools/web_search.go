@@ -19,6 +19,7 @@ const (
 	defaultSearchTimeout  = 30 * time.Second
 	defaultSearchMaxBytes = 1 << 20
 	defaultSearchLimit    = 8
+	ddgLiteURL            = "https://lite.duckduckgo.com/lite/"
 )
 
 // SearchResult is one hit from a search provider.
@@ -48,6 +49,9 @@ func (WebSearch) Description() string {
 	return "Search the public web and return a short list of title/URL/snippet results. Prefer this over shell curl for discovery; follow up with web_fetch for page bodies."
 }
 func (WebSearch) Kind() core.Kind { return core.ReadOnly }
+
+// UntrustedSource marks the output as remote text (core.UntrustedOutput).
+func (WebSearch) UntrustedSource() string { return "web search results" }
 func (WebSearch) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` +
 		`"query":{"type":"string","description":"Search query."},` +
@@ -92,7 +96,11 @@ func (t WebSearch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMes
 			errs = append(errs, fmt.Sprintf("%s: no results", s.Name()))
 			continue
 		}
-		return core.Result{Output: Truncate([]byte(formatSearchResults(s.Name(), res)), p.OutputLimit())}, nil
+		origin := ""
+		if o, ok := s.(interface{ Origin() string }); ok {
+			origin = o.Origin()
+		}
+		return core.Result{Output: Truncate([]byte(formatSearchResults(s.Name(), res)), p.OutputLimit()), Origin: origin}, nil
 	}
 	if len(errs) == 0 {
 		return errResult("web_search: no providers configured")
@@ -133,6 +141,9 @@ type searxngSearcher struct {
 }
 
 func (s searxngSearcher) Name() string { return "searxng" }
+
+// Origin is the provider's base URL.
+func (s searxngSearcher) Origin() string { return s.BaseURL }
 
 func (s searxngSearcher) Search(ctx context.Context, query string, limit int) ([]SearchResult, error) {
 	u, err := url.Parse(s.BaseURL + "/search")
@@ -192,8 +203,11 @@ type duckDuckGoSearcher struct {
 
 func (duckDuckGoSearcher) Name() string { return "duckduckgo" }
 
+// Origin is the provider's base URL.
+func (duckDuckGoSearcher) Origin() string { return ddgLiteURL }
+
 func (s duckDuckGoSearcher) Search(ctx context.Context, query string, limit int) ([]SearchResult, error) {
-	u := "https://lite.duckduckgo.com/lite/?q=" + url.QueryEscape(query)
+	u := ddgLiteURL + "?q=" + url.QueryEscape(query)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
