@@ -460,7 +460,7 @@ an [always grant](#always-grants) (a researcher's prompt starts with
 | `a` or `always` | offered as `[y/N/always]`: allow matching calls until jas quits ([always grants](#always-grants)). Typed at a `[y/N]` prompt, it allows this call once and says so |
 | any other text | deny, and pass the text to the model as steering |
 | a `/command` | not an answer: the prompt stays open (run the command after) |
-| Esc | deny and stop the run |
+| Esc | cancel the call and stop the run (the model never sees the text). On a researcher's review it only denies that call and the researcher keeps running |
 
 ## Settings
 
@@ -614,10 +614,13 @@ The page is redacted first. A `web_search` prompt shows the query and offers
 |---|---|
 | `y` | the model reads the result |
 | Enter or `n` | deny: the model gets `denied: the user did not approve this web page` (`web search results` for a search) and never sees the text |
-| `a` or `always` | read it, and trust this host until jas quits; it shows in `/allowed` as `web: <host>` |
+| `a` or `always` | read it, and trust this host until jas quits; it shows in `/allowed` as `web: <host>`. On a search review there is no grant: it reads once and says so |
 | `v` or `view` | open the whole result in your editor, then ask again |
 | any other text | deny, and pass the text to the model as steering |
-| Esc | deny and stop the run |
+| Esc | cancel the call and stop the run (the model never sees the text). On a researcher's review it only denies that call and the researcher keeps running |
+
+A researcher's review shows as `[research#N] review ...` and waits until the
+chat is idle before it asks.
 
 A `web: <host>` grant covers later fetches from that host only, not its
 subdomains, and is never saved. It does not skip any other approval.
