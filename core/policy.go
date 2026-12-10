@@ -44,13 +44,12 @@ func FindRoot(cwd string) string {
 // profile's skills (own or inherited) or memory directory, or inside any
 // profile directory under the jas home (JasHome; see profileWrite), is
 // allowed through the floor. A leading ~/ is expanded first, as
-// ResolveRead does. ResolveRead never uses the home lift: reads under the
-// jas home outside the skills and memory lifts stay denied.
+// ResolveRead does. The home lift never serves reads (see profileWrite).
 func (p ExecPolicy) Resolve(path string) (string, error) {
 	return p.resolve(path, true)
 }
 
-// resolve is Resolve; lifts the home write lifts only when forWrite.
+// resolve is Resolve, using the home write lifts only when forWrite.
 func (p ExecPolicy) resolve(path string, forWrite bool) (string, error) {
 	p.liftHome = false
 	path = expandHome(path)
@@ -69,9 +68,7 @@ func (p ExecPolicy) resolve(path string, forWrite bool) (string, error) {
 			return abs, werr
 		}
 	} else {
-		// Read path: only the skills and memory lifts may serve it; the
-		// home lifts never do, so reads of a profile's AGENTS.md,
-		// config.json or of an inactive profile stay denied.
+		// Read path: skills and memory lifts only (see profileWrite).
 		if abs, ok, werr := p.profileWrite(path, false); ok {
 			return abs, werr
 		}
@@ -110,8 +107,7 @@ func (p ExecPolicy) resolveInRoot(path string) (string, error) {
 // in the project that the full floor denies may still be read through a
 // lifted scope (the active profile's skills or memory when the project
 // holds the jas home, or p itself when it came from ProfileScope). It never
-// uses the home write lift: reads of a profile's AGENTS.md, config.json or
-// of an inactive profile stay denied.
+// uses the home write lift (see profileWrite).
 func (p ExecPolicy) ResolveRead(path string) (string, error) {
 	path = expandHome(path)
 	resolved, err := p.resolve(path, false)

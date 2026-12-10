@@ -6,8 +6,8 @@ type sourced[T any] struct {
 	Evidence []string
 }
 
-// lockfileRegen maps a root lockfile to the command that regenerates it
-// (the commands the removed farm used). yarn.lock depends on Berry vs
+// lockfileRegen maps a root lockfile to the command that regenerates it.
+// yarn.lock depends on Berry vs
 // classic and is handled in lockfiles.
 var lockfileRegen = []Generated{
 	{"package-lock.json", "npm install --package-lock-only --no-audit --no-fund"},

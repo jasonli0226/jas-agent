@@ -113,5 +113,3 @@ func Parse(b []byte) (Scenario, error) {
 	}
 	return s, nil
 }
-
-// Validate reports the first problem, naming the file and key.

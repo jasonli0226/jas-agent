@@ -4,6 +4,7 @@ import (
 	"fmt"
 )
 
+// Source says which layer supplied a value.
 type Source string
 
 const (

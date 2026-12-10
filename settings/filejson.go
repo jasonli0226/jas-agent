@@ -107,5 +107,3 @@ func writeAtomic(path string, data []byte) error {
 	}
 	return os.Rename(tmp.Name(), path)
 }
-
-// modelKey parses models.<name>.context_window.

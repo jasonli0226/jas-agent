@@ -11,10 +11,6 @@ import (
 	"github.com/jasonli0226/jas-agent/providers"
 )
 
-// This file is one Send's per-turn machinery: the agent loop, one turn (one
-// provider round-trip plus its tool calls) and the request plumbing that
-// streams it.
-
 func (s *Session) loop(ctx context.Context, m *msgState) (status string, code int, reason string) {
 	for m.turns < s.c.MaxTurns {
 		if ctx.Err() != nil {

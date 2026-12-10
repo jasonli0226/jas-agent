@@ -29,6 +29,8 @@ var (
 	undoTags  = swapTags{stage: ".undo-", old: ".applied-"}
 )
 
+// lockDreams takes the profile-level lock that keeps applies, undos and
+// discards from interleaving.
 func lockDreams(dreamsDir string) (func() error, error) {
 	return core.LockPath(filepath.Join(dreamsDir, lockName))
 }

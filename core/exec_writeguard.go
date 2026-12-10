@@ -9,11 +9,6 @@ import (
 	"path/filepath"
 )
 
-// This file holds the executor's write-target plumbing: path resolution,
-// protected-path refusal, profile-memory guards, and the PostWrite check with
-// its pre-image snapshot and rollback (scenario edit_check). exec.go runs the
-// calls; these helpers decide whether a write may run at all.
-
 // preImage is a write target's state before the call: its content and mode,
 // or existed false for a file the call creates.
 type preImage struct {

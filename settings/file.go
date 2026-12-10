@@ -34,6 +34,7 @@ type File struct {
 	Providers map[string]ProviderEntry // providers.<name>.base_url
 }
 
+// modelKey parses models.<name>.context_window.
 func modelKey(key string) (name string, ok bool) {
 	if !strings.HasPrefix(key, modelsPrefix) || !strings.HasSuffix(key, contextWindow) {
 		return "", false

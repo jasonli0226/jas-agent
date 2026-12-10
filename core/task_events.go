@@ -64,7 +64,7 @@ type TaskEvent struct {
 
 // TaskStopped is the state a replayed task gets when it was still running
 // when its session's chat ended: its process was killed then, so it cannot
-// be running now (design §153).
+// be running now (docs/event-log.md, Resume rules).
 const TaskStopped = "stopped"
 
 // Task outcome values (task_finished.outcome): whether a task reached a

@@ -13,6 +13,7 @@ import (
 	"strings"
 )
 
+// Validate reports the first problem, naming the file and key.
 func (s Scenario) Validate() error {
 	for _, t := range s.Types {
 		if !slices.Contains(Types, t) {

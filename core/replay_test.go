@@ -840,7 +840,7 @@ func TestReplay_TaskEvents(t *testing.T) {
 }
 
 // A task still running when the chat ended has no task_finished: replay
-// appends a stopped one, so a resume shows it as stopped (design §153).
+// appends a stopped one, so a resume shows it as stopped.
 func TestReplay_RunningTaskEndsStopped(t *testing.T) {
 	r := newRig(t, nil)
 	log := r.cfg.Log

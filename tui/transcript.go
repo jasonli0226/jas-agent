@@ -155,7 +155,7 @@ func (t *Transcript) Event(typ string, data map[string]any, now time.Time) []str
 }
 
 // TaskEvents renders a resumed session's replayed task events as the same
-// lines a live run printed (design §153), one dim line each.
+// lines a live run printed, one dim line each.
 func (t *Transcript) TaskEvents(evs []core.TaskEvent) []string {
 	if len(evs) == 0 {
 		return nil // no task events: the reprint layout stays as it was
@@ -296,8 +296,7 @@ func (t *Transcript) Live() string {
 // does not), but tool output gets a blank before the agent text that follows
 // it. Consecutive tool blocks get a blank so previews do not glue to the next
 // ▸. A blank always precedes a new user turn (and other switches such as
-// notices). Preview lines are not hang-indented (pi also leaves them flush;
-// owner asked for no indent).
+// notices). Preview lines are not hang-indented (pi also leaves them flush).
 func (t *Transcript) enter(r role) []string {
 	if t.last == r {
 		if r == roleTool {
