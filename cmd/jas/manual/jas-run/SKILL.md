@@ -35,9 +35,14 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   files, and the command that proves it done.
 - `--json` streams the event log as JSONL on stdout (same events jas
   writes to `~/.jas/sessions/<id>/events.jsonl`).
-- `--trust-project` loads the project's own context (`AGENTS.md`,
-  project skills, project rules) without an interactive trust prompt.
-  Without a terminal an untrusted project loads bare.
+- `--trust-project` loads the project's own context (`AGENTS.md` /
+  `CLAUDE.md`, project skills, project settings and `.jas/scenario.yaml`)
+  without an interactive trust prompt. Without a terminal an untrusted
+  project loads bare.
+- A trusted `.jas/scenario.yaml` with a `check` arms the end-of-run
+  check: when the run changed files, jas runs it after the final answer,
+  gives the model one fix round on failure, and exits 6 if it still
+  fails. `--no-check` skips it.
 - `--approve <level>` sets what prompts before running (`never`
   default, `shell`, `mutating`). In a headless run a prompt cannot be
   answered, so prefer `never` and rely on the deny floor, or expect
@@ -48,7 +53,7 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
 - `--wrap-up` asks for a final answer when a cap approaches — including
   holding back a time reserve before `--timeout` expires — instead of
   stopping mid-work; `--compact` summarizes old history when the context
-  fills; `--no-check` skips the end-of-run project check.
+  fills.
 - Model and config come from `~/.jas/config.json`; override with
   `--model <provider/model>`, `--profile <name>`, or `--name T` to title
   the session.
@@ -61,11 +66,11 @@ The exit code is the contract:
 |---|---|
 | 0 | the model gave a final answer |
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
-| 2 | usage error: bad flags, invalid setting, missing model or key, a model id the endpoint refused in the last 7 days (reason in `~/.jas/provider-rejects.json`) or that OpenRouter does not list; no session is opened |
+| 2 | usage error: bad flags, invalid setting, invalid `.jas/scenario.yaml`, missing model or key, a model id the endpoint refused in the last 7 days (reason in `~/.jas/provider-rejects.json`) or that OpenRouter does not list; no session is opened |
 | 3 | context full |
 | 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same failing call with the same error 5 times, or 6 denied calls in a row (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
-| 6 | a check run by jas failed after the fix round |
+| 6 | the scenario's check, run by jas, failed after the fix round |
 | 7 | budget exceeded: `--max-tokens` / `--timeout` |
 | 8 | retired (jas no longer exits 8) |
 | 9 | the final reply was cut off at `max_output_tokens` |

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"golang.org/x/term"
 )
 
 const skillUsage = `usage:
@@ -122,14 +123,9 @@ func chooseAgents(in *bufio.Reader, out io.Writer, tty bool) ([]string, error) {
 
 // isStdinTTY reports whether stdin is a terminal, so the picker asks only
 // interactively; a pipe or CI keeps the non-interactive default.
-func isStdinTTY() bool {
-	fd := int(os.Stdin.Fd())
-	st, err := os.Stdin.Stat()
-	if err != nil {
-		return false
-	}
-	return st.Mode()&os.ModeCharDevice != 0 && fd > 0
-}
+func isStdinTTY() bool { return isTTY(os.Stdin) }
+
+func isTTY(f *os.File) bool { return term.IsTerminal(int(f.Fd())) }
 
 // skillUserTargets lists the home skill dirs the named agents read. The
 // agentskills.io location is created on install; ~/.claude/skills is written

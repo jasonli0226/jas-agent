@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -40,4 +41,20 @@ func TestSkillCmd_ChooseAgentsNoTTY(t *testing.T) {
 	got, err := chooseAgents(bufio.NewReader(strings.NewReader("")), io.Discard, false)
 	assert.NoErr(t, err)
 	assert.Eq(t, strings.Join(got, ","), "agents,claude-code")
+}
+
+// A pipe or CI stdin is not a terminal, so install keeps the default of both
+// targets without asking.
+func TestSkillCmd_IsStdinTTYOnPipe(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Close(); w.Close() })
+	saved := os.Stdin
+	t.Cleanup(func() { os.Stdin = saved })
+	os.Stdin = r
+	if isStdinTTY() {
+		t.Fatal("isStdinTTY() = true on a pipe")
+	}
 }
