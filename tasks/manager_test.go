@@ -162,6 +162,14 @@ func TestManager_NoPipefailHintWithoutPipe(t *testing.T) {
 	assert.NotContains(t, fin.Result, "set -o pipefail")
 }
 
+// `||` masks no status, so it alone does not hint; a real pipe beside it does.
+func TestPipefailHintFor_OrIsNotAPipe(t *testing.T) {
+	zero := 0
+	done := Task{Kind: kindShell, ExitCode: &zero}
+	assert.Eq(t, pipefailHintFor(done, "make test || echo failed"), "")
+	assert.Eq(t, pipefailHintFor(done, "go test ./... | tee log || true"), pipefailHint)
+}
+
 func TestManager_NoPipefailHintOnFailure(t *testing.T) {
 	m, log := newManager(t)
 	_, err := m.StartShell("echo hi | grep nope", 0, "agent")
@@ -281,6 +289,8 @@ func TestManager_ResearchStoppedShape(t *testing.T) {
 		assert.Eq(t, fin.Outcome, core.OutcomeUnconfirmed)
 		assert.Eq(t, fin.StopReason, StopStopped)
 	}
+	text, _ := m.Deliver("message")
+	assert.Contains(t, text, "· stopped (stopped-by-user) ·")
 }
 
 // A researcher killed by the session's end says so, not stopped-by-user.
@@ -308,7 +318,7 @@ func TestManager_StoppedResultSaysWhy(t *testing.T) {
 	assert.Eq(t, got.StopReason, StopStopped)
 	assert.Eq(t, got.Outcome, core.OutcomeUnconfirmed)
 	text, _ := m.Deliver("message")
-	assert.Contains(t, text, "stopped")
+	assert.Contains(t, text, "· stopped (stopped-by-user) ·")
 }
 
 func TestManager_Timeout(t *testing.T) {

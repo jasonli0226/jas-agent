@@ -198,7 +198,10 @@ func buildProjectContext(pt projectTrust, project, user []skills.Skill, prof pro
 		pc.profileAgents = append(pc.profileAgents, p.agentsPath)
 		pc.files = append(pc.files, contextFileMeta{Path: p.agentsPath, Loaded: true, SHA256: core.ContentHash(p.agents)})
 	}
-	profileInstructions := profileAgentsText(prof, redact)
+	profileInstructions, mergeWarns := profileAgentsMerge(prof, redact)
+	for _, w := range mergeWarns {
+		warn(w)
+	}
 	instructions := ""
 	if pt.hasFile {
 		pc.files = append(pc.files, contextFileMeta{Path: pt.path, Loaded: pt.trusted, SHA256: core.ContentHash(pt.content)})

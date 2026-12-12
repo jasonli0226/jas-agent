@@ -27,9 +27,10 @@ const pipefailHint = "pipeline exit 0 — a pipe masks earlier failures; use set
 // pipe and that exited 0, "" otherwise. A string scan cannot tell a real
 // pipe from one inside quotes or a pattern (`echo "a|b"`, `grep "a|b"`), so
 // this errs on the side of hinting; the hint is advisory, not a status.
+// `||` is dropped first: it masks no status.
 func pipefailHintFor(t Task, command string) string {
 	if t.Kind != kindShell || t.ExitCode == nil || *t.ExitCode != 0 ||
-		!strings.Contains(command, "|") {
+		!strings.Contains(strings.ReplaceAll(command, "||", ""), "|") {
 		return ""
 	}
 	return pipefailHint
@@ -45,7 +46,7 @@ func pipefailHintFor(t Task, command string) string {
 //
 //	[background task #1 finished: shell `sleep 1; echo hi` · done · exit 0 · 1s]
 func resultText(t Task, limit int, redact func(string) string, hint string) string {
-	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(redact(t.Label)), t.State)
+	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(redact(t.Label)), stateText(t))
 	if t.ExitCode != nil {
 		head += fmt.Sprintf(" · exit %d", *t.ExitCode)
 	}
@@ -149,6 +150,16 @@ func lastBytes(s string, n int) string {
 	return s[i:]
 }
 
+// stateText is a result header's state, with the stop reason when there is
+// one, so the agent can tell its own stop from the session's (timed_out
+// already says timeout).
+func stateText(t Task) string {
+	if t.StopReason == "" || t.StopReason == StopTimeout {
+		return string(t.State)
+	}
+	return fmt.Sprintf("%s (%s)", t.State, t.StopReason)
+}
+
 // researchResult is what Deliver hands the agent for a finished researcher:
 // a header line, the untrusted-data note, then the report (already
 // redacted, as written to its file) cut to limit bytes. A cut names the
@@ -157,7 +168,7 @@ func lastBytes(s string, n int) string {
 //	[background task #2 finished: research `map the auth flow` · done · 41s]
 //	[… rest in task_output 2 from offset 32768]
 func researchResult(t Task, reason, report string, writeErr error, limit int, redact func(string) string) string {
-	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(redact(t.Label)), t.State)
+	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(redact(t.Label)), stateText(t))
 	if reason != "" {
 		head += " · " + core.Sanitize(redact(reason))
 	}
