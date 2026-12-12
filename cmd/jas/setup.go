@@ -133,6 +133,17 @@ func prepareNoModel(ctx context.Context, flags map[string]string, root string) (
 	return resolveEnv(flags, in)
 }
 
+// probeNoModel is prepareNoModel without printing its warnings, for a check
+// whose env is thrown away.
+func probeNoModel(ctx context.Context, flags map[string]string, root string) (*env, error) {
+	in, err := noProjectInput(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	in.keyless, in.modelOptional, in.quiet = true, true, true
+	return resolveEnv(flags, in)
+}
+
 func noProjectInput(ctx context.Context, root string) (setupInput, error) {
 	home, err := settingsHome()
 	if err != nil {
@@ -160,6 +171,8 @@ type setupInput struct {
 	keyless bool
 	// modelOptional: a missing model or base_url is not an error either.
 	modelOptional bool
+	// quiet: gathered warnings are dropped, not printed.
+	quiet bool
 	// afterProfile, when set, runs once the profile is loaded, before the
 	// settings are built; its warnings print with the others.
 	afterProfile func(policy core.ExecPolicy, prof profileState) []string
@@ -224,8 +237,10 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 		profile: prof.name, profileSrc: profileSrc, prof: prof, mem: memoryState{mode: memory.ModeOff},
 	}
 	e.provider = newProvider(home, cfg.BaseURL, key, providers.CacheMode(cfg.PromptCache), red.Redact, e.warn)
-	for _, w := range append(early, cfg.Warnings...) {
-		e.warn(w)
+	if !in.quiet {
+		for _, w := range append(early, cfg.Warnings...) {
+			e.warn(w)
+		}
 	}
 	return e, nil
 }

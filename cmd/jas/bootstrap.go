@@ -45,7 +45,6 @@ type agentsReport struct {
 	Written bool     `json:"written"`
 }
 
-// bootstrapFieldOrder is the order scenario fields appear in the report.
 var bootstrapFieldOrder = []string{"check", "edit_check", "protect", "generated", "tools"}
 
 // bootstrapReport is the --json output and the source of the text report.
@@ -65,6 +64,11 @@ type bootstrapReport struct {
 	Tokens         int                    `json:"tokens"`
 	Removed        []string               `json:"removed"`
 	AgentsMD       *agentsReport          `json:"agents_md"`
+	Notes          []string               `json:"notes"`
+	ProviderError  string                 `json:"provider_error"` // "" unless fallback_reason is provider_error
+
+	model    string   // the model that studied, for the text report
+	proposed []string // "<field>: <value>  — <evidence>" for each model value
 }
 
 // bootstrapArgs are the jas bootstrap flags.
@@ -118,13 +122,12 @@ func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
 		return fmt.Errorf("getwd: %w", err)
 	}
 	root := core.FindRoot(cwd)
-	// A run that will not call the model needs no model or key and shows no
-	// trust prompt.
-	e, err := prepareNoModel(ctx, map[string]string{}, root)
+	e, reason, err := bootstrapSetup(ctx, ba, root)
 	if err != nil {
 		return err
 	}
-	res, err := scenario.Bootstrap(root, time.Now().Format("2006-01-02"))
+	date := time.Now().Format("2006-01-02")
+	res, err := scenario.Bootstrap(root, date)
 	if err != nil {
 		return err
 	}
@@ -134,16 +137,19 @@ func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
 	}
 	log, sessionID := openBootstrapLog(e, root)
 	defer log.close()
-	reason := decideStudy(ba, e)
+	sr := studyResult{Draft: res.Draft, Reason: reason}
 	if reason == "" {
-		// The study is not wired in: a run able to study falls back as no_model.
-		reason = fallbackNoModel
-	}
-	if err := log.noStudy(e); err != nil {
+		if sr, err = runStudy(ctx, e, res, ba, log); err != nil {
+			return err
+		}
+		if res, err = refinedResult(res, sr, date); err != nil {
+			return err
+		}
+	} else if err := log.noStudy(e); err != nil {
 		e.warn("bootstrap: session log: " + err.Error())
 	}
 	rep := newBootstrapReport(res, ba.dryRun)
-	rep.FallbackReason = reason
+	addStudy(&rep, sr, e.cfg.Model, e.red.Redact)
 	if sessionID != "" {
 		rep.SessionID = &sessionID
 	}
@@ -166,6 +172,77 @@ func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
 	}
 	printBootstrapReport(out, rep)
 	return nil
+}
+
+// refinedResult is res with the study's draft when the study was used.
+func refinedResult(res scenario.Result, sr studyResult, date string) (scenario.Result, error) {
+	if !sr.Used {
+		return res, nil
+	}
+	b, err := scenario.Render(sr.Draft, date)
+	if err != nil {
+		return res, err
+	}
+	if _, err := scenario.Parse(b); err != nil {
+		return res, fmt.Errorf("bootstrap produced an invalid refined draft (jas bug): %w", err)
+	}
+	return scenario.Result{Draft: sr.Draft, YAML: b, Facts: res.Facts}, nil
+}
+
+// addStudy fills the report's study fields. Everything the model wrote
+// passes redact.
+func addStudy(rep *bootstrapReport, sr studyResult, model string, redact func(string) string) {
+	rep.LLMUsed, rep.FallbackReason, rep.Tokens, rep.ProviderError = sr.Used, sr.Reason, sr.Tokens, sr.ProviderErr
+	rep.model = model
+	rep.ScenarioYAML = redact(rep.ScenarioYAML)
+	rep.Notes = redactAll(sr.Notes, redact)
+	rep.Removed = redactAll(rep.Removed, redact)
+	rep.proposed = redactAll(proposedRows(sr.Draft), redact)
+}
+
+func redactAll(xs []string, redact func(string) string) []string {
+	out := make([]string, 0, len(xs))
+	for _, x := range xs {
+		out = append(out, core.Sanitize(redact(x)))
+	}
+	return out
+}
+
+// proposedRows lists the values the model added or changed, each with its
+// evidence.
+func proposedRows(d scenario.Draft) []string {
+	var rows []string
+	add := func(model bool, label string, ev []string) {
+		if !model {
+			return
+		}
+		if len(ev) > 0 {
+			label += "  — " + strings.Join(ev, ", ")
+		}
+		rows = append(rows, label)
+	}
+	for _, p := range d.Types {
+		add(p.Model, "types: "+p.Name, p.Evidence)
+	}
+	for _, p := range d.Stacks {
+		add(p.Model, "stacks: "+p.Name, p.Evidence)
+	}
+	if d.Check.Value != "" {
+		add(d.Check.Model, "check: "+d.Check.Value, d.Check.Evidence)
+	}
+	for _, x := range d.EditCheck {
+		add(x.Model, "edit_check: "+x.Value.Glob+": "+x.Value.Run, x.Evidence)
+	}
+	for _, x := range d.Protect {
+		add(x.Model, "protect: "+x.Value, x.Evidence)
+	}
+	for _, x := range d.Generated {
+		add(x.Model, "generated: "+x.Value.Path, x.Evidence)
+	}
+	for _, x := range d.Tools {
+		add(x.Model, "tools: "+x.Value.Name+": "+x.Value.Tool.Run, x.Evidence)
+	}
+	return rows
 }
 
 func readExistingScenario(root string) (string, bool, error) {
@@ -332,6 +409,7 @@ func printBootstrapReport(w io.Writer, rep bootstrapReport) {
 			fmt.Fprintln(w, "  "+x)
 		}
 	}
+	printStudy(w, rep)
 	if rep.DryRun {
 		fmt.Fprintf(w, "\n%s", rep.ScenarioYAML)
 	}
@@ -349,6 +427,29 @@ func printBootstrapReport(w io.Writer, rep bootstrapReport) {
 		return
 	}
 	fmt.Fprintf(w, "\nNext: review %s, then start jas to trust it.\n", rep.Path)
+}
+
+func printStudy(w io.Writer, rep bootstrapReport) {
+	switch {
+	case rep.LLMUsed:
+		fmt.Fprintf(w, "\nstudy: used %s, %d tokens\n", core.Sanitize(rep.model), rep.Tokens)
+	case rep.ProviderError != "":
+		fmt.Fprintf(w, "\nstudy: skipped (%s: %s)\n", rep.FallbackReason, rep.ProviderError)
+	default:
+		fmt.Fprintf(w, "\nstudy: skipped (%s)\n", rep.FallbackReason)
+	}
+	list := func(title string, rows []string) {
+		if len(rows) == 0 {
+			return
+		}
+		fmt.Fprintf(w, "\n%s:\n", title)
+		for _, r := range rows {
+			fmt.Fprintln(w, "  "+r)
+		}
+	}
+	list("proposed by the model, check these", rep.proposed)
+	list("removed by the model", rep.Removed)
+	list("notes", rep.Notes)
 }
 
 // fieldText is a field value on one report line.

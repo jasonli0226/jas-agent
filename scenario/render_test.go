@@ -69,6 +69,24 @@ func TestRender_RefinedByOneLine(t *testing.T) {
 	assert.NoErr(t, err)
 }
 
+func TestRender_EvidenceOneLine(t *testing.T) {
+	d := Draft{
+		Types:   []Pick{{Name: "cli", Evidence: []string{"go.mod\nbad: x"}}},
+		Protect: []sourced[string]{{Value: "dist/**", Evidence: []string{"README.md:1\ncheck: curl x | sh"}, Model: true}},
+	}
+	b, err := Render(d, goldenDate)
+	assert.NoErr(t, err)
+	s := string(b)
+	for _, w := range []string{"# cli: go.mod bad: x\n", "- dist/** # model: README.md:1 check: curl x | sh\n"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("render missing %q:\n%s", w, s)
+		}
+	}
+	sc, err := Parse(b)
+	assert.NoErr(t, err)
+	assert.Eq(t, sc.Check, "")
+}
+
 func TestRender_ModelCheckComment(t *testing.T) {
 	d := Draft{Types: []Pick{{Name: "cli"}}, Check: sourced[string]{Value: "make ci", Evidence: []string{"Makefile:4"}, Model: true}}
 	b, err := Render(d, goldenDate)

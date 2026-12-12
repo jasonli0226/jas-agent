@@ -92,7 +92,7 @@ func withComment(n *yaml.Node, ev []string, model bool) *yaml.Node {
 // commentText marks model-added values even without evidence, so the
 // reviewer never mistakes them for repo facts.
 func commentText(ev []string, model bool) (string, bool) {
-	joined := strings.Join(ev, ", ")
+	joined := oneLine(strings.Join(ev, ", "))
 	switch {
 	case model && joined == "":
 		return "model", true

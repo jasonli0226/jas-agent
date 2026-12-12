@@ -23,9 +23,11 @@ import (
 
 const (
 	maxAgentsMDBytes = 16 << 10
-	maxSubmits       = 2
 	maxToolDescRunes = 200
 )
+
+// MaxSubmits is how many submit_draft calls a study allows.
+const MaxSubmits = 2
 
 // stackLabel bounds model stack names: they reach later system prompts.
 var stackLabel = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]{0,31}$`)
@@ -218,7 +220,7 @@ func (t submitDraft) Call(_ context.Context, p core.ExecPolicy, args json.RawMes
 		return core.Result{Output: "draft accepted; the study is over"}, nil
 	}
 	msg := "submit_draft rejected:\n- " + strings.Join(problems, "\n- ")
-	if s.submits >= maxSubmits {
+	if s.submits >= MaxSubmits {
 		s.done = true
 		msg += "\nThat was the last submit: the run is over and the stage-1 draft will be used."
 	} else {

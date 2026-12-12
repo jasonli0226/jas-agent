@@ -48,7 +48,7 @@ func (s *Study) Kickoff() string {
 	b.WriteString("\nStage-1 draft (evidence in the line comments):\n```yaml\n")
 	b.Write(s.base.YAML)
 	b.WriteString("```\n\n")
-	fmt.Fprintf(&b, studyRules, strings.Join(Types, ", "), stackLabel, maxToolDescRunes, maxAgentsMDBytes>>10, maxSubmits)
+	fmt.Fprintf(&b, studyRules, strings.Join(Types, ", "), stackLabel, maxToolDescRunes, maxAgentsMDBytes>>10, MaxSubmits)
 	b.WriteString("\n")
 	return b.String()
 }

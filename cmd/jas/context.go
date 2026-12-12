@@ -53,6 +53,9 @@ type projectContext struct {
 	// trusted is the project trust decision: the context file and project
 	// skills were loaded (or --trust-project was given).
 	trusted bool
+	// instructions is the project context file section of system, "" when
+	// the file is missing or untrusted.
+	instructions string
 	// memSection is the Memory section ending system, "" when memory is
 	// off.
 	memSection string
@@ -207,6 +210,7 @@ func buildProjectContext(pt projectTrust, project, user []skills.Skill, prof pro
 		pc.files = append(pc.files, contextFileMeta{Path: pt.path, Loaded: pt.trusted, SHA256: core.ContentHash(pt.content)})
 		if pt.trusted {
 			instructions = fmt.Sprintf("Project instructions (%s):\n%s", filepath.Base(pt.path), core.CapContext(redact(string(pt.content))))
+			pc.instructions = instructions
 		}
 	}
 	for _, s := range project {

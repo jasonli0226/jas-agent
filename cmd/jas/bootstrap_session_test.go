@@ -27,7 +27,8 @@ func newBootstrapHome(t *testing.T, fixture string) (home, repo string) {
 	t.Helper()
 	old := isTerminal
 	isTerminal = func(int) bool { return false }
-	t.Cleanup(func() { isTerminal = old })
+	oldRed := reportRedactor
+	t.Cleanup(func() { isTerminal, reportRedactor = old, oldRed })
 	home = testutil.TempHome(t)
 	for _, k := range []string{"JAS_MODEL", "JAS_BASE_URL", "JAS_API_KEY", "JAS_PROVIDER", "JAS_PROFILE"} {
 		t.Setenv(k, "")
