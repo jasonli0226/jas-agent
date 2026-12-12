@@ -4,6 +4,7 @@ package scenario
 type sourced[T any] struct {
 	Value    T
 	Evidence []string
+	Model    bool // proposed by the study model; Evidence is the model's
 }
 
 // lockfileRegen maps a root lockfile to the command that regenerates it.
@@ -39,7 +40,7 @@ func lockfiles(f Facts) []sourced[Generated] {
 				ev = append(ev, f.Source("file:.yarnrc.yml"))
 			}
 		}
-		out = append(out, sourced[Generated]{g, ev})
+		out = append(out, sourced[Generated]{Value: g, Evidence: ev})
 	}
 	return out
 }

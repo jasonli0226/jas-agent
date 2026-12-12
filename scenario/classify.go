@@ -9,6 +9,7 @@ import (
 type Pick struct {
 	Name     string
 	Evidence []string
+	Model    bool // proposed by the study model
 }
 
 // Stacks is the closed set of stacks bootstrap can name, languages first.

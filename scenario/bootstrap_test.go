@@ -76,12 +76,12 @@ func TestBootstrap_Warnings(t *testing.T) {
 
 func TestRender_EvidenceComments(t *testing.T) {
 	d := Draft{
-		Types:   []Pick{{"cli", []string{"go.mod", "cmd"}}},
-		Stacks:  []Pick{{"go", []string{"go.mod"}}},
-		Check:   sourced[string]{"go test ./...", []string{"go.mod"}},
-		Protect: []sourced[string]{{"dist/**", []string{"dist"}}},
-		Tools: []sourced[namedTool]{{namedTool{"plan", Tool{Run: "terraform plan", Approve: "always"}},
-			[]string{"main.tf"}}},
+		Types:   []Pick{{Name: "cli", Evidence: []string{"go.mod", "cmd"}}},
+		Stacks:  []Pick{{Name: "go", Evidence: []string{"go.mod"}}},
+		Check:   sourced[string]{Value: "go test ./...", Evidence: []string{"go.mod"}},
+		Protect: []sourced[string]{{Value: "dist/**", Evidence: []string{"dist"}}},
+		Tools: []sourced[namedTool]{{Value: namedTool{"plan", Tool{Run: "terraform plan", Approve: "always"}},
+			Evidence: []string{"main.tf"}}},
 	}
 	b, err := Render(d, goldenDate)
 	assert.NoErr(t, err)

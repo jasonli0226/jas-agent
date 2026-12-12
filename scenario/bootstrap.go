@@ -6,6 +6,7 @@ import "fmt"
 type Result struct {
 	Draft Draft
 	YAML  []byte
+	Facts Facts
 }
 
 // Bootstrap drafts a scenario for the repo at root: scan, classify, merge
@@ -32,5 +33,5 @@ func Bootstrap(root, date string) (Result, error) {
 	if _, err := Parse(b); err != nil {
 		return Result{}, fmt.Errorf("bootstrap produced an invalid draft (jas bug): %w", err)
 	}
-	return Result{Draft: d, YAML: b}, nil
+	return Result{Draft: d, YAML: b, Facts: facts}, nil
 }
