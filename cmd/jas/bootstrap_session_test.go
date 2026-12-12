@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/settings"
 )
 
@@ -230,5 +232,45 @@ func TestModelUsable(t *testing.T) {
 		if got := modelUsable(e); got != tc.want {
 			t.Errorf("modelUsable(%+v) = %v, want %v", tc, got, tc.want)
 		}
+	}
+}
+
+// TestBootstrapResult_MatchesEventLogFixture keeps the v1 contract fixture's
+// bootstrap_result line the shape jas writes: the same keys, each with the
+// same JSON kind.
+func TestBootstrapResult_MatchesEventLogFixture(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "core", "testdata", "eventlog", "v1.jsonl"))
+	assert.NoErr(t, err)
+	var fixture map[string]any
+	for _, line := range bytes.Split(b, []byte("\n")) {
+		var ev map[string]any
+		if json.Unmarshal(line, &ev) == nil && ev["type"] == "bootstrap_result" {
+			fixture = ev
+		}
+	}
+	if fixture == nil {
+		t.Fatal("no bootstrap_result line in the fixture")
+	}
+	rep := newBootstrapReport(scenario.Result{}, false)
+	raw, err := json.Marshal(bootstrapResultEvent(rep, scenario.Draft{}, agentsNone))
+	assert.NoErr(t, err)
+	var real map[string]any
+	assert.NoErr(t, json.Unmarshal(raw, &real))
+	for _, k := range []string{"v", "id", "parent_id", "seq", "ts", "type"} {
+		delete(fixture, k)
+	}
+	kind := func(v any) string { return fmt.Sprintf("%T", v) }
+	for k, v := range real {
+		if f, ok := fixture[k]; !ok || kind(f) != kind(v) {
+			t.Errorf("fixture %s = %#v, want a %s", k, f, kind(v))
+		}
+	}
+	for k := range fixture {
+		if _, ok := real[k]; !ok {
+			t.Errorf("fixture has %s, which jas does not write", k)
+		}
+	}
+	if p, _ := fixture["path"].(string); filepath.IsAbs(p) || strings.HasPrefix(p, "/") {
+		t.Errorf("fixture path %q: jas writes a repo-relative path", p)
 	}
 }
