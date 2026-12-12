@@ -37,12 +37,16 @@ type fieldReport struct {
 	ModelAdded bool     `json:"model_added"`
 }
 
-// agentsReport is the AGENTS.md draft a study proposed.
+// agentsReport is the AGENTS.md draft a study proposed and what became of
+// it. Text is redacted; Diff is null for a new file.
 type agentsReport struct {
 	Mode    string   `json:"mode"`
 	Text    string   `json:"text"`
 	Diff    []string `json:"diff"`
 	Written bool     `json:"written"`
+	Outcome string   `json:"-"` // bootstrap_result agents_md
+	Warning string   `json:"-"` // also in the report's warnings
+	err     error
 }
 
 var bootstrapFieldOrder = []string{"check", "edit_check", "protect", "generated", "tools"}
@@ -165,7 +169,20 @@ func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 	}
-	if err := log.result(bootstrapResultEvent(rep, res.Draft, agentsNone)); err != nil {
+	if sr.Agents != nil {
+		ar := applyAgentsDraft(ctx, e, root, *sr.Agents, ba.json, ba.dryRun, date)
+		if ctx.Err() != nil {
+			return errInterrupted()
+		}
+		if ar.err != nil {
+			return ar.err
+		}
+		if ar.Warning != "" {
+			rep.Warnings = append(rep.Warnings, ar.Warning)
+		}
+		rep.AgentsMD = &ar
+	}
+	if err := log.result(bootstrapResultEvent(rep, res.Draft, agentsOutcome(rep.AgentsMD))); err != nil {
 		e.warn("bootstrap: session log: " + err.Error())
 	}
 	if ba.json {
@@ -450,6 +467,7 @@ func printBootstrapReport(w io.Writer, rep bootstrapReport) {
 		}
 	}
 	printStudy(w, rep)
+	printAgentsReport(w, rep.AgentsMD)
 	if rep.DryRun {
 		fmt.Fprintf(w, "\n%s", rep.ScenarioYAML)
 	}
