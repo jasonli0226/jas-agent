@@ -392,6 +392,10 @@ and notes the dream suggests promoting to the profile.
 **`dream_undone`** — `jas dream undo` restored memory from before an apply.
 `dream_id`.
 
+### Bootstrap
+
+**`bootstrap_result`** — jas bootstrap's result: types, stacks, fields, path, wrote_draft_file, dry_run, llm_used, fallback_reason, model_added, agents_md.
+
 ## Ordering and durability
 
 Within one user message, the order is:

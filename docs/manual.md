@@ -1277,6 +1277,7 @@ one bumps `v`.
 | `dream_applied` | `jas dream apply` changed memory: dream_id, counts |
 | `dream_discarded` | `jas dream discard` dropped a proposal: dream_id |
 | `dream_undone` | `jas dream undo` restored memory: dream_id |
+| `bootstrap_result` | jas bootstrap's result: types, stacks, fields, path, wrote_draft_file, dry_run, llm_used, fallback_reason, model_added, agents_md |
 | `injected` | text added to a tool-results message: finished background task results in the chat (tasks: their ids); older builds' farm wrote it too |
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
 | `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), label (the command or the prompt's first line, redacted), by (`agent` \| `owner`), log (log or report file path) |

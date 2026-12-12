@@ -34,20 +34,21 @@ const (
 	EvCompaction       = "compaction"
 	EvSessionTitled    = "session_titled"
 	EvContextReloaded  = "context_reloaded"
-	EvInjected         = "injected"        // text added to the tool-results message by SessionConfig.Inject
-	EvLoopNote         = "loop_note"       // the loop stop's note added to the tool-results message (SessionConfig.LoopStop)
-	EvShellRan         = "shell_ran"       // the owner's ! or !! command finished (ShellRun)
-	EvProfileChanged   = "profile_changed" // /profile switched the session's profile
-	EvTaskStarted      = "task_started"    // a background task began (TaskStarted)
-	EvTaskFinished     = "task_finished"   // a background task ended (TaskFinished)
-	EvTaskDelivered    = "task_delivered"  // a finished task's result reached the agent (TaskDelivered)
-	EvDreamProposed    = "dream_proposed"  // jas dream wrote a proposal
-	EvDreamApplied     = "dream_applied"   // jas dream apply changed memory
-	EvDreamDiscarded   = "dream_discarded" // jas dream discard dropped a proposal
-	EvDreamUndone      = "dream_undone"    // jas dream undo restored memory
-	EvWrapUp           = "wrap_up"         // a capped run's last request asks for the final answer
-	EvProtectDenied    = "protect_denied"  // a write or edit hit a scenario-protected path
-	EvEditCheckRan     = "edit_check_ran"  // a scenario edit_check ran after a write or edit
+	EvInjected         = "injected"         // text added to the tool-results message by SessionConfig.Inject
+	EvLoopNote         = "loop_note"        // the loop stop's note added to the tool-results message (SessionConfig.LoopStop)
+	EvShellRan         = "shell_ran"        // the owner's ! or !! command finished (ShellRun)
+	EvProfileChanged   = "profile_changed"  // /profile switched the session's profile
+	EvTaskStarted      = "task_started"     // a background task began (TaskStarted)
+	EvTaskFinished     = "task_finished"    // a background task ended (TaskFinished)
+	EvTaskDelivered    = "task_delivered"   // a finished task's result reached the agent (TaskDelivered)
+	EvDreamProposed    = "dream_proposed"   // jas dream wrote a proposal
+	EvDreamApplied     = "dream_applied"    // jas dream apply changed memory
+	EvDreamDiscarded   = "dream_discarded"  // jas dream discard dropped a proposal
+	EvDreamUndone      = "dream_undone"     // jas dream undo restored memory
+	EvBootstrapResult  = "bootstrap_result" // jas bootstrap finished
+	EvWrapUp           = "wrap_up"          // a capped run's last request asks for the final answer
+	EvProtectDenied    = "protect_denied"   // a write or edit hit a scenario-protected path
+	EvEditCheckRan     = "edit_check_ran"   // a scenario edit_check ran after a write or edit
 )
 
 const (

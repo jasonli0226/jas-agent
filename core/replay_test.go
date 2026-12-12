@@ -287,6 +287,30 @@ func TestListSessions_FiltersByRootNewestFirst(t *testing.T) {
 	assert.Eq(t, got[0].ID, "s3")
 }
 
+func TestListSessions_SkipsBootstrap(t *testing.T) {
+	dir := t.TempDir()
+	root := t.TempDir()
+	for id, extra := range map[string]map[string]any{
+		"plain": nil,
+		"boot":  {"bootstrap": map[string]any{"root": root}},
+	} {
+		log, err := core.OpenEventLog(filepath.Join(dir, id, "events.jsonl"), nil, nil)
+		assert.NoErr(t, err)
+		start := map[string]any{"model": "m", "root": root}
+		for k, v := range extra {
+			start[k] = v
+		}
+		assert.NoErr(t, log.Append(core.EvSessionStarted, start))
+		assert.NoErr(t, log.Append(core.EvUserMessage, map[string]any{
+			"content": []map[string]any{{"type": "text", "text": "hi"}}}))
+		assert.NoErr(t, log.Close())
+	}
+	got, err := core.ListSessions(dir, root, 10)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(got), 1)
+	assert.Eq(t, got[0].ID, "plain")
+}
+
 func TestListSessions_MissingDirIsEmpty(t *testing.T) {
 	got, err := core.ListSessions(filepath.Join(t.TempDir(), "nope"), t.TempDir(), 5)
 	assert.NoErr(t, err)

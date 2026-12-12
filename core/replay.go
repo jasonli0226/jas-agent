@@ -57,22 +57,24 @@ type InterruptedCall struct{ ID, Tool, Status, Output string }
 
 // replayLine is one event line: the header plus every payload field replay uses.
 type replayLine struct {
-	V        int         `json:"v"`
-	ID       string      `json:"id"`
-	Type     string      `json:"type"`
-	TS       time.Time   `json:"ts"`
-	Model    string      `json:"model"`
-	BaseURL  string      `json:"base_url"`
-	Provider string      `json:"provider"`
-	Root     string      `json:"root"`
-	Title    string      `json:"title"`
-	Profile  string      `json:"profile"` // session_started, session_resumed
-	To       string      `json:"to"`      // profile_changed
-	Content  []wireBlock `json:"content"`
-	CallID   string      `json:"call_id"`
-	Status   string      `json:"status"`
-	Output   string      `json:"output"`
-	Text     string      `json:"text"`
+	V        int       `json:"v"`
+	ID       string    `json:"id"`
+	Type     string    `json:"type"`
+	TS       time.Time `json:"ts"`
+	Model    string    `json:"model"`
+	BaseURL  string    `json:"base_url"`
+	Provider string    `json:"provider"`
+	Root     string    `json:"root"`
+	Title    string    `json:"title"`
+	Profile  string    `json:"profile"` // session_started, session_resumed
+	To       string    `json:"to"`      // profile_changed
+	// Bootstrap is set on session_started by jas bootstrap; such logs are not chat sessions.
+	Bootstrap json.RawMessage `json:"bootstrap"`
+	Content   []wireBlock     `json:"content"`
+	CallID    string          `json:"call_id"`
+	Status    string          `json:"status"`
+	Output    string          `json:"output"`
+	Text      string          `json:"text"`
 	// compaction payload
 	Summary     string `json:"summary"`
 	FirstKeptID string `json:"first_kept_id"`

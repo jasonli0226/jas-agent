@@ -78,7 +78,7 @@ func readHead(path string) (info SessionInfo, root string, ok bool) {
 		return info, "", false
 	}
 	defer f.Close()
-	started := false
+	started, bootstrap := false, false
 	sc := newLogScanner(f)
 	for {
 		line, over, more := sc.next()
@@ -101,6 +101,9 @@ func readHead(path string) (info SessionInfo, root string, ok bool) {
 				root, info.Started, info.Title = ev.Root, ev.TS, ev.Title
 			}
 			started = true
+			if n := bytes.TrimSpace(ev.Bootstrap); len(n) > 0 && string(n) != "null" {
+				bootstrap = true
+			}
 		case EvSessionTitled:
 			info.Title = ev.Title
 		case EvUserMessage:
@@ -111,7 +114,7 @@ func readHead(path string) (info SessionInfo, root string, ok bool) {
 			ok = true
 		}
 	}
-	return info, root, ok
+	return info, root, ok && !bootstrap
 }
 
 // blocksLine joins the text blocks, collapses whitespace and cuts to max runes.
