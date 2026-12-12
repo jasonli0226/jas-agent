@@ -23,20 +23,20 @@ func Render(d Draft, date string) ([]byte, error) {
 		add("stacks", pickSeq(d.Stacks))
 	}
 	if d.Check.Value != "" {
-		add("check", withComment(scalar(d.Check.Value), d.Check.Evidence))
+		add("check", withComment(scalar(d.Check.Value), d.Check.Evidence, d.Check.Model))
 	}
 	if len(d.EditCheck) > 0 {
 		seq := &yaml.Node{Kind: yaml.SequenceNode}
 		for _, ec := range d.EditCheck {
 			m := flowMap("glob", ec.Value.Glob, "run", ec.Value.Run)
-			seq.Content = append(seq.Content, withComment(m, ec.Evidence))
+			seq.Content = append(seq.Content, withComment(m, ec.Evidence, ec.Model))
 		}
 		add("edit_check", seq)
 	}
 	if len(d.Protect) > 0 {
 		seq := &yaml.Node{Kind: yaml.SequenceNode}
 		for _, p := range d.Protect {
-			seq.Content = append(seq.Content, withComment(scalar(p.Value), p.Evidence))
+			seq.Content = append(seq.Content, withComment(scalar(p.Value), p.Evidence, p.Model))
 		}
 		add("protect", seq)
 	}
@@ -44,7 +44,7 @@ func Render(d Draft, date string) ([]byte, error) {
 		seq := &yaml.Node{Kind: yaml.SequenceNode}
 		for _, g := range d.Generated {
 			m := flowMap("path", g.Value.Path, "regenerate", g.Value.Regenerate)
-			seq.Content = append(seq.Content, withComment(m, g.Evidence))
+			seq.Content = append(seq.Content, withComment(m, g.Evidence, g.Model))
 		}
 		add("generated", seq)
 	}
@@ -58,13 +58,16 @@ func Render(d Draft, date string) ([]byte, error) {
 			if t.Value.Tool.Approve != "" {
 				kv = append(kv, "approve", t.Value.Tool.Approve)
 			}
-			m.Content = append(m.Content, scalar(t.Value.Name), withComment(flowMap(kv...), t.Evidence))
+			m.Content = append(m.Content, scalar(t.Value.Name), withComment(flowMap(kv...), t.Evidence, t.Model))
 		}
 		add("tools", m)
 	}
 
 	var buf bytes.Buffer
 	fmt.Fprintf(&buf, draftHeader, date)
+	if d.RefinedBy != "" {
+		fmt.Fprintf(&buf, "# refined by %s\n", d.RefinedBy)
+	}
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err := enc.Encode(root); err != nil {
@@ -78,11 +81,20 @@ func Render(d Draft, date string) ([]byte, error) {
 
 func scalar(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: v} }
 
-func withComment(n *yaml.Node, ev []string) *yaml.Node {
+func withComment(n *yaml.Node, ev []string, model bool) *yaml.Node {
 	if len(ev) > 0 {
-		n.LineComment = "# " + strings.Join(ev, ", ")
+		n.LineComment = "# " + modelPrefix(model) + strings.Join(ev, ", ")
 	}
 	return n
+}
+
+// modelPrefix tells the reader a value came from the study model, not a
+// repo fact, so it gets the closer look.
+func modelPrefix(model bool) string {
+	if model {
+		return "model: "
+	}
+	return ""
 }
 
 // flowMap is a one-line {k: v, …} mapping of string pairs.
@@ -101,7 +113,7 @@ func pickSeq(ps []Pick) *yaml.Node {
 	for _, p := range ps {
 		seq.Content = append(seq.Content, scalar(p.Name))
 		if len(p.Evidence) > 0 {
-			notes = append(notes, p.Name+": "+strings.Join(p.Evidence, ", "))
+			notes = append(notes, p.Name+": "+modelPrefix(p.Model)+strings.Join(p.Evidence, ", "))
 		}
 	}
 	if len(notes) > 0 {

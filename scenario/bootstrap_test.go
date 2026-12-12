@@ -20,6 +20,9 @@ func fixtures(t *testing.T) []string {
 	assert.NoErr(t, err)
 	var out []string
 	for _, d := range dirs {
+		if !d.IsDir() {
+			continue
+		}
 		out = append(out, d.Name())
 	}
 	if len(out) < 10 {

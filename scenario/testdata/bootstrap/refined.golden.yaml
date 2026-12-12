@@ -1,0 +1,8 @@
+# drafted by jas bootstrap 2026-01-02 — review, then trust
+# Nothing here is active until you trust this project on the next jas start.
+# refined by z-ai/glm-4.6
+types: [cli, library] # cli: go.mod; library: model: README.md:3
+stacks: [go] # go: go.mod
+check: go test ./... # go.mod
+tools:
+  e2e: {run: make e2e} # model: README.md:2
