@@ -5,12 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/jasonli0226/jas-agent/core"
@@ -20,7 +24,11 @@ import (
 const (
 	maxAgentsMDBytes = 16 << 10
 	maxSubmits       = 2
+	maxToolDescRunes = 200
 )
+
+// stackLabel bounds model stack names: they reach later system prompts.
+var stackLabel = regexp.MustCompile(`^[a-z0-9][a-z0-9._+-]{0,31}$`)
 
 // AgentsDraft is AGENTS.md text the study proposed. Mode is "new" or
 // "additions".
@@ -36,6 +44,10 @@ type Study struct {
 	base   Result
 	policy core.ExecPolicy
 	known  map[string]bool
+	// gated maps a stage-1 approve: always run to the tools that carry it.
+	// Such a run is known only under those names, so the model cannot move
+	// it into check, an edit_check hook or another tool without approval.
+	gated map[string][]string
 
 	mu       sync.Mutex
 	read     ReadSet
@@ -50,13 +62,14 @@ type Study struct {
 // NewStudy starts a study refining base. p is used when a tool call
 // arrives without a policy.
 func NewStudy(base Result, p core.ExecPolicy) *Study {
-	return &Study{base: base, policy: p, known: knownCommands(base.Draft), read: ReadSet{}}
+	known, gated := knownCommands(base.Draft)
+	return &Study{base: base, policy: p, known: known, gated: gated, read: ReadSet{}}
 }
 
 // knownCommands are the stage-1 commands, which pass the backing rule
-// without evidence.
-func knownCommands(d Draft) map[string]bool {
-	known := map[string]bool{}
+// without evidence, and the approve-gated runs kept apart from them.
+func knownCommands(d Draft) (known map[string]bool, gated map[string][]string) {
+	known, gated = map[string]bool{}, map[string][]string{}
 	if d.Check.Value != "" {
 		for _, part := range strings.Split(d.Check.Value, " && ") {
 			known[strings.TrimSpace(part)] = true
@@ -66,9 +79,13 @@ func knownCommands(d Draft) map[string]bool {
 		known[ec.Value.Run] = true
 	}
 	for _, t := range d.Tools {
-		known[t.Value.Tool.Run] = true
+		if t.Value.Tool.Approve == approveAlways {
+			gated[t.Value.Tool.Run] = append(gated[t.Value.Tool.Run], t.Value.Name)
+		} else {
+			known[t.Value.Tool.Run] = true
+		}
 	}
-	return known
+	return known, gated
 }
 
 // Tools is the study's whole tool set: nothing that writes, runs commands
@@ -225,7 +242,10 @@ func (s *Study) judge(args json.RawMessage, p core.ExecPolicy) (judged, []string
 	if err := dec.Decode(&a); err != nil {
 		return judged{}, []string{"invalid arguments: " + err.Error()}
 	}
-	problems := s.checkAnswer(a, p)
+	if _, err := dec.Token(); err != io.EOF {
+		return judged{}, []string{"invalid arguments: trailing data after the JSON object"}
+	}
+	problems := append(s.checkShape(a, p.Root), s.checkCommands(a, p)...)
 	if len(problems) > 0 {
 		return judged{}, problems
 	}
@@ -237,17 +257,18 @@ func (s *Study) judge(args json.RawMessage, p core.ExecPolicy) (judged, []string
 	if err != nil {
 		return judged{}, []string{"the draft does not validate: " + err.Error()}
 	}
-	return judged{draft: d, agents: a.AgentsMD, notes: a.Notes}, nil
+	var notes []string
+	for _, n := range a.Notes {
+		notes = append(notes, stripControl(n))
+	}
+	return judged{draft: d, agents: a.AgentsMD, notes: notes}, nil
 }
 
-func (s *Study) checkAnswer(a answer, p core.ExecPolicy) []string {
+// checkShape checks everything but the commands. Free text is bounded and
+// free of control characters because it reaches later prompts and terminals.
+func (s *Study) checkShape(a answer, root string) []string {
 	var probs []string
 	add := func(format string, args ...any) { probs = append(probs, fmt.Sprintf(format, args...)) }
-	cmd := func(field, run string, ev []string, allowAnd bool) {
-		if err := checkCommand(run, ev, s.known, s.read, p, allowAnd); err != nil {
-			add("%s: %v", field, err)
-		}
-	}
 	if len(a.Types) == 0 {
 		add("types: name at least one of %s", strings.Join(Types, ", "))
 	}
@@ -257,41 +278,26 @@ func (s *Study) checkAnswer(a answer, p core.ExecPolicy) []string {
 		}
 	}
 	for i, st := range a.Stacks {
-		if strings.TrimSpace(st) == "" {
-			add("stacks[%d]: must not be empty", i)
-		}
-	}
-	if a.Check != nil {
-		if strings.TrimSpace(a.Check.Value) == "" {
-			add("check.value: must not be empty (leave check out to drop it)")
-		} else {
-			cmd("check", a.Check.Value, a.Check.Evidence, true)
+		if !stackLabel.MatchString(st) {
+			add("stacks[%d]: %q must match %s", i, st, stackLabel)
 		}
 	}
 	for i, ec := range a.EditCheck {
-		if strings.TrimSpace(ec.Glob) == "" || !doublestar.ValidatePattern(ec.Glob) {
+		if strings.TrimSpace(ec.Glob) == "" || hasControl(ec.Glob) || !doublestar.ValidatePattern(ec.Glob) {
 			add("edit_check[%d].glob: %q is not a valid glob", i, ec.Glob)
-		}
-		if strings.TrimSpace(ec.Run) == "" {
-			add("edit_check[%d].run: must not be empty", i)
-		} else {
-			cmd(fmt.Sprintf("edit_check[%d].run", i), ec.Run, ec.Evidence, false)
 		}
 	}
 	for i, pr := range a.Protect {
-		if msg := s.protectProblem(pr.Path, p.Root); msg != "" {
+		if msg := s.protectProblem(pr.Path, root); msg != "" {
 			add("protect[%d]: %q %s", i, pr.Path, msg)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(a.Tools)) {
-		t := a.Tools[name]
 		if !toolName.MatchString(name) {
 			add("tools.%s: name must match [a-z0-9_-]+", name)
 		}
-		if strings.TrimSpace(t.Run) == "" {
-			add("tools.%s.run: must not be empty", name)
-		} else {
-			cmd("tools."+name+".run", t.Run, t.Evidence, false)
+		if d := a.Tools[name].Description; hasControl(d) || utf8.RuneCountInString(d) > maxToolDescRunes {
+			add("tools.%s.description: one line of at most %d characters, no control characters", name, maxToolDescRunes)
 		}
 	}
 	if m := a.AgentsMD; m != nil {
@@ -304,8 +310,70 @@ func (s *Study) checkAnswer(a answer, p core.ExecPolicy) []string {
 		if len(m.Text) > maxAgentsMDBytes {
 			add("agents_md.text: %d bytes, at most %d", len(m.Text), maxAgentsMDBytes)
 		}
+		if strings.ContainsFunc(m.Text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) {
+			add("agents_md.text: no control characters other than newline and tab")
+		}
 	}
 	return probs
+}
+
+func (s *Study) checkCommands(a answer, p core.ExecPolicy) []string {
+	var probs []string
+	cmd := func(field, run string, ev []string, known map[string]bool, allowAnd bool) {
+		if err := checkCommand(run, ev, known, s.read, p, allowAnd); err != nil {
+			probs = append(probs, fmt.Sprintf("%s: %v", field, err))
+		}
+	}
+	// A gated run needs the user's approval each time, which check and
+	// edit_check never ask for.
+	hook := func(field, run string, ev []string, allowAnd bool) {
+		for _, part := range strings.Split(run, " && ") {
+			if names := s.gated[strings.TrimSpace(part)]; len(names) > 0 && !s.known[strings.TrimSpace(part)] {
+				probs = append(probs, fmt.Sprintf("%s: %q needs approval (tools.%s has approve: always); keep it in that tool",
+					field, strings.TrimSpace(part), names[0]))
+				return
+			}
+		}
+		cmd(field, run, ev, s.known, allowAnd)
+	}
+	if a.Check != nil {
+		if strings.TrimSpace(a.Check.Value) == "" {
+			probs = append(probs, "check.value: must not be empty (leave check out to drop it)")
+		} else {
+			hook("check", a.Check.Value, a.Check.Evidence, true)
+		}
+	}
+	for i, ec := range a.EditCheck {
+		if strings.TrimSpace(ec.Run) == "" {
+			probs = append(probs, fmt.Sprintf("edit_check[%d].run: must not be empty", i))
+		} else {
+			hook(fmt.Sprintf("edit_check[%d].run", i), ec.Run, ec.Evidence, false)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(a.Tools)) {
+		t := a.Tools[name]
+		if strings.TrimSpace(t.Run) == "" {
+			probs = append(probs, fmt.Sprintf("tools.%s.run: must not be empty", name))
+			continue
+		}
+		known := s.known
+		if slices.Contains(s.gated[t.Run], name) {
+			known = map[string]bool{t.Run: true}
+		}
+		cmd("tools."+name+".run", t.Run, t.Evidence, known, false)
+	}
+	return probs
+}
+
+func hasControl(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }
+
+func stripControl(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
 }
 
 // protectProblem is "" when path is a valid in-repo glob that is in the
@@ -314,6 +382,8 @@ func (s *Study) protectProblem(path, root string) string {
 	switch {
 	case blankPath(path):
 		return "must name a path or glob inside the repo"
+	case hasControl(path):
+		return "must not contain control characters or line breaks"
 	case !doublestar.ValidatePattern(path):
 		return "is not a valid glob"
 	case escapes(path):
@@ -330,94 +400,4 @@ func (s *Study) protectProblem(path, root string) string {
 		return "matches nothing in the repo"
 	}
 	return ""
-}
-
-// merge replaces the stage-1 fields with the answer's. A value equal to a
-// stage-1 value keeps the stage-1 evidence; any other is marked Model.
-func (s *Study) merge(a answer) Draft {
-	base := s.base.Draft
-	d := Draft{Generated: base.Generated, Warnings: base.Warnings}
-	d.Types = mergePicks(base.Types, a.Types, "types", &d.Removed)
-	d.Stacks = mergePicks(base.Stacks, a.Stacks, "stacks", &d.Removed)
-
-	var check []sourced[string]
-	if a.Check != nil {
-		check = []sourced[string]{{Value: a.Check.Value, Evidence: a.Check.Evidence, Model: true}}
-	}
-	var baseCheck []sourced[string]
-	if base.Check.Value != "" {
-		baseCheck = []sourced[string]{base.Check}
-	}
-	if c := mergeSourced(baseCheck, check, eqValue[string], func(v string) string { return "check: " + v }, &d.Removed); len(c) > 0 {
-		d.Check = c[0]
-	}
-
-	var ecs []sourced[EditCheck]
-	for _, ec := range a.EditCheck {
-		ecs = append(ecs, sourced[EditCheck]{Value: EditCheck{ec.Glob, ec.Run}, Evidence: ec.Evidence, Model: true})
-	}
-	d.EditCheck = mergeSourced(base.EditCheck, ecs, eqValue[EditCheck],
-		func(v EditCheck) string { return "edit_check: " + v.Glob + ": " + v.Run }, &d.Removed)
-
-	var prot []sourced[string]
-	for _, pr := range a.Protect {
-		prot = append(prot, sourced[string]{Value: pr.Path, Evidence: pr.Evidence, Model: true})
-	}
-	d.Protect = mergeSourced(base.Protect, prot, eqValue[string], func(v string) string { return "protect: " + v }, &d.Removed)
-
-	var tls []sourced[namedTool]
-	for _, name := range slices.Sorted(maps.Keys(a.Tools)) {
-		t := a.Tools[name]
-		tool := Tool{Run: t.Run, Description: t.Description}
-		// A tool the user must approve stays approve-gated whatever the model proposes.
-		if i := slices.IndexFunc(base.Tools, func(b sourced[namedTool]) bool { return b.Value.Name == name }); i >= 0 {
-			tool.Approve = base.Tools[i].Value.Tool.Approve
-		}
-		tls = append(tls, sourced[namedTool]{Value: namedTool{name, tool}, Evidence: t.Evidence, Model: true})
-	}
-	d.Tools = mergeSourced(base.Tools, tls, sameTool,
-		func(v namedTool) string { return "tools: " + v.Name + ": " + v.Tool.Run }, &d.Removed)
-	return d
-}
-
-func eqValue[T comparable](base, ans T) bool { return base == ans }
-
-// sameTool treats a model tool as the stage-1 one when only its missing
-// description differs.
-func sameTool(base, ans namedTool) bool {
-	return base.Name == ans.Name && base.Tool.Run == ans.Tool.Run &&
-		(ans.Tool.Description == "" || ans.Tool.Description == base.Tool.Description)
-}
-
-func mergeSourced[T any](base, ans []sourced[T], eq func(base, ans T) bool, show func(T) string, removed *[]string) []sourced[T] {
-	out := make([]sourced[T], 0, len(ans))
-	for _, v := range ans {
-		if i := slices.IndexFunc(base, func(b sourced[T]) bool { return eq(b.Value, v.Value) }); i >= 0 {
-			v = base[i]
-		}
-		out = append(out, v)
-	}
-	for _, b := range base {
-		if !slices.ContainsFunc(ans, func(v sourced[T]) bool { return eq(b.Value, v.Value) }) {
-			*removed = append(*removed, show(b.Value))
-		}
-	}
-	return out
-}
-
-func mergePicks(base []Pick, names []string, field string, removed *[]string) []Pick {
-	out := make([]Pick, 0, len(names))
-	for _, n := range names {
-		if i := slices.IndexFunc(base, func(b Pick) bool { return b.Name == n }); i >= 0 {
-			out = append(out, base[i])
-		} else {
-			out = append(out, Pick{Name: n, Model: true})
-		}
-	}
-	for _, b := range base {
-		if !slices.Contains(names, b.Name) {
-			*removed = append(*removed, field+": "+b.Name)
-		}
-	}
-	return out
 }
