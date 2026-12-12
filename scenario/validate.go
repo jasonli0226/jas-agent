@@ -82,8 +82,8 @@ func (s Scenario) validateGenerated() error {
 
 // normalize puts protect globs, edit_check globs and generated paths in
 // clean slash form ("./dist/**" -> "dist/**", "build/" -> "build"), the
-// form a root-relative path is matched against. Blank entries stay as they
-// are for Validate to reject.
+// form a root-relative path is matched against. Blank entries and ones with
+// a leading \ stay as they are for Validate to reject.
 func (s *Scenario) normalize() {
 	for i, p := range s.Protect {
 		s.Protect[i] = cleanPath(p)
@@ -98,9 +98,11 @@ func (s *Scenario) normalize() {
 	}
 }
 
-// cleanPath is p in clean slash form; a blank p is returned unchanged.
+// cleanPath is p in clean slash form. A blank p, or one with a leading \,
+// is returned unchanged for Validate to reject: on Windows ToSlash would
+// turn the \ into a / and hide it.
 func cleanPath(p string) string {
-	if strings.TrimSpace(p) == "" {
+	if strings.TrimSpace(p) == "" || strings.HasPrefix(p, `\`) {
 		return p
 	}
 	return path.Clean(filepath.ToSlash(p))
