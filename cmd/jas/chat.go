@@ -283,7 +283,9 @@ func (b *chatBackend) Reload(s *core.Session, ask func(string) string) ([]string
 	s.SetReadRoots(roots)
 	s.SetProfileSkills(b.e.policy.ProfileSkills, b.e.policy.InheritedSkills) // the chain may have changed
 	s.SetProfileMemory(b.e.policy.ProfileMemory)                             // memory may have turned on or off
-	b.e.rewireScenario(s)                                                    // before SetSystem: the tools count in its overhead
+	if n := b.e.rewireScenario(s); n != "" {                                 // before SetSystem: the tools count in its overhead
+		notices = append(notices, n)
+	}
 	files := contextFilesMeta(b.e.pc.files)
 	meta := b.e.reloadMeta(map[string]any{"context_files": files, "skills": b.e.skillList})
 	if err := s.SetSystem(b.e.pc.system, meta); err != nil {

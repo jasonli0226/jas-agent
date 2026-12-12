@@ -86,6 +86,7 @@ func (m *Model) spawn(compact bool, work func(context.Context) tea.Msg) {
 // message, so the offers must not open after it naming ids already sent.
 func (m *Model) startRun(text string, shown []string) tea.Cmd {
 	m.resolveDelivery()
+	m.runs++
 	gen, s, tk := m.gen, m.live.Session, m.live.Tasks
 	m.spawn(false, func(ctx context.Context) tea.Msg {
 		if tk != nil {

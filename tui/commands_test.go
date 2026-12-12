@@ -995,6 +995,47 @@ func TestCheck_StoppedByEscOrCheck(t *testing.T) {
 	}
 }
 
+// /check waits in the input while /new opens its session, so check_ran
+// cannot land in the old session's log.
+func TestCheck_WaitsWhileSessionOpens(t *testing.T) {
+	b := newTestBackend(t)
+	b.check = &CheckOutcome{Cmd: "go test ./..."}
+	c := newTestChat(t, b)
+	open := c.pendingNew()
+	c.submit("/check")
+	assert.Eq(t, c.m.input.Value(), "/check")
+	assert.Eq(t, c.m.checking == nil, true)
+	c.run(open)
+	assert.Eq(t, b.checkCalls.Load(), 0)
+}
+
+// y when the chat cannot start a turn says so instead of doing nothing.
+func TestCheck_YesWhenBusySaysWhy(t *testing.T) {
+	b := newTestBackend(t)
+	b.check = &CheckOutcome{Cmd: "go test ./...", ExitCode: 1, Tail: "FAIL"}
+	c := newTestChat(t, b)
+	c.submit("/check")
+	c.m.reloading = true
+	c.submit("y")
+	assert.Contains(t, c.printedText(), checkCannotSend)
+	assert.Eq(t, len(b.prov.Requests), 0)
+}
+
+// An offer answered after a later turn ran is out of date: it is not sent.
+func TestCheck_StaleOfferNotSent(t *testing.T) {
+	b := newTestBackend(t, fake.Turn{Text: "ok"})
+	b.check = &CheckOutcome{Cmd: "go test ./...", ExitCode: 1, Tail: "FAIL"}
+	c := newTestChat(t, b)
+	c.submit("/check")
+	if c.m.ask == nil {
+		t.Fatal("no send-to-model question")
+	}
+	c.m.runs++ // a turn ran while the offer waited
+	c.submit("y")
+	assert.Contains(t, c.printedText(), checkStale)
+	assert.Eq(t, len(b.prov.Requests), 0)
+}
+
 func TestCheck_InHelpAndMenu(t *testing.T) {
 	assert.Contains(t, helpText, "/check ")
 	assert.Eq(t, commandDesc["check"], "run the project check")

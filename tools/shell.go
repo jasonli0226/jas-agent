@@ -188,7 +188,11 @@ func (Shell) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) 
 	if blockedCommand(p, a.Command) {
 		return core.Result{Output: BlockedMessage, IsError: true, Denied: true}, nil
 	}
-	return RunCommand(ctx, p, a.Command, shellTimeout(p, a.Timeout))
+	r, err := RunCommand(ctx, p, a.Command, shellTimeout(p, a.Timeout))
+	if err != nil {
+		return r, fmt.Errorf("shell: %w", err)
+	}
+	return r, nil
 }
 
 // BlockedMessage is the tool error for a command the deny patterns block.
@@ -212,7 +216,7 @@ func RunCommand(ctx context.Context, p core.ExecPolicy, cmd string, timeout time
 	out := &cappedBuffer{max: limit * captureFactor}
 	_, runErr := RunShell(tctx, p.Root, cmd, ShellEnv(p.Env), out)
 	if ctx.Err() != nil {
-		return core.Result{}, fmt.Errorf("shell: cancelled: %w", ctx.Err())
+		return core.Result{}, fmt.Errorf("cancelled: %w", ctx.Err())
 	}
 	text := Truncate([]byte(normalizeShell(out.buf.String())), limit)
 	if out.dropped > 0 && !strings.Contains(text, "[truncated") {

@@ -102,5 +102,5 @@ func checkFailedNotice(cmd string, r core.CheckResult, redact func(string) strin
 	case r.ExitCode < 0:
 		status = "could not run"
 	}
-	return core.SanitizeLine(redact(fmt.Sprintf("jas: check failed: %s (%s); one fix round", cmd, status)))
+	return core.SanitizeLine(redact(fmt.Sprintf("jas: check failed: %s (%s); one fix round if turns remain", cmd, status)))
 }

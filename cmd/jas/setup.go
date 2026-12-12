@@ -94,7 +94,7 @@ func prepare(ctx context.Context, flags map[string]string, trust bool) (*env, er
 		return nil, err
 	}
 	e.trust = trust
-	e.scenario, e.scenarioErr = resolveScenario(pt, e.warn)
+	e.scenario, e.scenarioErr = resolveScenario(pt)
 	e.policy.Protect = protectRules(e.scenario)
 	pc := buildProjectContext(pt, projectSkills, userSkills, e.prof, e.red.Redact, e.warn)
 	skillList, skillDirs := listedSkills(pc.skills)

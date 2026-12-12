@@ -100,16 +100,11 @@ func clipLabel(s string, n int) string {
 }
 
 // resolveScenario applies the trust decision pt to its scenario: nil when
-// there is none or it is untrusted (warned), the parse error
-// when the trusted file is invalid. warn may be nil when nothing is warned.
-func resolveScenario(pt projectTrust, warn func(string)) (*scenario.Scenario, error) {
+// there is none or it is untrusted (the trust decision already named it),
+// the parse error when the trusted file is invalid.
+func resolveScenario(pt projectTrust) (*scenario.Scenario, error) {
 	switch {
-	case pt.scenarioRaw == nil:
-		return nil, nil
-	case !pt.trusted:
-		if warn != nil {
-			warn("skipping untrusted " + scenario.File)
-		}
+	case pt.scenarioRaw == nil, !pt.trusted:
 		return nil, nil
 	case pt.scenarioErr != nil:
 		return nil, pt.scenarioErr
@@ -208,32 +203,38 @@ func nonNil(ss []string) []string {
 // rewireScenario applies env's scenario to a live chat session after
 // /reload or a profile switch: the project tool, the protect rules and the
 // edit-check hook (logging to the session's log). It runs from the reload's
-// tea.Cmd, between turns.
-func (e *env) rewireScenario(s *core.Session) {
+// tea.Cmd, between turns. It returns a notice naming the project grants
+// it dropped, "" when none.
+func (e *env) rewireScenario(s *core.Session) string {
 	x := s.Executor()
 	if x == nil {
-		return
+		return ""
 	}
+	var dropped []string
 	if x.Reg != nil {
 		old, _ := x.Reg.Get(scenario.ToolName)
 		next := e.projectTool(true)
-		dropChangedProjectGrants(x.Gate, old, next)
+		dropped = dropChangedProjectGrants(x.Gate, old, next)
 		x.Reg = x.Reg.Replace(scenario.ToolName, next)
 	}
 	x.Policy.Protect = slices.Clone(e.policy.Protect)
 	e.wireScenario(x, x.Log)
+	if len(dropped) == 0 {
+		return ""
+	}
+	return "grants dropped (command changed or removed): " + strings.Join(dropped, ", ")
 }
 
 // dropChangedProjectGrants drops the gate's project grants (the chat's
 // gate holds them) for tools whose command differs between the old and next
 // project tool, or that next no longer has: a grant names the tool, and the
-// owner approved the old command.
-func dropChangedProjectGrants(gate core.Gate, old, next core.Tool) {
+// owner approved the old command. It returns the dropped grants' text.
+func dropChangedProjectGrants(gate core.Gate, old, next core.Tool) []string {
 	g, ok := gate.(interface{ Grants() *core.Grants })
 	if !ok {
-		return
+		return nil
 	}
-	g.Grants().DropProject(func(name string) bool {
+	return g.Grants().DropProject(func(name string) bool {
 		cmd := projectCommand(old, name)
 		return cmd != "" && cmd == projectCommand(next, name)
 	})

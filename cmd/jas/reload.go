@@ -61,7 +61,7 @@ func (e *env) reloadProfile(prof profileState, early []string, ask func(string) 
 		return nil, nil, err
 	}
 	pc := buildProjectContext(pt, projectSkills, userSkills, prof, e.red.Redact, warn)
-	sc, scErr := resolveScenario(pt, warn)
+	sc, scErr := resolveScenario(pt)
 	if scErr != nil {
 		warn(scenarioErrNotice(scErr))
 	}

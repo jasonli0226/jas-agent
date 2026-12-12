@@ -112,7 +112,7 @@ func TestRunCheck_FixRound(t *testing.T) {
 	fix := string(bodies()[2])
 	assert.Contains(t, fix, "check failed: echo CHECK-OUT-73; test -f ok (exit 1)")
 	assert.Contains(t, fix, "CHECK-OUT-73\\n")
-	assert.Contains(t, errOut, "jas: check failed: echo CHECK-OUT-73; test -f ok (exit 1); one fix round\n")
+	assert.Contains(t, errOut, "jas: check failed: echo CHECK-OUT-73; test -f ok (exit 1); one fix round if turns remain\n")
 	evs := jsonEvents(t, out)
 	end := evs[len(evs)-1]
 	assert.Eq(t, end["type"], any("session_ended"))
@@ -125,7 +125,7 @@ func TestRunCheck_FixRoundPrintsFinalAnswer(t *testing.T) {
 	out, errOut, code := runJasIn(t, proj, runEnv(t, url), "run", "--trust-project", "--approve=never", "q")
 	assert.Eq(t, code, 0)
 	assert.Contains(t, out, "SECOND-ANSWER")
-	assert.Contains(t, errOut, "jas: check failed: test -f ok (exit 1); one fix round\n")
+	assert.Contains(t, errOut, "jas: check failed: test -f ok (exit 1); one fix round if turns remain\n")
 }
 
 func TestRunCheck_Exit6(t *testing.T) {

@@ -2,6 +2,9 @@ package core
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -40,4 +43,28 @@ func TestExecutor_ProtectRefusedBeforeGate(t *testing.T) {
 			assert.Eq(t, n, 1)
 		})
 	}
+}
+
+// A symlink inside the root that points at a protected file is refused like
+// the file itself: the rule matches the resolved path.
+func TestExecutor_ProtectFollowsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	root := protectRoot(t)
+	target := filepath.Join(root, "prisma", "migrations", "2026_init", "migration.sql")
+	assert.NoErr(t, os.MkdirAll(filepath.Dir(target), 0o755))
+	assert.NoErr(t, os.WriteFile(target, []byte("create table x;"), 0o644))
+	assert.NoErr(t, os.Symlink(target, filepath.Join(root, "link.sql")))
+	log := &fakeLog{}
+	tl := &fakeTool{name: "write", kind: Mutating}
+	e := newExec(log, gateFunc(func(Tool) (Decision, error) { return Granted, nil }), tl)
+	e.Policy = ExecPolicy{Root: root, Protect: migrations}
+	in := providers.ContentBlock{Type: providers.BlockToolUse, ToolUseID: "1", Name: "write",
+		Input: []byte(`{"path":"link.sql"}`)}
+	res, err := e.Run(context.Background(), []providers.ContentBlock{in})
+	assert.NoErr(t, err)
+	assert.Eq(t, res[0].IsError, true)
+	assert.Eq(t, tl.calls, 0)
+	assert.Eq(t, statuses(log)[0], "denied")
 }
