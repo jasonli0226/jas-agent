@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -25,47 +26,29 @@ const (
 	agentsHeadless       = "not_written_headless"
 	agentsRefusedSymlink = "refused_symlink"
 
-	agentsClaudeNote = "jas will load AGENTS.md instead of CLAUDE.md"
+	agentsClaudeNote  = "writing AGENTS.md makes jas load it instead of CLAUDE.md"
+	agentsChangedNote = "AGENTS.md changed while waiting; not written"
 )
+
+// agentsPlan is what a yes writes: content replaces AGENTS.md, shown is the
+// part of it that is new. old and existed are the file as it was planned
+// against, checked again before the write.
+type agentsPlan struct {
+	content, shown string
+	old            []byte
+	existed        bool
+	perm           fs.FileMode
+}
 
 // applyAgentsDraft shows the study's AGENTS.md draft and writes it only on
 // an interactive yes. The text is model output steered by repo text, and
 // AGENTS.md becomes instructions for every later session, so nothing is
 // written without a human answer and the text is redacted first.
 func applyAgentsDraft(ctx context.Context, e *env, root string, a scenario.AgentsDraft, asJSON, dryRun bool, date string) agentsReport {
-	text := e.red.Redact(a.Text)
-	ar := agentsReport{Mode: a.Mode, Text: text}
-	path := filepath.Join(root, agentsFile)
-	fi, err := os.Lstat(path)
-	var content string
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		ar.Mode, content = agentsModeNew, withNewline(text)
-		if _, err := os.Lstat(filepath.Join(root, "CLAUDE.md")); err == nil {
-			ar.Warning = agentsClaudeNote
-		}
-	case err != nil:
-		ar.err = fmt.Errorf("read %s: %w", agentsFile, err)
+	ar := agentsReport{Mode: a.Mode, Text: e.red.Redact(a.Text)}
+	plan, ok := planAgents(&ar, root, date, e.red.Redact)
+	if !ok {
 		return ar
-	case fi.Mode()&fs.ModeSymlink != 0:
-		// Like the context-file loader: a symlink may point outside the repo.
-		ar.Outcome, ar.Warning = agentsRefusedSymlink, "AGENTS.md is a symlink; not read or written"
-		return ar
-	case !fi.Mode().IsRegular():
-		ar.err = fmt.Errorf("%s is not a regular file", agentsFile)
-		return ar
-	default:
-		old, err := os.ReadFile(path)
-		if err != nil {
-			ar.err = fmt.Errorf("read %s: %w", agentsFile, err)
-			return ar
-		}
-		ar.Mode = agentsModeAdditions
-		content = withNewline(string(old)) + "\n## Added by jas bootstrap " + date + "\n\n" + text + "\n"
-		ar.Diff = core.FormatDiffPlain(core.ComputeDiff(core.Change{Path: agentsFile, Old: string(old), New: content}, e.red.Redact))
-		if ar.Diff == nil {
-			ar.Diff = []string{}
-		}
 	}
 	if dryRun || asJSON || !e.interactive {
 		ar.Outcome = agentsHeadless
@@ -75,7 +58,10 @@ func applyAgentsDraft(ctx context.Context, e *env, root string, a scenario.Agent
 	if ar.Mode == agentsModeAdditions {
 		prompt = "apply these additions to AGENTS.md? [y/N] "
 	}
-	printAgentsDraft(os.Stderr, ar)
+	// The whole text that will be written, never only the diff: the diff is
+	// capped, and an unseen tail would reach AGENTS.md on a yes.
+	fmt.Fprintf(os.Stderr, "\nAGENTS.md %s proposed by the model, written as shown:\n", ar.Mode)
+	fmt.Fprintln(os.Stderr, strings.TrimRight(core.SanitizeText(plan.shown), "\n"))
 	if ar.Warning != "" {
 		fmt.Fprintln(os.Stderr, ar.Warning)
 	}
@@ -84,12 +70,69 @@ func applyAgentsDraft(ctx context.Context, e *env, root string, a scenario.Agent
 		ar.Outcome = agentsDeclined
 		return ar
 	}
-	if err := writeAtomic(root, agentsFile, []byte(content)); err != nil {
+	if !unchangedSince(root, plan) {
+		ar.Outcome, ar.Warning = agentsDeclined, agentsChangedNote
+		return ar
+	}
+	if err := writeAtomicPerm(root, agentsFile, []byte(plan.content), plan.perm); err != nil {
 		ar.err = err
 		return ar
 	}
 	ar.Written, ar.Outcome = true, agentsWritten
 	return ar
+}
+
+// planAgents fixes ar's mode from the file on disk and builds what a yes
+// writes. It returns false when nothing can be written (ar says why).
+func planAgents(ar *agentsReport, root, date string, redact func(string) string) (agentsPlan, bool) {
+	path := filepath.Join(root, agentsFile)
+	fi, err := os.Lstat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		ar.Mode = agentsModeNew
+		if _, err := os.Lstat(filepath.Join(root, "CLAUDE.md")); err == nil {
+			ar.Warning = agentsClaudeNote
+		}
+		c := withNewline(ar.Text)
+		return agentsPlan{content: c, shown: c, perm: 0o644}, true
+	case err != nil:
+		ar.err = fmt.Errorf("read %s: %w", agentsFile, err)
+	case fi.Mode()&fs.ModeSymlink != 0:
+		// Like the context-file loader: a symlink may point outside the repo.
+		ar.Outcome, ar.Warning = agentsRefusedSymlink, "AGENTS.md is a symlink; not read or written"
+	case !fi.Mode().IsRegular():
+		ar.err = fmt.Errorf("%s is not a regular file", agentsFile)
+	default:
+		old, err := os.ReadFile(path)
+		if err != nil {
+			ar.err = fmt.Errorf("read %s: %w", agentsFile, err)
+			return agentsPlan{}, false
+		}
+		ar.Mode = agentsModeAdditions
+		added := "\n## Added by jas bootstrap " + date + "\n\n" + ar.Text + "\n"
+		content := withNewline(string(old)) + added
+		ar.Diff = core.FormatDiffPlain(core.ComputeDiff(core.Change{Path: agentsFile, Old: string(old), New: content}, redact))
+		if ar.Diff == nil {
+			ar.Diff = []string{}
+		}
+		return agentsPlan{content: content, shown: added, old: old, existed: true, perm: fi.Mode().Perm()}, true
+	}
+	return agentsPlan{}, false
+}
+
+// unchangedSince reports whether AGENTS.md is still what plan was built
+// from, so an edit made while the prompt waited is never overwritten.
+func unchangedSince(root string, plan agentsPlan) bool {
+	path := filepath.Join(root, agentsFile)
+	fi, err := os.Lstat(path)
+	if !plan.existed {
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	if err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	b, err := os.ReadFile(path)
+	return err == nil && bytes.Equal(b, plan.old)
 }
 
 func withNewline(s string) string {

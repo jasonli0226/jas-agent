@@ -326,6 +326,11 @@ func scenarioDiff(old, draft string, redact func(string) string) []string {
 // writeAtomic writes b to root/rel through a temp file and a rename, so a
 // failure never leaves a partial file. It creates the parent directory.
 func writeAtomic(root, rel string, b []byte) error {
+	return writeAtomicPerm(root, rel, b, 0o644) // the file is meant to be committed
+}
+
+// writeAtomicPerm is writeAtomic with the file's permission bits.
+func writeAtomicPerm(root, rel string, b []byte, perm fs.FileMode) error {
 	path := filepath.Join(root, filepath.FromSlash(rel))
 	dir := filepath.Dir(path)
 	if fi, err := os.Lstat(dir); err == nil && fi.Mode()&fs.ModeSymlink != 0 {
@@ -338,8 +343,8 @@ func writeAtomic(root, rel string, b []byte) error {
 	if err != nil {
 		return fmt.Errorf("write %s: %w", rel, err)
 	}
-	defer os.Remove(tmp.Name())              // no-op after a successful rename
-	if err := tmp.Chmod(0o644); err != nil { // CreateTemp makes it 0600; the file is meant to be committed
+	defer os.Remove(tmp.Name())             // no-op after a successful rename
+	if err := tmp.Chmod(perm); err != nil { // CreateTemp makes it 0600
 		tmp.Close()
 		return fmt.Errorf("write %s: %w", rel, err)
 	}

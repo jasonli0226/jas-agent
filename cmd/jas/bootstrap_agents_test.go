@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -63,6 +64,9 @@ func TestAgents_MissingYesWrites(t *testing.T) {
 	got, ok := readAgents(t, repo)
 	assert.Eq(t, ok, true)
 	assert.Eq(t, got, agentsDraftText+"\n")
+	fi, err := os.Stat(filepath.Join(repo, "AGENTS.md"))
+	assert.NoErr(t, err)
+	assert.Perm(t, fi.Mode(), 0o644)
 	assert.Contains(t, errOut, "write AGENTS.md? [y/N]")
 	assert.Contains(t, errOut, "Run make e2e before a PR.")
 	assert.Contains(t, out, "Run make e2e before a PR.")
@@ -213,8 +217,8 @@ func TestAgents_ClaudeMDPrecedence(t *testing.T) {
 	onTerminal(t, &in)
 	out, errOut, code := runBootstrap(t, "--trust-project")
 	assert.Eq(t, code, 0)
-	assert.Contains(t, errOut, "jas will load AGENTS.md instead of CLAUDE.md")
-	assert.Contains(t, out, "jas will load AGENTS.md instead of CLAUDE.md")
+	assert.Contains(t, errOut, "writing AGENTS.md makes jas load it instead of CLAUDE.md")
+	assert.Contains(t, out, "writing AGENTS.md makes jas load it instead of CLAUDE.md")
 }
 
 func TestAgents_Redacted(t *testing.T) {
@@ -270,4 +274,117 @@ func TestApplyAgents_DryRunNeverWrites(t *testing.T) {
 	assert.Eq(t, ar.Written, false)
 	_, ok := readAgents(t, root)
 	assert.Eq(t, ok, false)
+}
+
+// The diff is capped; the prompt still shows every line a yes would write.
+func TestAgents_LongAdditionsShownInFull(t *testing.T) {
+	var lines []string
+	for i := range 460 {
+		lines = append(lines, fmt.Sprintf("- line %d", i))
+	}
+	lines = append(lines, "LAST-LINE-7a1e")
+	_, repo := newAgentsFixture(t, "additions", strings.Join(lines, "\n"))
+	writeFile(t, filepath.Join(repo, "AGENTS.md"), "# Notes\n")
+	in := "n\n"
+	onTerminal(t, &in)
+	_, errOut, code := runBootstrap(t, "--trust-project")
+	assert.Eq(t, code, 0)
+	last, prompt := strings.Index(errOut, "LAST-LINE-7a1e"), strings.Index(errOut, "apply these additions to AGENTS.md? [y/N]")
+	if last < 0 || prompt < 0 || last > prompt {
+		t.Fatalf("last line not shown before the prompt (last %d, prompt %d)", last, prompt)
+	}
+	assert.Contains(t, errOut, "## Added by jas bootstrap")
+}
+
+func TestAgents_KeepsPermissions(t *testing.T) {
+	_, repo := newAgentsFixture(t, "additions", "- extra")
+	p := filepath.Join(repo, "AGENTS.md")
+	writeFile(t, p, "# Notes\n")
+	assert.NoErr(t, os.Chmod(p, 0o600))
+	in := "y\n"
+	onTerminal(t, &in)
+	_, errOut, code := runBootstrap(t, "--trust-project")
+	assert.Eq(t, code, 0)
+	assert.NotContains(t, errOut, "changed while waiting")
+	fi, err := os.Stat(p)
+	assert.NoErr(t, err)
+	assert.Perm(t, fi.Mode(), 0o600)
+	got, _ := readAgents(t, repo)
+	assert.Contains(t, got, "- extra")
+}
+
+// answerAfterPrompt runs applyAgentsDraft on a terminal and, once the prompt
+// is shown, calls edit and then answers y.
+func answerAfterPrompt(t *testing.T, root string, a scenario.AgentsDraft, edit func()) agentsReport {
+	t.Helper()
+	inR, inW, err := os.Pipe()
+	assert.NoErr(t, err)
+	errR, errW, err := os.Pipe()
+	assert.NoErr(t, err)
+	oldErr := os.Stderr
+	os.Stderr = errW
+	t.Cleanup(func() { os.Stderr = oldErr; _ = inR.Close(); _ = inW.Close(); _ = errR.Close() })
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		rd := bufio.NewReader(errR)
+		var seen strings.Builder
+		for !strings.Contains(seen.String(), "[y/N]") {
+			b, err := rd.ReadByte()
+			if err != nil {
+				return
+			}
+			seen.WriteByte(b)
+		}
+		edit()
+		_, _ = inW.WriteString("y\n")
+		_, _ = io.Copy(io.Discard, rd)
+	}()
+	e := &env{stdin: bufio.NewReader(inR), interactive: true, red: &core.Redactor{}}
+	ar := applyAgentsDraft(context.Background(), e, root, a, false, false, "2026-01-02")
+	os.Stderr = oldErr
+	_ = errW.Close()
+	<-done
+	return ar
+}
+
+func TestApplyAgents_ChangedWhileWaiting(t *testing.T) {
+	cases := map[string]struct {
+		before string // "" means no AGENTS.md
+		edit   func(p string)
+	}{
+		"edited":  {"# Notes\n", func(p string) { _ = os.WriteFile(p, []byte("# Notes\nmine\n"), 0o644) }},
+		"created": {"", func(p string) { _ = os.WriteFile(p, []byte("mine\n"), 0o644) }},
+		"symlinked": {"# Notes\n", func(p string) {
+			_ = os.Remove(p)
+			_ = os.Symlink(filepath.Join(filepath.Dir(p), "other.md"), p)
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			p := filepath.Join(root, "AGENTS.md")
+			if tc.before != "" {
+				writeFile(t, p, tc.before)
+			}
+			ar := answerAfterPrompt(t, root, scenario.AgentsDraft{Mode: "new", Text: "- extra"}, func() { tc.edit(p) })
+			assert.Eq(t, ar.Written, false)
+			assert.Eq(t, ar.Outcome, "declined")
+			assert.Eq(t, ar.Warning, "AGENTS.md changed while waiting; not written")
+			if name != "symlinked" {
+				b, err := os.ReadFile(p)
+				assert.NoErr(t, err)
+				assert.NotContains(t, string(b), "- extra")
+			}
+		})
+	}
+}
+
+func TestApplyAgents_UnchangedWrites(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "AGENTS.md"), "# Notes\n")
+	ar := answerAfterPrompt(t, root, scenario.AgentsDraft{Mode: "additions", Text: "- extra"}, func() {})
+	assert.Eq(t, ar.Outcome, "written")
+	got, _ := readAgents(t, root)
+	assert.Eq(t, got, "# Notes\n\n## Added by jas bootstrap 2026-01-02\n\n- extra\n")
 }
