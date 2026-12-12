@@ -265,6 +265,35 @@ func TestApplyAgents_InterruptedAtPrompt(t *testing.T) {
 	assert.Eq(t, ok, false)
 }
 
+// Ctrl-C at the AGENTS.md prompt comes after scenario.yaml is written, so the
+// log still records the result: exit 130, no AGENTS.md, agents_md declined.
+func TestAgents_InterruptedAtPromptLogsResult(t *testing.T) {
+	home, repo := newAgentsFixture(t, "new", agentsDraftText)
+	onTerminal(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan int, 1)
+	go func() { done <- report(bootstrapRun(ctx, []string{"--trust-project"}, io.Discard)) }()
+	scenarioPath := filepath.Join(repo, filepath.FromSlash(scenario.File))
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Stat(scenarioPath); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("scenario.yaml never written")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	assert.Eq(t, <-done, 130)
+	_, ok := readAgents(t, repo)
+	assert.Eq(t, ok, false)
+	last := lastBootstrapResult(t, home)
+	assert.Eq(t, last["agents_md"], any("declined"))
+	assert.Eq(t, last["llm_used"], any(true))
+}
+
 func TestApplyAgents_DryRunNeverWrites(t *testing.T) {
 	root := t.TempDir()
 	in := "y\n"

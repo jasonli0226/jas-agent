@@ -313,8 +313,9 @@ When the study cannot finish, the report says why and the run still exits 0.
 | `invalid_answer` | two rejected answers |
 | `provider_error` | the provider failed; the redacted error is in `provider_error` |
 
-Ctrl-C is not a fallback: it exits 130, writes nothing further and logs no
-`bootstrap_result`.
+Ctrl-C is not a fallback: it exits 130 and writes nothing further. During
+the study it logs no `bootstrap_result`; at the `AGENTS.md` prompt, after
+the scenario file is written, it logs one with `agents_md` `declined`.
 
 #### Setup and trust
 

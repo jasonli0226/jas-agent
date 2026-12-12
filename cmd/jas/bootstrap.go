@@ -169,11 +169,13 @@ func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
 			return err
 		}
 	}
+	logResult := func() {
+		if err := log.result(bootstrapResultEvent(rep, res.Draft, agentsOutcome(rep.AgentsMD))); err != nil {
+			e.warn("bootstrap: session log: " + err.Error())
+		}
+	}
 	if sr.Agents != nil {
 		ar := applyAgentsDraft(ctx, e, root, *sr.Agents, ba.json, ba.dryRun, date)
-		if ctx.Err() != nil {
-			return errInterrupted()
-		}
 		if ar.err != nil {
 			return ar.err
 		}
@@ -181,10 +183,14 @@ func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
 			rep.Warnings = append(rep.Warnings, ar.Warning)
 		}
 		rep.AgentsMD = &ar
+		if ctx.Err() != nil {
+			// The scenario is already written: Ctrl-C at the prompt still
+			// leaves a record of it.
+			logResult()
+			return errInterrupted()
+		}
 	}
-	if err := log.result(bootstrapResultEvent(rep, res.Draft, agentsOutcome(rep.AgentsMD))); err != nil {
-		e.warn("bootstrap: session log: " + err.Error())
-	}
+	logResult()
 	if ba.json {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
