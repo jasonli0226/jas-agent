@@ -2,7 +2,7 @@ package settings
 
 import (
 	"cmp"
-	"fmt"
+	"errors"
 	"strconv"
 	"strings"
 )
@@ -12,6 +12,13 @@ var Presets = map[string]string{
 	ProviderOpenRouter: "https://openrouter.ai/api/v1",
 	ProviderOllama:     "http://localhost:11434/v1",
 }
+
+// Build's errors for a run with no model or no endpoint; the Run it returns
+// with them is otherwise complete.
+var (
+	ErrNoModel   = errors.New("missing model: run `jas config set model z-ai/glm-5.3`, set JAS_MODEL, or pass --model")
+	ErrNoBaseURL = errors.New("missing base_url: run `jas config set base_url https://host/v1`, set JAS_BASE_URL, pass --base-url, or choose a provider with `jas config set provider openrouter`")
+)
 
 // Run is the typed view of Effective that `jas run` consumes.
 type Run struct {
@@ -78,12 +85,6 @@ func (e Effective) Build() (Run, error) {
 	if rerr != nil {
 		return r, rerr
 	}
-	if r.Model == "" {
-		return r, fmt.Errorf("missing model: run `jas config set model z-ai/glm-5.3`, set JAS_MODEL, or pass --model")
-	}
-	if r.BaseURL == "" {
-		return r, fmt.Errorf("missing base_url: run `jas config set base_url https://host/v1`, set JAS_BASE_URL, pass --base-url, or choose a provider with `jas config set provider openrouter`")
-	}
 	r.MaxTurns, _ = strconv.Atoi(e["max_turns"].Raw)
 	r.MaxToolOutput, _ = strconv.Atoi(e["max_tool_output"].Raw)
 	r.KeepToolResults, _ = strconv.Atoi(e["keep_tool_results"].Raw)
@@ -103,6 +104,12 @@ func (e Effective) Build() (Run, error) {
 		if p = strings.TrimSpace(p); p != "" {
 			r.RedactSkipPaths = append(r.RedactSkipPaths, p)
 		}
+	}
+	if r.Model == "" {
+		return r, ErrNoModel
+	}
+	if r.BaseURL == "" {
+		return r, ErrNoBaseURL
 	}
 	return r, nil
 }

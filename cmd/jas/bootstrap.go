@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,7 +21,7 @@ import (
 )
 
 const (
-	bootstrapUsage = "usage: jas bootstrap [--json] [--dry-run]"
+	bootstrapUsage = "usage: jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project] [--max-tokens N] [--timeout D]"
 	// scenarioDraftFile is where a draft goes when a scenario already exists.
 	scenarioDraftFile = ".jas/scenario.draft.yaml"
 )
@@ -30,9 +32,21 @@ type evidenced struct {
 }
 
 type fieldReport struct {
-	Value    any      `json:"value"`
-	Evidence []string `json:"evidence"`
+	Value      any      `json:"value"`
+	Evidence   []string `json:"evidence"`
+	ModelAdded bool     `json:"model_added"`
 }
+
+// agentsReport is the AGENTS.md draft a study proposed.
+type agentsReport struct {
+	Mode    string   `json:"mode"`
+	Text    string   `json:"text"`
+	Diff    []string `json:"diff"`
+	Written bool     `json:"written"`
+}
+
+// bootstrapFieldOrder is the order scenario fields appear in the report.
+var bootstrapFieldOrder = []string{"check", "edit_check", "protect", "generated", "tools"}
 
 // bootstrapReport is the --json output and the source of the text report.
 type bootstrapReport struct {
@@ -45,24 +59,71 @@ type bootstrapReport struct {
 	Warnings       []string               `json:"warnings"`
 	ScenarioYAML   string                 `json:"scenario_yaml"`
 	Diff           []string               `json:"diff"` // null when no scenario existed
+	LLMUsed        bool                   `json:"llm_used"`
+	FallbackReason string                 `json:"fallback_reason"`
+	SessionID      *string                `json:"session_id"` // null when the session log could not be opened
+	Tokens         int                    `json:"tokens"`
+	Removed        []string               `json:"removed"`
+	AgentsMD       *agentsReport          `json:"agents_md"`
+}
+
+// bootstrapArgs are the jas bootstrap flags.
+type bootstrapArgs struct {
+	json, dryRun, noLLM, trust bool
+	maxTokens                  int
+	timeout                    time.Duration
+}
+
+func parseBootstrap(args []string) (bootstrapArgs, error) {
+	fs := flag.NewFlagSet("bootstrap", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	ba := bootstrapArgs{maxTokens: bootstrapMaxTokens, timeout: bootstrapTimeout}
+	fs.BoolVar(&ba.json, "json", false, "print the report as one JSON object")
+	fs.BoolVar(&ba.dryRun, "dry-run", false, "write nothing; show the draft (implies --no-llm)")
+	fs.BoolVar(&ba.noLLM, "no-llm", false, "draft from the scan alone; call no model")
+	fs.BoolVar(&ba.trust, "trust-project", false, "load project context for the study without asking")
+	maxTokens := fs.String("max-tokens", "", "end the study before a request that would cross this many total tokens")
+	timeout := fs.String("timeout", "", "end the study after this wall-clock duration")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
+		return ba, usageErr("%s", bootstrapUsage)
+	}
+	var err error
+	if *maxTokens != "" {
+		if ba.maxTokens, err = strconv.Atoi(*maxTokens); err != nil || ba.maxTokens <= 0 {
+			return ba, usageErr("--max-tokens must be a positive integer, got %q", *maxTokens)
+		}
+	}
+	if *timeout != "" {
+		if ba.timeout, err = time.ParseDuration(*timeout); err != nil || ba.timeout <= 0 {
+			return ba, usageErr("--timeout must be a positive duration such as 10m, got %q", *timeout)
+		}
+	}
+	return ba, nil
 }
 
 // bootstrapCmd runs jas bootstrap: draft .jas/scenario.yaml from a scan of
 // the repo. An existing scenario is never touched; the draft then goes to
 // .jas/scenario.draft.yaml with a diff.
-func bootstrapCmd(args []string) error {
-	fs := flag.NewFlagSet("bootstrap", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	asJSON := fs.Bool("json", false, "print the report as one JSON object")
-	dryRun := fs.Bool("dry-run", false, "write nothing; show the draft")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
-		return usageErr("%s", bootstrapUsage)
+func bootstrapCmd(ctx context.Context, args []string) error {
+	return bootstrapRun(ctx, args, os.Stdout)
+}
+
+func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
+	ba, err := parseBootstrap(args)
+	if err != nil {
+		return err
 	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		return fmt.Errorf("getwd: %w", err)
 	}
 	root := core.FindRoot(cwd)
+	// A run that will not call the model needs no model or key and shows no
+	// trust prompt.
+	e, err := prepareNoModel(ctx, map[string]string{}, root)
+	if err != nil {
+		return err
+	}
 	res, err := scenario.Bootstrap(root, time.Now().Format("2006-01-02"))
 	if err != nil {
 		return err
@@ -71,22 +132,39 @@ func bootstrapCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	rep := newBootstrapReport(res, *dryRun)
-	if exists {
-		rep.Path, rep.WroteDraftFile = scenarioDraftFile, !*dryRun
-		rep.Diff = scenarioDiff(existing, string(res.YAML))
+	log, sessionID := openBootstrapLog(e, root)
+	defer log.close()
+	reason := decideStudy(ba, e)
+	if reason == "" {
+		// The study is not wired in: a run able to study falls back as no_model.
+		reason = fallbackNoModel
 	}
-	if !*dryRun {
+	if err := log.noStudy(e); err != nil {
+		e.warn("bootstrap: session log: " + err.Error())
+	}
+	rep := newBootstrapReport(res, ba.dryRun)
+	rep.FallbackReason = reason
+	if sessionID != "" {
+		rep.SessionID = &sessionID
+	}
+	if exists {
+		rep.Path, rep.WroteDraftFile = scenarioDraftFile, !ba.dryRun
+		rep.Diff = scenarioDiff(existing, string(res.YAML), e.red.Redact)
+	}
+	if !ba.dryRun {
 		if err := writeAtomic(root, rep.Path, res.YAML); err != nil {
 			return err
 		}
 	}
-	if *asJSON {
-		enc := json.NewEncoder(os.Stdout)
+	if err := log.result(bootstrapResultEvent(rep, res.Draft, agentsNone)); err != nil {
+		e.warn("bootstrap: session log: " + err.Error())
+	}
+	if ba.json {
+		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(rep)
 	}
-	printBootstrapReport(os.Stdout, rep)
+	printBootstrapReport(out, rep)
 	return nil
 }
 
@@ -103,8 +181,7 @@ func readExistingScenario(root string) (string, bool, error) {
 
 // scenarioDiff is the plain diff rows from old to draft; empty, not nil,
 // when they match.
-func scenarioDiff(old, draft string) []string {
-	redact := newRedactor(os.Getenv("JAS_API_KEY")).Redact
+func scenarioDiff(old, draft string, redact func(string) string) []string {
 	rows := core.FormatDiffPlain(core.ComputeDiff(core.Change{Path: scenario.File, Old: old, New: draft}, redact))
 	if rows == nil {
 		rows = []string{}
@@ -155,41 +232,46 @@ func newBootstrapReport(res scenario.Result, dryRun bool) bootstrapReport {
 		Fields:       map[string]fieldReport{},
 		Warnings:     append([]string{}, d.Warnings...),
 		ScenarioYAML: string(res.YAML),
+		Removed:      append([]string{}, d.Removed...),
 	}
 	if d.Check.Value != "" {
-		rep.Fields["check"] = fieldReport{d.Check.Value, d.Check.Evidence}
+		rep.Fields["check"] = fieldReport{d.Check.Value, d.Check.Evidence, d.Check.Model}
 	}
 	if len(d.EditCheck) > 0 {
 		var vals []scenario.EditCheck
 		var ev []string
+		model := false
 		for _, e := range d.EditCheck {
-			vals, ev = append(vals, e.Value), appendNew(ev, e.Evidence...)
+			vals, ev, model = append(vals, e.Value), appendNew(ev, e.Evidence...), model || e.Model
 		}
-		rep.Fields["edit_check"] = fieldReport{vals, ev}
+		rep.Fields["edit_check"] = fieldReport{vals, ev, model}
 	}
 	if len(d.Protect) > 0 {
 		var vals, ev []string
+		model := false
 		for _, p := range d.Protect {
-			vals, ev = append(vals, p.Value), appendNew(ev, p.Evidence...)
+			vals, ev, model = append(vals, p.Value), appendNew(ev, p.Evidence...), model || p.Model
 		}
-		rep.Fields["protect"] = fieldReport{vals, ev}
+		rep.Fields["protect"] = fieldReport{vals, ev, model}
 	}
 	if len(d.Generated) > 0 {
 		var vals []scenario.Generated
 		var ev []string
+		model := false
 		for _, g := range d.Generated {
-			vals, ev = append(vals, g.Value), appendNew(ev, g.Evidence...)
+			vals, ev, model = append(vals, g.Value), appendNew(ev, g.Evidence...), model || g.Model
 		}
-		rep.Fields["generated"] = fieldReport{vals, ev}
+		rep.Fields["generated"] = fieldReport{vals, ev, model}
 	}
 	if len(d.Tools) > 0 {
 		vals := map[string]string{}
 		var ev []string
+		model := false
 		for _, t := range d.Tools {
 			vals[t.Value.Name] = t.Value.Tool.Run
-			ev = appendNew(ev, t.Evidence...)
+			ev, model = appendNew(ev, t.Evidence...), model || t.Model
 		}
-		rep.Fields["tools"] = fieldReport{vals, ev}
+		rep.Fields["tools"] = fieldReport{vals, ev, model}
 	}
 	return rep
 }
@@ -239,7 +321,7 @@ func printBootstrapReport(w io.Writer, rep bootstrapReport) {
 	for _, p := range rep.Stacks {
 		row("stacks", p.Name, p.Evidence)
 	}
-	for _, key := range []string{"check", "edit_check", "protect", "generated", "tools"} {
+	for _, key := range bootstrapFieldOrder {
 		if f, ok := rep.Fields[key]; ok {
 			row(key, fieldText(f.Value), f.Evidence)
 		}

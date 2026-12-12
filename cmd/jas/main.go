@@ -99,7 +99,7 @@ func dispatch(ctx context.Context, args []string) int {
 	case "dream":
 		return report(dreamCmd(ctx, args[1:]))
 	case "bootstrap":
-		return report(bootstrapCmd(args[1:]))
+		return report(bootstrapCmd(ctx, args[1:]))
 	default:
 		fmt.Fprintf(os.Stderr, "jas: unknown command %q\n%s\n", args[0], usage)
 		return core.ExitUsage

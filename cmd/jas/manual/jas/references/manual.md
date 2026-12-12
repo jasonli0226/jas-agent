@@ -30,7 +30,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas sessions [--prune]` | other jas sessions working in this repo |
 | `jas memory [--path]` | memory dirs, index size and note counts; `--path` prints the project memory dir |
 | `jas dream [flags]` | consolidate the profile's memory into a reviewed proposal ([Dreams](#dreams)) |
-| `jas bootstrap [--json] [--dry-run]` | draft `.jas/scenario.yaml` from a scan of the repo ([`jas bootstrap`](#jas-bootstrap)) |
+| `jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project] [--max-tokens N] [--timeout D]` | draft `.jas/scenario.yaml` from a scan of the repo ([`jas bootstrap`](#jas-bootstrap)) |
 | `jas dream list\|diff\|apply\|discard\|undo` | review, apply, drop or revert a dream ([Dreams](#dreams)) |
 | `jas --version` | print the version: the release tag; `git describe` for `make build`; the Go-stamped module version for a plain `go build`/`go install`; `dev` when there is none (e.g. `go run`) |
 
@@ -253,8 +253,17 @@ warnings, the diff when a scenario existed, and ends
 
 | flag | does |
 |---|---|
-| `--dry-run` | write nothing; the report also prints the draft |
-| `--json` | print the report as one JSON object: `path` (file written, or that would be), `wrote_draft_file` (`true` when a scenario already existed and the draft was written to `.jas/scenario.draft.yaml`; always `false` with `--dry-run`), `dry_run`, `types` and `stacks` (`name`, `evidence`), `fields` (`check`, `edit_check`, `protect`, `generated`, `tools`, each `value` and `evidence`), `warnings`, `scenario_yaml`, `diff` (plain diff rows; `null` when no scenario existed) |
+| `--dry-run` | write nothing in the repo; the report also prints the draft. Implies `--no-llm` |
+| `--no-llm` | draft from the scan alone; no model is called and none needs to be configured |
+| `--trust-project` | load project context for the model study without asking; accepted and ignored when no study runs |
+| `--max-tokens N` | token cap for the model study (default 200000) |
+| `--timeout D` | wall-clock cap for the model study (default 10m) |
+| `--json` | print the report as one JSON object: `path` (file written, or that would be), `wrote_draft_file` (`true` when a scenario already existed and the draft was written to `.jas/scenario.draft.yaml`; always `false` with `--dry-run`), `dry_run`, `types` and `stacks` (`name`, `evidence`), `fields` (`check`, `edit_check`, `protect`, `generated`, `tools`, each `value`, `evidence` and `model_added`), `warnings`, `scenario_yaml`, `diff` (plain diff rows; `null` when no scenario existed), `llm_used`, `fallback_reason` (`no_llm`, `dry_run`, `no_model`, …), `session_id` (`null` when the session log could not be written), `tokens`, `removed` (scan values the model dropped), `agents_md` (`null` when none) |
+
+Every run writes its own session log under `~/.jas/sessions/`, ending with a
+`bootstrap_result` event; these sessions are not listed or resumed. A log
+that cannot be written prints `jas: bootstrap: session log not written: …`
+and the run goes on.
 
 Exit 0 on success, 2 on a usage error, 1 when a file cannot be read or
 written (the message names the path).
