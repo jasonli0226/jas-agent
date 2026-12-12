@@ -394,7 +394,7 @@ and notes the dream suggests promoting to the profile.
 
 ### Bootstrap
 
-**`bootstrap_result`** — jas bootstrap's result: types, stacks, fields, path, wrote_draft_file, dry_run, llm_used, fallback_reason, model_added, agents_md.
+**`bootstrap_result`** — jas bootstrap's result, the last line of its own session log (`session_started` carries `bootstrap: {root}`; such sessions are not listed or resumable). `types`, `stacks`, `fields` (scenario fields written), `path`, `wrote_draft_file`, `dry_run`, `llm_used` (a `submit_draft` was accepted), `fallback_reason` (empty, `no_llm`, `dry_run`, `no_model`, `budget`, `timeout`, `turn_cap`, `no_answer`, `invalid_answer`, `provider_error`), `model_added` (count of values marked `# model:`), `agents_md` (`none`, `written`, `declined`, `not_written_headless`, `refused_symlink`). An interrupted run (exit 130) logs none.
 
 ## Ordering and durability
 

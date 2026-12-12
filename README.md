@@ -31,7 +31,9 @@ them:
   `write` and `edit` must not touch, a per-file `edit_check`, and named
   project commands (see the [manual](docs/manual.md#scenarios)). It runs
   commands, so it needs project trust. `jas bootstrap` drafts one from a
-  read-only scan of the repo ([manual](docs/manual.md#jas-bootstrap));
+  read-only scan of the repo, refined by a short read-only model study when
+  a model is configured; the study may also draft `AGENTS.md`, written only
+  after you say yes ([manual](docs/manual.md#jas-bootstrap));
   project init (`jas spec`) is proposed.
 - **profiles** — named bundles of skills, `AGENTS.md` and settings under
   `~/.jas/profiles/<name>/`; pick one with `--profile` or `JAS_PROFILE`, or

@@ -466,11 +466,15 @@ See the spec's Scenario file section.
 
 ### 8.3 `jas bootstrap` — scenario from an existing project
 
-Designed in the spec (`jas bootstrap`). Stage 1 is shipped: a deterministic
-scan (no model, no network) drafts `.jas/scenario.yaml` with an evidence
-comment per line; see the manual's `jas bootstrap` section. Stage 2, the
-read-only model study that settles ambiguity and drafts `AGENTS.md`
-additions (with `--no-llm` and `bootstrap_result`), is not built yet.
+Designed in the spec (`jas bootstrap`). Stage 1: a deterministic scan (no
+model, no network) drafts `.jas/scenario.yaml` with an evidence comment per
+line. Stage 2: when a model is configured, a read-only study session
+(`read`, `ls`, `grep`, `submit_draft`) refines the draft, requires every
+model-added command to cite a repo line that documents it, and may draft
+`AGENTS.md`, written only after an interactive yes. `--no-llm` and
+`--dry-run` skip it, and every run logs `bootstrap_result` in its own
+session log. See the manual's `jas bootstrap` section and
+`docs/superpowers/specs/2026-12-12-bootstrap-study-design.md`.
 
 ## 9. Secrets & sensitive data (layers 1, 2, 4 shipped; layer 3 blind secret access = v2)
 

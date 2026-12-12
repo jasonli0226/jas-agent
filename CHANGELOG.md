@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
+## [Unreleased]
+### Added
+- `jas bootstrap` runs a short read-only model study that refines the drafted scenario. Each model-added command must cite the repo line that documents it. New flags `--no-llm`, `--max-tokens` and `--timeout`; `--dry-run` skips the model.
+- The study may draft `AGENTS.md` (new, or additions appended under a dated heading), written only after an interactive yes.
+- `bootstrap_result` events and `--json` fields (`llm_used`, `fallback_reason`, `session_id`, `tokens`, `removed`, `notes`, `agents_md`); every run keeps its own session log, not listed or resumable.
+### Changed
+- `jas bootstrap` (and `jas bootstrap --json`) now runs a model study when a model is configured. Pass `--no-llm`, or `--dry-run`, to keep the scan-only behavior.
+
 ## [1.5.0] — 2026-12-11
 Renumbers the 2.0.0 release: Go could not install 2.0.0, because a v2
 module needs a `/v2` module path. `go install github.com/jasonli0226/jas-agent/cmd/jas@latest`

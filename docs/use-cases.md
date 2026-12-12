@@ -106,28 +106,33 @@ jas    # pair: "scaffold a Go module with cmd/, internal/, Makefile, AGENTS.md"
 of how it got there, and `AGENTS.md` (or equivalent) so the next chat session
 keeps the same rules.
 
-## 2b. Study an existing project → draft a scenario (`jas bootstrap` — shipped, stage 1)
+## 2b. Study an existing project → draft a scenario (`jas bootstrap` — shipped)
 
 **Who:** someone adopting jas on a real repo. **Job:** turn "how this project
 already works" into a draft agent policy they can edit and commit.
 
-`jas bootstrap` is a **deterministic** scan (no model, no network; design
-§8.3) that writes a draft `.jas/scenario.yaml` from what the repo already has:
+`jas bootstrap` starts with a **deterministic** scan (design §8.3) that
+writes a draft `.jas/scenario.yaml` from what the repo already has:
 `go.mod`, `package.json` scripts and dependencies, `pyproject.toml`,
 `Cargo.toml`, `Makefile` targets, lockfiles and tool configs. Every line
 carries a comment naming the file behind it, and only commands the repo
 really has are proposed. It runs nothing and never opens `.env` or other
-deny-floor files. You review and edit the draft; scenarios stay data.
+deny-floor files. When a model is configured, a short read-only study then
+refines the draft: it reads READMEs and docs, and may add a command only when
+it cites the repo line that documents it (marked `# model:` in the draft). It
+may also draft an `AGENTS.md`, shown in full and written only after you
+answer yes. You review and edit the draft; scenarios stay data.
 
 ```sh
 jas bootstrap                      # draft .jas/scenario.yaml from the repo
-jas bootstrap --dry-run --json     # CI: print the draft and report, write nothing
+jas bootstrap --dry-run --json     # CI: scan only, print the draft and report, write nothing
+jas bootstrap --no-llm             # scan only, no model
 ```
 
 An existing scenario is never touched: the draft goes to
-`.jas/scenario.draft.yaml` with a diff. Conventions that need prose (the
-`AGENTS.md` part) wait for stage 2, the model study; until then, capture
-them in `AGENTS.md` from a chat over the repo.
+`.jas/scenario.draft.yaml` with a diff. `jas bootstrap --json` calls the
+model when one is configured; use `--no-llm` or `--dry-run` in CI to keep the
+scan-only behavior.
 
 **Done when:** a repeatable draft scenario appears, every command in it is
 one the repo has, and the next `jas` start asks for trust before it applies

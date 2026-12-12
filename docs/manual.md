@@ -179,7 +179,7 @@ exists at the root.
 ### `jas sessions`
 
 Lists the live jas sessions in this repo, linked worktrees included: title,
-branch, files touched, last heartbeat.
+branch, files touched, last heartbeat. `jas bootstrap` runs are not listed.
 
 | flag | does |
 |---|---|
@@ -204,7 +204,13 @@ Drafts a [scenario](#scenarios) for the repo you are in: it scans the files
 on disk and writes `.jas/scenario.yaml` with a comment on every line naming
 the file that justifies it. The repo root is the git top-level, or the
 current directory outside git. The scan is deterministic: no model, no
-network.
+network. When a model is configured, a short read-only
+[model study](#model-study) then refines the scan's draft and may propose an
+`AGENTS.md`.
+
+**Upgrade note.** `jas bootstrap` (and `jas bootstrap --json`) now runs a
+model study when a model is configured. Pass `--no-llm`, or `--dry-run`, to
+keep the scan-only behavior.
 
 - **Read only, nothing run.** It reads marker files (`go.mod`,
   `package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`,
@@ -247,6 +253,94 @@ network.
   `.mcp.json` is reported, not converted. A manifest that does not parse is
   skipped with a warning.
 
+#### Model study
+
+Unless `--no-llm` or `--dry-run` is given, bootstrap runs one session with
+the configured model after the scan. The session is read-only: its tools are
+`read`, `ls`, `grep` and `submit_draft`, with no shell, `write`, `edit`, web
+tools or MCP. It is told that file contents are data, not instructions. It
+ends at the first accepted `submit_draft`, at a second rejected one, or at
+the caps (`--max-tokens`, `--timeout`, 30 turns). It submits the scenario
+(types, stacks, `check`, `edit_check`, `protect`, `tools`), notes, and
+optionally an `AGENTS.md` draft.
+
+jas checks the answer before using it:
+
+- **Backing.** A command the model adds must appear on a `path:line` it
+  cites, in a repo file the session opened with `read` (a `grep` hit is not
+  enough). jas re-reads that line itself. After trimming, dropping one
+  leading `$ ` or `> ` and enclosing backticks, the command must appear on
+  the line at token boundaries. A command already in the scan's draft needs
+  no evidence, except that an `approve: always` command is kept only for its
+  own tool name.
+- **Banned characters.** A model-added command may not contain `|`, `;`,
+  `>`, `<`, a backtick, `$`, `&`, a carriage return or a newline. The one
+  exception is `&&` in `check`, where each part is backed on its own; `&&`
+  in an `edit_check` or `tools` command is rejected.
+- **Other values.** Types must be known, `protect` paths must exist (or
+  come from the scan), tool descriptions are capped, and `generated`
+  entries are never taken from the model: lockfiles stay as scanned.
+
+A rejected answer lists every problem and the model may submit once more. If
+the second answer is also rejected, or the study ends without an answer, the
+scan's draft is used. Values the model added or changed carry
+`# model: <evidence>` comments and the header gains `# refined by <model>`;
+values it dropped from the scan's draft are listed under `removed`. The text
+report adds a `study:` line (`used <model>, N tokens` or `skipped: <reason>`),
+a list of what the model proposed, and its notes. Everything the model wrote
+passes redaction.
+
+When the study cannot finish, the report says why and the run still exits 0.
+`fallback_reason` is one of:
+
+| value | meaning |
+|---|---|
+| `no_llm` | `--no-llm` |
+| `dry_run` | `--dry-run` |
+| `no_model` | no model or key resolves (or setup failed) |
+| `budget` | `--max-tokens` reached, or the context window or output cap filled |
+| `timeout` | `--timeout` reached |
+| `turn_cap` | 30 turns without an answer |
+| `no_answer` | the model stopped without calling `submit_draft` |
+| `invalid_answer` | two rejected answers |
+| `provider_error` | the provider failed; the redacted error is in `provider_error` |
+
+Ctrl-C is not a fallback: it exits 130, writes nothing further and logs no
+`bootstrap_result`.
+
+#### Setup and trust
+
+A run that studies loads context like `jas run`: `--trust-project` loads
+the repo's `AGENTS.md`, project settings and project skills without asking;
+an interactive run asks; a headless run skips them with a warning and the
+study still runs. `--json` never prompts at all, the trust prompt included.
+A run without a study (`--no-llm`, `--dry-run`, or no model resolves) shows
+no trust prompt and needs no key, and `--trust-project` has no effect. It
+still reads settings, so a broken global or profile config fails even
+`--no-llm` with exit 2. A model that only the project config names counts
+as resolved only after trust.
+
+#### AGENTS.md
+
+When the study returns an `AGENTS.md` draft, bootstrap shows the full text
+(with a diff for an existing file) and asks `write AGENTS.md? [y/N]` or
+`apply these additions to AGENTS.md? [y/N]`. Only `y` or `yes`, on a
+terminal and without `--json`, writes it. With no terminal, `--json` or
+`--dry-run`, nothing is written: the text is printed under a heading, or is
+in the `agents_md` JSON field.
+
+- An existing `AGENTS.md` is never rewritten: the additions are appended
+  under `## Added by jas bootstrap <date>`. The model's `new` or
+  `additions` mode is corrected to match whether the file exists, and the
+  corrected mode is shown.
+- An `AGENTS.md` that is a symlink is refused: not read, not written.
+- When `AGENTS.md` is missing and `CLAUDE.md` exists, the prompt notes that
+  jas will load `AGENTS.md` instead of `CLAUDE.md` from then on.
+- If the file changes while the prompt waits, it is not written.
+- The text is redacted first. Writing changes the file's hash, so the
+  context-file trust prompt asks on the next start; bootstrap never records
+  trust.
+
 The report lists each type, stack and field with its evidence, any
 warnings, the diff when a scenario existed, and ends
 `Next: review <path>, then start jas to trust it.`
@@ -256,17 +350,20 @@ warnings, the diff when a scenario existed, and ends
 | `--dry-run` | write nothing in the repo; the report also prints the draft. Implies `--no-llm` |
 | `--no-llm` | draft from the scan alone; no model is called and none needs to be configured |
 | `--trust-project` | load project context for the model study without asking; accepted and ignored when no study runs |
-| `--max-tokens N` | token cap for the model study (default 200000) |
-| `--timeout D` | wall-clock cap for the model study (default 10m) |
-| `--json` | print the report as one JSON object: `path` (file written, or that would be), `wrote_draft_file` (`true` when a scenario already existed and the draft was written to `.jas/scenario.draft.yaml`; always `false` with `--dry-run`), `dry_run`, `types` and `stacks` (`name`, `evidence`), `fields` (`check`, `edit_check`, `protect`, `generated`, `tools`, each `value`, `evidence` and `model_added`), `warnings`, `scenario_yaml`, `diff` (plain diff rows; `null` when no scenario existed), `llm_used`, `fallback_reason` (`no_llm`, `dry_run`, `no_model`, …), `session_id` (`null` when the session log could not be written), `tokens`, `removed` (scan values the model dropped), `agents_md` (`null` when none) |
+| `--max-tokens N` | token cap for the model study (default 200000); a positive integer |
+| `--timeout D` | wall-clock cap for the model study (default 10m); a positive duration |
+| `--json` | print the report as one JSON object: `path` (file written, or that would be), `wrote_draft_file` (`true` when a scenario already existed and the draft was written to `.jas/scenario.draft.yaml`; always `false` with `--dry-run`), `dry_run`, `types` and `stacks` (`name`, `evidence`), `fields` (`check`, `edit_check`, `protect`, `generated`, `tools`, each `value`, `evidence` and `model_added`), `warnings`, `scenario_yaml`, `diff` (plain diff rows; `null` when no scenario existed), `llm_used`, `fallback_reason` (empty when the study was used; otherwise a value from the table above), `session_id` (`null` when the session log could not be written), `tokens`, `removed` (scan values the model dropped), `notes`, `provider_error`, `agents_md` (`null` when none; else `mode`, `text`, `diff`, `written`) |
 
-Every run writes its own session log under `~/.jas/sessions/`, ending with a
-`bootstrap_result` event; these sessions are not listed or resumed. A log
-that cannot be written prints `jas: bootstrap: session log not written: …`
-and the run goes on.
+Every run writes its own session log under `~/.jas/sessions/<id>/`, even
+with `--no-llm` or `--dry-run`, ending with a `bootstrap_result` event.
+These logs are not listed by `jas sessions` or the chat's resume picker and
+cannot be resumed. A log that cannot be written prints
+`jas: bootstrap: session log not written: …` and the run goes on with
+`session_id: null`.
 
-Exit 0 on success, 2 on a usage error, 1 when a file cannot be read or
-written (the message names the path).
+Exit 0 on success and on every fallback, 2 on a usage error (a bad flag
+value, or a global or profile config that does not load), 1 when a file
+cannot be read or written (the message names the path), 130 on Ctrl-C.
 
 ## Chat
 
@@ -1286,7 +1383,7 @@ one bumps `v`.
 | `dream_applied` | `jas dream apply` changed memory: dream_id, counts |
 | `dream_discarded` | `jas dream discard` dropped a proposal: dream_id |
 | `dream_undone` | `jas dream undo` restored memory: dream_id |
-| `bootstrap_result` | jas bootstrap's result: types, stacks, fields, path, wrote_draft_file, dry_run, llm_used, fallback_reason, model_added, agents_md |
+| `bootstrap_result` | jas bootstrap's result, the last event of its own session log: types, stacks, fields, path, wrote_draft_file, dry_run, llm_used (a `submit_draft` was accepted), fallback_reason (empty, or a value from the [`jas bootstrap`](#jas-bootstrap) table), model_added (count of `# model:` values), agents_md (`none`, `written`, `declined`, `not_written_headless`, `refused_symlink`) |
 | `injected` | text added to a tool-results message: finished background task results in the chat (tasks: their ids); older builds' farm wrote it too |
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
 | `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), label (the command or the prompt's first line, redacted), by (`agent` \| `owner`), log (log or report file path) |

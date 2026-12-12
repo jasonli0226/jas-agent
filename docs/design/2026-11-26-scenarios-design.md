@@ -336,7 +336,11 @@ the compatibility trade for repos without a scenario.
 
 ## `jas bootstrap`
 
-`jas bootstrap [--no-llm] [--json] [--trust-project]` in an existing repo.
+`jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project]
+[--max-tokens N] [--timeout D]` in an existing repo. The model study and the
+`AGENTS.md` draft are specified in
+`docs/superpowers/specs/2026-12-12-bootstrap-study-design.md`; where the two
+documents disagree, that one wins.
 `--trust-project` only trusts the repo's existing project context
 (`AGENTS.md`, settings) for the study session, as on other commands. It
 never trusts the drafts bootstrap writes and never applies `AGENTS.md`
@@ -351,7 +355,8 @@ additions without a `yes` (author's call).
    bootstrap prints a diff; it never overwrites.
 2. **`AGENTS.md`** (owner):
    - missing → bootstrap drafts one with the repo's conventions (the
-     libraries that are not stacks, layout, commands) and writes it;
+     libraries that are not stacks, layout, commands) and writes it only
+     after a `yes`; no terminal or `--json` → printed, not written;
    - present → bootstrap shows the proposed additions as a diff and applies
      them only on a `yes`; no terminal → the diff is printed, nothing
      changes. Never a silent rewrite: other tools read the same file.
@@ -370,8 +375,9 @@ changes its hash, so the trust prompt asks on the next start.
    `Chart.yaml`, …), dependencies from manifests, top-level layout
    (`cmd/`, `app/`, `pages/`, `migrations/`, `data/`, `experiments/`,
    `*.ipynb`), script entries (`package.json` scripts, `Makefile` targets),
-   lockfiles (reuse `farm.DetectGenerated`), the existing `check`
-   (reuse `farm.Detect`), and `.mcp.json` presence (reported, not
+   lockfiles (the shipped `scenario.Scan` and its lockfile table), the
+   existing `check` (the Makefile and package scripts, as `scenario.Scan`
+   reads them), and `.mcp.json` presence (reported, not
    converted). Each fact keeps its source path. A signal table maps facts
    to candidate types:
 
@@ -396,9 +402,9 @@ changes its hash, so the trust prompt asks on the next start.
    falls back to step 1's draft.
 3. **Validate and write.** jas validates the returned scenario with the
    same loader as runtime (unknown keys, globs, commands non-empty) and
-   checks that every `tools`/`check` command's first word names a script,
-   target or binary detection found or that is on `PATH`; an invalid answer
-   gets one retry with the errors, then falls back to step 1's draft.
+   checks that every model-added command is backed by a repo line the
+   session read (no `PATH` lookup); an invalid answer gets one retry with
+   the errors, then falls back to step 1's draft.
 
 `--no-llm`, or no model/key configured, stops after step 1 and writes the
 deterministic draft with a notice. The deterministic draft must be useful
