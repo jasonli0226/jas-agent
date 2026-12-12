@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -66,7 +67,7 @@ func Render(d Draft, date string) ([]byte, error) {
 	var buf bytes.Buffer
 	fmt.Fprintf(&buf, draftHeader, date)
 	if d.RefinedBy != "" {
-		fmt.Fprintf(&buf, "# refined by %s\n", d.RefinedBy)
+		fmt.Fprintf(&buf, "# refined by %s\n", oneLine(d.RefinedBy))
 	}
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
@@ -82,19 +83,33 @@ func Render(d Draft, date string) ([]byte, error) {
 func scalar(v string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Value: v} }
 
 func withComment(n *yaml.Node, ev []string, model bool) *yaml.Node {
-	if len(ev) > 0 {
-		n.LineComment = "# " + modelPrefix(model) + strings.Join(ev, ", ")
+	if text, ok := commentText(ev, model); ok {
+		n.LineComment = "# " + text
 	}
 	return n
 }
 
-// modelPrefix tells the reader a value came from the study model, not a
-// repo fact, so it gets the closer look.
-func modelPrefix(model bool) string {
-	if model {
-		return "model: "
+// commentText marks model-added values even without evidence, so the
+// reviewer never mistakes them for repo facts.
+func commentText(ev []string, model bool) (string, bool) {
+	joined := strings.Join(ev, ", ")
+	switch {
+	case model && joined == "":
+		return "model", true
+	case model:
+		return "model: " + joined, true
 	}
-	return ""
+	return joined, joined != ""
+}
+
+// oneLine keeps model-supplied text from breaking out of its comment line.
+func oneLine(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
 }
 
 // flowMap is a one-line {k: v, …} mapping of string pairs.
@@ -112,8 +127,8 @@ func pickSeq(ps []Pick) *yaml.Node {
 	var notes []string
 	for _, p := range ps {
 		seq.Content = append(seq.Content, scalar(p.Name))
-		if len(p.Evidence) > 0 {
-			notes = append(notes, p.Name+": "+modelPrefix(p.Model)+strings.Join(p.Evidence, ", "))
+		if text, ok := commentText(p.Evidence, p.Model); ok {
+			notes = append(notes, p.Name+": "+text)
 		}
 	}
 	if len(notes) > 0 {

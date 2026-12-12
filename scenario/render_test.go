@@ -39,6 +39,36 @@ func TestRender_ModelComments(t *testing.T) {
 	}
 }
 
+func TestRender_ModelWithoutEvidence(t *testing.T) {
+	d := Draft{
+		Types:   []Pick{{Name: "cli", Evidence: []string{"go.mod"}}, {Name: "library", Model: true}},
+		Stacks:  []Pick{{Name: "go", Model: true}},
+		Protect: []sourced[string]{{Value: "dist/**", Model: true}},
+	}
+	b, err := Render(d, goldenDate)
+	assert.NoErr(t, err)
+	s := string(b)
+	for _, w := range []string{"types: [cli, library] # cli: go.mod; library: model\n", "stacks: [go] # go: model\n", "- dist/** # model\n"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("render missing %q:\n%s", w, s)
+		}
+	}
+	_, err = Parse(b)
+	assert.NoErr(t, err)
+}
+
+func TestRender_RefinedByOneLine(t *testing.T) {
+	d := modelDraft()
+	d.RefinedBy = "m\nx"
+	b, err := Render(d, goldenDate)
+	assert.NoErr(t, err)
+	if !strings.Contains(string(b), "# refined by m x\n") {
+		t.Errorf("header:\n%s", b)
+	}
+	_, err = Parse(b)
+	assert.NoErr(t, err)
+}
+
 func TestRender_ModelCheckComment(t *testing.T) {
 	d := Draft{Types: []Pick{{Name: "cli"}}, Check: sourced[string]{Value: "make ci", Evidence: []string{"Makefile:4"}, Model: true}}
 	b, err := Render(d, goldenDate)
