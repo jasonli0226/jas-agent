@@ -48,6 +48,8 @@ func (s Scenario) validateProtect() error {
 			return errf("protect[%d]: must name a path or glob inside the repo (a directory is \"dir/**\")", i)
 		case !doublestar.ValidatePattern(p):
 			return errf("protect[%d]: %q is not a valid glob", i, p)
+		case strings.HasPrefix(p, `\`):
+			return errf("protect[%d]: %q %s", i, p, leadingBackslash)
 		case escapes(p):
 			return errf("protect[%d]: %q must stay inside the repo root", i, p)
 		case seen[cleanPath(p)]:
@@ -64,6 +66,8 @@ func (s Scenario) validateGenerated() error {
 	seen := map[string]bool{}
 	for i, g := range s.Generated {
 		switch {
+		case strings.HasPrefix(g.Path, `\`):
+			return errf("generated[%d].path: %q %s", i, g.Path, leadingBackslash)
 		case blankPath(g.Path) || escapes(g.Path):
 			return errf("generated[%d].path: %q must be a path inside the repo root", i, g.Path)
 		case seen[cleanPath(g.Path)]:
@@ -122,6 +126,10 @@ func (s Scenario) validateTools() error {
 	}
 	return nil
 }
+
+// leadingBackslash explains refusing a leading \: on Windows it names the
+// drive root, so it cannot double as a glob escape there.
+const leadingBackslash = `must not start with \ (a drive-root path on Windows); match a literal [ or * with [[] or [*]`
 
 // escapes reports whether p is absolute (on any OS) or has a ".." element.
 func escapes(p string) bool {
@@ -206,5 +214,5 @@ func (s Scenario) Commands() []string {
 // Always reports whether the named tool exists and prompts at every level.
 func (s Scenario) Always(name string) bool {
 	t, ok := s.Tools[name]
-	return ok && t.Approve == approveAlways
+	return ok && t.AlwaysAsks()
 }

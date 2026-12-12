@@ -14,6 +14,8 @@ const (
 	checkSendPrompt = "send the output to the model? [y/N]"
 	checkRunning    = "a check is running · Esc or /check stops it"
 	checkStopped    = "check stopped"
+	checkCannotSend = "can't send the check output now; /check again when the chat is idle"
+	checkStale      = "the check output is out of date (a turn ran since); /check again"
 	checkLiveLine   = "running the project check…"
 	checkModeTurn   = "turn" // scenario_check: check after a turn that changed files
 	checkTool       = "check"
@@ -103,11 +105,17 @@ func (m *Model) checkVerdict(msg checkDoneMsg) tea.Cmd {
 	if msg.auto && m.canSendCheck() {
 		return tea.Batch(verdict, m.sendCheck(o, true))
 	}
+	runs := m.runs
 	return tea.Batch(verdict, m.onAsk(askMsg{
 		prompt: checkSendPrompt,
 		then: func(ans string) tea.Cmd {
-			if !isYes(ans) || !m.canSendCheck() {
+			switch {
+			case !isYes(ans):
 				return nil
+			case m.runs != runs:
+				return m.notice(checkStale)
+			case !m.canSendCheck():
+				return m.notice(checkCannotSend)
 			}
 			return m.sendCheck(o, false)
 		},

@@ -90,7 +90,7 @@ func (p *projectTool) lookup(args json.RawMessage) (string, Tool, bool) {
 // every level and is never covered by a grant.
 func (p *projectTool) AlwaysAsk(args json.RawMessage) bool {
 	_, t, ok := p.lookup(args)
-	return ok && t.Approve == approveAlways
+	return ok && t.AlwaysAsks()
 }
 
 // Command implements core.Commander: the command the named tool runs, shown

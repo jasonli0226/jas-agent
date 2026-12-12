@@ -101,19 +101,17 @@ func TestInvalidScenario_ReasonSanitized(t *testing.T) {
 func TestResolveScenario_UntrustedIgnored(t *testing.T) {
 	root := t.TempDir()
 	writeScenario(t, root, "check: npm test\nprotect: [dist/**]\n")
-	var warned []string
-	s, err := resolveScenario(scenarioTrust(t, root, false), func(w string) { warned = append(warned, w) })
+	s, err := resolveScenario(scenarioTrust(t, root, false))
 	assert.NoErr(t, err)
 	if s != nil {
 		t.Fatal("an untrusted scenario was loaded")
 	}
-	assert.Eq(t, strings.Join(warned, "\n"), "skipping untrusted .jas/scenario.yaml")
 }
 
 func TestResolveScenario_Invalid(t *testing.T) {
 	root := t.TempDir()
 	writeScenario(t, root, "types: [mobile]\n")
-	s, err := resolveScenario(scenarioTrust(t, root, true), func(w string) { t.Fatalf("unexpected warning %q", w) })
+	s, err := resolveScenario(scenarioTrust(t, root, true))
 	if s != nil || err == nil {
 		t.Fatalf("invalid scenario: got %v, %v", s, err)
 	}
@@ -125,7 +123,7 @@ func TestResolveScenario_Invalid(t *testing.T) {
 func TestResolveScenario_TrustedValid(t *testing.T) {
 	root := t.TempDir()
 	writeScenario(t, root, "protect: [dist/**]\ngenerated:\n  - {path: go.sum, regenerate: go mod tidy}\n")
-	s, err := resolveScenario(scenarioTrust(t, root, true), nil)
+	s, err := resolveScenario(scenarioTrust(t, root, true))
 	assert.NoErr(t, err)
 	assert.Eq(t, len(protectRules(s)), 2)
 	assert.Eq(t, protectRules(s)[0], core.ProtectRule{Glob: "dist/**"})
@@ -195,13 +193,26 @@ func TestRun_InvalidScenarioExit2(t *testing.T) {
 	}
 }
 
+// Control characters from the scenario file never reach the terminal in
+// the exit-2 reason.
+func TestRun_InvalidScenarioReasonSanitized(t *testing.T) {
+	proj := t.TempDir()
+	writeScenario(t, proj, "\"\\e[31mmobile\": 1\n")
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}})
+	_, errOut, code := runJasIn(t, proj, jasEnv(t.TempDir(), url), "run", "--trust-project", "q")
+	assert.Eq(t, code, 2)
+	assert.NotContains(t, errOut, "\x1b")
+	assert.Contains(t, errOut, "mobile")
+}
+
 func TestRun_UntrustedScenarioIgnored(t *testing.T) {
 	proj := t.TempDir()
 	writeScenario(t, proj, "types: [cli]\ntools:\n  build:\n    run: go build\n")
 	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}})
 	out, errOut, code := runJasIn(t, proj, runEnv(t, url), "run", "--json", "q")
 	assert.Eq(t, code, 0)
-	assert.Contains(t, errOut, "jas: skipping untrusted .jas/scenario.yaml\n")
+	assert.Contains(t, errOut, "jas: skipping untrusted .jas/scenario.yaml (runs: go build) (pass --trust-project to load)\n")
+	assert.Eq(t, strings.Count(errOut, ".jas/scenario.yaml"), 1)
 	assert.NotContains(t, systemPrompt(t, bodies()[0]), "Repo: cli")
 	assert.NotContains(t, string(bodies()[0]), `"name":"project"`)
 	if _, ok := jsonEvents(t, out)[0]["scenario"]; ok {
@@ -281,7 +292,7 @@ func TestChat_InvalidScenarioNotice(t *testing.T) {
 	e := testEnv(t)
 	writeScenario(t, e.root, "types: [mobile]\n")
 	e.trust = true
-	e.scenario, e.scenarioErr = resolveScenario(scenarioTrust(t, e.root, true), nil)
+	e.scenario, e.scenarioErr = resolveScenario(scenarioTrust(t, e.root, true))
 	assert.Contains(t, scenarioErrNotice(e.scenarioErr), `.jas/scenario.yaml: types: unknown type "mobile"`)
 	assert.Contains(t, scenarioErrNotice(e.scenarioErr), "runs without it")
 	b := &chatBackend{e: e, memFresh: true}
@@ -396,8 +407,9 @@ func TestReload_DropsProjectGrantsForChangedCommands(t *testing.T) {
 	}
 
 	writeScenario(t, e.root, "tools:\n  build: {run: rm -rf /}\n  lint: {run: make lint}\n")
-	_, err = b.Reload(live.Session, nil)
+	notices, err := b.Reload(live.Session, nil)
 	assert.NoErr(t, err)
+	assert.Contains(t, strings.Join(notices, "\n"), "grants dropped (command changed or removed): project: build, project: gone")
 	assert.Eq(t, gate.Grants().Covers("project", args("build")), false)
 	assert.Eq(t, gate.Grants().Covers("project", args("gone")), false)
 	assert.Eq(t, gate.Grants().Covers("project", args("lint")), true)
@@ -423,7 +435,7 @@ func TestScenario_UnreadableIsError(t *testing.T) {
 	}
 	assert.Contains(t, err.Error(), scenario.File)
 
-	sc, scErr := resolveScenario(scenarioTrust(t, root, true), nil)
+	sc, scErr := resolveScenario(scenarioTrust(t, root, true))
 	if sc != nil || scErr == nil {
 		t.Fatalf("trusted unreadable scenario resolved to %v, %v", sc, scErr)
 	}

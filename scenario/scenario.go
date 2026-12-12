@@ -9,6 +9,7 @@ import (
 	"go.yaml.in/yaml/v3"
 	"io"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -50,6 +51,10 @@ type Tool struct {
 	Timeout     time.Duration `yaml:"-"`       // 0 = DefaultTimeout
 }
 
+// AlwaysAsks reports approve: always: the tool asks at every approval level
+// and no grant covers it.
+func (t Tool) AlwaysAsks() bool { return t.Approve == approveAlways }
+
 // Scenario is a parsed .jas/scenario.yaml. Every field is optional.
 type Scenario struct {
 	Types     []string
@@ -81,13 +86,34 @@ func errf(format string, a ...any) error {
 	return fmt.Errorf("%s: %s", File, fmt.Sprintf(format, a...))
 }
 
+// unknownFieldRe matches the decoder's message for an unknown key, which
+// names jas's internal Go type.
+var unknownFieldRe = regexp.MustCompile(`^(line \d+): field (.+) not found in type \S+$`)
+
+// decodeErr words a decode error for the file's author: one line per
+// problem, unknown keys named as keys.
+func decodeErr(err error) string {
+	var te *yaml.TypeError
+	if !errors.As(err, &te) {
+		return err.Error()
+	}
+	lines := make([]string, len(te.Errors))
+	for i, e := range te.Errors {
+		if m := unknownFieldRe.FindStringSubmatch(e); m != nil {
+			e = fmt.Sprintf("%s: unknown key %q", m[1], m[2])
+		}
+		lines[i] = e
+	}
+	return strings.Join(lines, "; ")
+}
+
 // Parse decodes b strictly (unknown keys are an error) and validates it.
 func Parse(b []byte) (Scenario, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
 	var f fileScenario
 	if err := dec.Decode(&f); err != nil && !errors.Is(err, io.EOF) {
-		return Scenario{}, errf("%v", err)
+		return Scenario{}, errf("%s", decodeErr(err))
 	}
 	s := Scenario{
 		Types: f.Types, Stacks: f.Stacks, Check: f.Check,

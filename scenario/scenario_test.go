@@ -87,6 +87,7 @@ func TestParse_Errors(t *testing.T) {
 		{`tools: {b: {run: x, approve: sometimes}}`, "tools.b.approve"},
 		{`protect: ["../secret"]`, "protect[0]"},
 		{`protect: ["/etc/**"]`, "protect[0]"},
+		{`protect: ['\[draft].md']`, "must not start with \\"},
 		{`generated: [{path: ../x, regenerate: y}]`, "generated[0].path"},
 		{`generated: [{path: x, regenerate: ""}]`, "generated[0].regenerate"},
 	}
@@ -205,6 +206,26 @@ func TestParse_PathErrors(t *testing.T) {
 		}
 		if !strings.Contains(err.Error(), "scenario.yaml") || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %q, want scenario.yaml and %q", c.in, err, c.want)
+		}
+	}
+}
+
+// An unknown key is named as a key, not as a missing field of an internal
+// Go type.
+func TestParse_UnknownKeyMessage(t *testing.T) {
+	_, err := Parse([]byte("check: make\nmcp: {}\ntools:\n  b: {run: x, approve: always, color: red}\n"))
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	msg := err.Error()
+	for _, want := range []string{`line 2: unknown key "mcp"`, `line 4: unknown key "color"`} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("%q missing from %q", want, msg)
+		}
+	}
+	for _, bad := range []string{"scenario.file", "unmarshal errors"} {
+		if strings.Contains(msg, bad) {
+			t.Errorf("%q in %q", bad, msg)
 		}
 	}
 }

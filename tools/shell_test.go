@@ -189,6 +189,18 @@ func TestShell_CancelKillsGrandchildren(t *testing.T) {
 	waitDead(t, pid)
 }
 
+// RunCommand also backs the project tool, so its cancel error does not
+// name shell; the shell tool adds that itself.
+func TestRunCommand_CancelErrorNamesNoTool(t *testing.T) {
+	p := policy(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := RunCommand(ctx, p, "true", time.Second)
+	assert.Eq(t, err.Error(), "cancelled: context canceled")
+	_, err = Shell{}.Call(ctx, p, json.RawMessage(shellArgs(t, "true", 0)))
+	assert.Eq(t, err.Error(), "shell: cancelled: context canceled")
+}
+
 func TestShell_OutputCapped(t *testing.T) {
 	p := policy(t)
 	p.MaxOutput = 1000

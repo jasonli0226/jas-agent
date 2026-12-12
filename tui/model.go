@@ -24,6 +24,7 @@ type Model struct {
 	live      *Live
 	closer    *sessionCloser // closes live
 	opening   *pendingOpen   // the session being opened, until sessionMsg
+	runs      int            // turns started; a check offer from before a later turn is stale
 	gen       int            // generation of live; output tagged otherwise is dropped
 	lastGen   int            // the newest generation handed out
 	model     string         // used by /new; follows /model and /resume
