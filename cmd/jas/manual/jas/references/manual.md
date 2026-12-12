@@ -1227,7 +1227,7 @@ live `memory/`; you review the proposal and apply it.
 **How it runs.** jas copies `memory/` into a temporary workspace (removed when
 the run ends), lints it, and picks the window: event logs of this profile
 (logs without a profile count as `default`) written after the watermark,
-newest first, skipping other dreams' sessions. It writes a cited evidence
+newest first, skipping other dreams' sessions and `jas bootstrap` sessions. It writes a cited evidence
 digest (capped at 200 KB, each quoted string trimmed to 2 KB) and runs one
 model session, logged like any other with a `dream` object on
 `session_started`. That session's tools are `read`, `ls` and `grep` over the

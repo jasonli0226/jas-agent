@@ -3,6 +3,8 @@ package dream
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -66,6 +68,19 @@ func TestSelectWindow_SkipsDreamSessions(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, len(refs), 1)
 	assert.Eq(t, refs[0].SessionID, "normal")
+}
+
+func TestSelectWindow_SkipsBootstrapSessions(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	writeLog(t, dir, "normal", now, started("default", ""))
+	writeLog(t, dir, "boot", now, started("default", `,"bootstrap":{"root":"/w"}`))
+	writeLog(t, dir, "nullboot", now, started("default", `,"bootstrap":null`))
+	refs, _, err := SelectWindow(dir, "default", now.Add(-time.Hour), 50)
+	assert.NoErr(t, err)
+	got := ids(refs)
+	slices.Sort(got)
+	assert.Eq(t, strings.Join(got, ","), "normal,nullboot")
 }
 
 func TestSelectWindow_Limit(t *testing.T) {

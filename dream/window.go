@@ -36,6 +36,8 @@ type logLine struct {
 	Root    string          `json:"root"`
 	Profile string          `json:"profile"`
 	Dream   json.RawMessage `json:"dream"`
+	// Bootstrap marks jas bootstrap's study sessions: not chat work to learn from.
+	Bootstrap json.RawMessage `json:"bootstrap"`
 }
 
 // parseLine decodes one raw line; reason is non-empty when it must be skipped.
@@ -74,7 +76,7 @@ func scanLog(id, path string, fn func(logLine)) ([]string, error) {
 
 // SelectWindow returns the logs under sessionsDir that a dream for profile
 // reads: same profile (a missing one counts as "default"), modified after
-// since, and not themselves dream sessions. Newest Modified first, at most
+// since, and not themselves dream or bootstrap sessions. Newest Modified first, at most
 // limit (limit <= 0 means no cap). Skipped lines and files become notices.
 func SelectWindow(sessionsDir, profile string, since time.Time, limit int) ([]LogRef, []string, error) {
 	entries, err := os.ReadDir(sessionsDir)
@@ -135,11 +137,13 @@ func inspect(c LogRef, profile string) (ref LogRef, notices []string, ok bool) {
 	if p == "" {
 		p = defaultProfile
 	}
-	if p != profile || len(start.Dream) > 0 && string(start.Dream) != "null" {
+	if p != profile || present(start.Dream) || present(start.Bootstrap) {
 		return c, nil, false
 	}
 	return c, notices, true
 }
+
+func present(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
 
 // IndexSeqs records every seq each log holds, for checking citations.
 func IndexSeqs(logs []LogRef) (Seqs, error) {
