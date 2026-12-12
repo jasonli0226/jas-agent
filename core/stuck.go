@@ -56,7 +56,9 @@ var exitStatusRe = regexp.MustCompile(`\n\[exit status -?[0-9]+\]$`)
 func ExitStatusNote(code int) string { return fmt.Sprintf("\n[exit status %d]", code) }
 
 // failing reports whether a non-denied result counts toward repeats: an
-// error, or a shell command that exited non-zero.
+// error, or a shell command that exited non-zero. task_shell is left out:
+// its result only says the job started, and the job's exit status arrives
+// later as a delivered task result, not as a tool result.
 func failing(call, result providers.ContentBlock, status string) bool {
 	return status == statusError || call.Name == "shell" && exitStatusRe.MatchString(result.Text)
 }

@@ -165,3 +165,20 @@ func TestOpenAI_CacheRefusalHint(t *testing.T) {
 		assert.Eq(t, strings.Contains(err.Error(), "prompt_cache: off"), c.hint)
 	}
 }
+
+// A 400 that does not mention the cache (a bad max_tokens, an oversized
+// context) gets no hint even when the request carried markers.
+func TestOpenAI_CacheHintOnlyWhenCacheNamed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"max_tokens: must be at most 64000"}}`))
+	}))
+	defer srv.Close()
+	p := &OpenAI{BaseURL: srv.URL}
+	_, errc := p.Stream(context.Background(), Request{Model: "claude-sonnet-5", System: "sys", Messages: []Message{userMsg("a")}})
+	err := <-errc
+	if err == nil {
+		t.Fatal("want the 400")
+	}
+	assert.NotContains(t, err.Error(), "prompt_cache: off")
+}

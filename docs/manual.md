@@ -378,7 +378,8 @@ reaches the agent. The status line counts running tasks (`· 2 tasks`).
 A shell command that pipes (`cmd1 | cmd2`) reports the last pipeline
 command's exit status, so an earlier failure can be masked; when such a
 command still exits 0, the result carries an advisory line suggesting
-`set -o pipefail` (a plain text scan — a pipe inside quotes may hint too).
+`set -o pipefail` (a plain text scan — a pipe inside quotes may hint too;
+`||` alone does not).
 
 A finished task's result (state, exit code, output tail) goes to the agent
 once: after the next tool results in the current turn, or else in front of
@@ -942,8 +943,10 @@ read at start and on `/profile <name>` (even for the active profile), not on
   mention are kept. Everything else a child has (text before its first
   `## ` heading, which is never replaced, and new sections) follows the
   parent's text, as before, so a child without `## ` headings reads exactly
-  as it did when the files were joined whole. `jas profile show --resolved` prints the merged text and warns
-  on each replacement and on paragraphs a child repeats word for word. The
+  as it did when the files were joined whole. Every session start, and
+  `jas profile show --resolved`, warns on each replacement and on
+  paragraphs a child repeats word for word; `show --resolved` also prints
+  the merged text. The
   project's `AGENTS.md` is appended after the merged text, not merged, so a
   repo file cannot replace a profile section. Each file is capped at 64 KB
   on its own before the merge. `replace_agents: true` drops the parents'
@@ -1224,7 +1227,7 @@ keyed by base URL, model (and effort). Entries expire after 7 days; delete one
 to retry sooner.
 
 - A refused model id fails that run with exit 1, with a warning naming the
-  rejects file. The next `jas run` with the
+  rejects file; the chat, which retries it each turn, warns once. The next `jas run` with the
   same model on the same endpoint exits 2 before it opens a session, naming
   the remembered reason.
 - A refused effort does not fail the run: jas warns and sends the request

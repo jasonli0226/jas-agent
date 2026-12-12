@@ -84,6 +84,16 @@ func TestRun_ChainAgentsMergeBySection(t *testing.T) {
 	assert.NotContains(t, sys, "PARENT-TEST-7105")
 }
 
+// A session warns on the merge too, not only profile show --resolved, so a
+// child that drops a parent's section is visible where it applies.
+func TestRun_ChainAgentsMergeWarns(t *testing.T) {
+	userHome, _ := chainHome(t,
+		map[string]string{"AGENTS.md": "## Safety\nNever commit secrets or .env files.\n"},
+		map[string]string{"AGENTS.md": "## Safety\nBe careful with secrets.\n"})
+	_, errOut := chainPrompt(t, userHome)
+	assert.Contains(t, errOut, `c AGENTS.md: "## Safety" replaces p's section`)
+}
+
 func TestRun_ReplaceAgentsDropsParent(t *testing.T) {
 	userHome, _ := chainHome(t, map[string]string{"AGENTS.md": "PARENT-7102"},
 		map[string]string{"AGENTS.md": "CHILD-7103", "profile.yaml": "extends: p\nreplace_agents: true\n"})

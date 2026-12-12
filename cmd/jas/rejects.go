@@ -127,6 +127,9 @@ func newProvider(home, baseURL, key string, cache providers.CacheMode, redact fu
 			p.SkipEffort(model, effort)
 		}
 	}
+	// A refused model is retried on every turn (only efforts are skipped), so
+	// its warning goes out once per provider rather than once per turn.
+	var warnedModels sync.Map
 	p.OnReject = func(kind providers.RejectKind, model, effort, reason string) {
 		reason = redact(reason)
 		err := recordReject(home, kind, baseURL, model, effort, reason, time.Now())
@@ -137,8 +140,10 @@ func newProvider(home, baseURL, key string, cache providers.CacheMode, redact fu
 		case providers.RejectEffort:
 			warn(fmt.Sprintf("model %s refused reasoning_effort %q (%s); continuing without it", model, effort, reason))
 		case providers.RejectModel:
-			warn(fmt.Sprintf("%s refused model %q; the next jas run with it exits 2 for %s (delete its entry in %s to retry sooner)",
-				baseURL, model, rejectTTL, filepath.Join(home, rejectsFile)))
+			if _, seen := warnedModels.LoadOrStore(model, true); !seen {
+				warn(fmt.Sprintf("%s refused model %q (%s); pick another model. jas remembers the refusal for %s and jas run exits 2 on it (delete its entry in %s to retry sooner)",
+					baseURL, model, reason, rejectTTL, filepath.Join(home, rejectsFile)))
+			}
 		}
 		if err != nil {
 			warn("remember provider refusal: " + err.Error())

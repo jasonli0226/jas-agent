@@ -181,3 +181,25 @@ func TestCLI_RefusedModelFailsFastNextRun(t *testing.T) {
 	sessions, _ = os.ReadDir(filepath.Join(home, sessionsDir))
 	assert.Eq(t, len(sessions), 1)
 }
+
+// A model refused on every turn warns once per provider, not once per turn,
+// and the warning fits the chat as well as jas run.
+func TestNewProvider_ModelRefusalWarnsOnce(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"x/y is not a valid model ID"}}`))
+	}))
+	defer srv.Close()
+	var warns []string
+	p := newProvider(t.TempDir(), srv.URL, "", providers.CacheAuto, func(s string) string { return s },
+		func(s string) { warns = append(warns, s) })
+	for range 3 {
+		out, errc := p.Stream(context.Background(), providers.Request{Model: "x/y"})
+		for range out {
+		}
+		<-errc
+	}
+	assert.Eq(t, len(warns), 1)
+	assert.Contains(t, warns[0], `refused model "x/y"`)
+	assert.NotContains(t, warns[0], "next jas run")
+}
