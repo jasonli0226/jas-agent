@@ -335,17 +335,20 @@ they never appear in the session's log.
 **`budget_stop`** — `reason` (`tokens` or `timeout`). For `tokens`, also
 `pool`, `limit`, `used`, `want`.
 
-**`wrap_up`** — `reason` (`turn_cap` or `tokens`), `max_tokens`. Only with
-`jas run --wrap-up`: a last request was sent with `tool_choice: none` and a
-note asking for the final answer. For `turn_cap` it is the last allowed
-turn. For `tokens` it is the request after which the room left under the
+**`wrap_up`** — `reason` (`turn_cap`, `tokens`, `timeout` or `stuck`),
+`max_tokens`; optional `forced`. Only with `jas run --wrap-up`: a last
+request was sent with a note asking for the final answer. It keeps the tools
+and leaves `tool_choice` unset, so it reuses the prompt cache; when its reply
+calls tools, the reply is discarded and the request sent once more with
+`tool_choice: none`, logged as a second `wrap_up` with `forced: true`.
+For `turn_cap` it is the last allowed turn. For `tokens` it is the request after which the room left under the
 token cap would drop below one output cap (`max_output_tokens`, or 32000
 without one), or a request the cap refused. `max_tokens` is its output cap:
 the usual one, lowered to the room left under the token cap when that is
 less. The note is in that request only, not in the history, so replay
 ignores this event. An answer ends the turn `ok` with reason
 `wrapped up at the turn cap` or `wrapped up at the token cap`; tool calls in
-the reply are not run (`tool_result` status `not_run`) and the turn ends at
+the forced reply are not run (`tool_result` status `not_run`) and the turn ends at
 the cap as it would have. A `tokens` reply cut off at its output cap
 (`finish_reason: length`) also ends at the token cap: `budget_stop` reason
 `tokens`, turn `budget_exceeded`, exit 7.

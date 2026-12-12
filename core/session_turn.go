@@ -76,6 +76,7 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 	if err != nil {
 		return s.streamFailed(ctx, err, msg, uses)
 	}
+	msg, uses = s.forceWrap(ctx, m, w, msg, uses)
 
 	// A reply cut off at the output cap is not an answer, though it has no
 	// tool calls (#194).
@@ -194,7 +195,11 @@ func (s *Session) request(ctx context.Context, m *msgState, w *wrapUp) (provider
 		return providers.Message{}, nil, err
 	}
 	if w != nil {
-		s.note(c.Log.Append(EvWrapUp, map[string]any{"reason": w.reason, "max_tokens": req.MaxTokens}))
+		ev := map[string]any{"reason": w.reason, "max_tokens": req.MaxTokens}
+		if w.forced {
+			ev["forced"] = true
+		}
+		s.note(c.Log.Append(EvWrapUp, ev))
 	}
 	stream, errc := c.Provider.Stream(ctx, req)
 	var (

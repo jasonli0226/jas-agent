@@ -69,7 +69,7 @@ func TestRun_StuckWrapUp(t *testing.T) {
 	assert.Eq(t, sum.Final, "blocked by policy")
 	assert.Eq(t, len(r.prov.Requests), 3)
 	last := r.prov.Requests[2]
-	assert.Eq(t, last.ToolChoice, "none")
+	assert.Eq(t, last.ToolChoice, "") // tool_choice none would miss the prompt cache
 	assert.Contains(t, lastText(last.Messages), "what blocked you")
 	evs := r.events(t)
 	wraps := eventsOf(evs, "wrap_up")

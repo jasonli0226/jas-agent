@@ -241,8 +241,9 @@ func TestRunCmd_CompactFlagCompacts(t *testing.T) {
 }
 
 // TestRun_WrapUpAnswersAtTurnCap: with --wrap-up and --max-turns 2, the
-// second request asks for the answer with tool_choice none, and the run
-// exits 0 with that answer (#195).
+// second request asks for the answer and the run exits 0 with it (#195).
+// That request sends the same tools and no tool_choice, so the provider
+// renders the same prompt prefix and the cache still hits (#335).
 func TestRun_WrapUpAnswersAtTurnCap(t *testing.T) {
 	userHome := t.TempDir()
 	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{
@@ -254,7 +255,14 @@ func TestRun_WrapUpAnswersAtTurnCap(t *testing.T) {
 	assert.Contains(t, out, "WRAPPED-ANSWER")
 	got := bodies()
 	assert.Eq(t, len(got), 2)
-	assert.NotContains(t, string(got[0]), `"tool_choice"`)
-	assert.Contains(t, string(got[1]), `"tool_choice":"none"`)
+	for _, b := range got {
+		assert.NotContains(t, string(b), `"tool_choice"`)
+	}
+	var first, wrap struct {
+		Tools json.RawMessage `json:"tools"`
+	}
+	assert.NoErr(t, json.Unmarshal(got[0], &first))
+	assert.NoErr(t, json.Unmarshal(got[1], &wrap))
+	assert.Eq(t, string(wrap.Tools), string(first.Tools))
 	assert.Contains(t, string(got[1]), "turn limit")
 }

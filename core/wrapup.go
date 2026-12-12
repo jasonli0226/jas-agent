@@ -13,9 +13,14 @@ import (
 
 // Wrap-up (#195): with SessionConfig.WrapUp, the request that would end a
 // run at its turn cap, token cap, timeout or loop stop (stuck.go) becomes a
-// last request with tools off and a note asking for the final answer, so a
-// capped run still answers. The note goes into that request only, not into
-// the history.
+// last request with a note asking for the final answer, so a capped run
+// still answers. The note goes into that request only, not into the history.
+//
+// The request leaves tool_choice unset: "none" changes the prompt the
+// provider renders (some drop the tool definitions, Anthropic invalidates
+// cached messages), so it would miss the prompt cache on the run's largest
+// prompt (#335). Only when the reply calls tools anyway is the wrap-up sent
+// once more with tool_choice none.
 
 // Wrap-up reasons (the wrap_up event's reason).
 const (
@@ -46,6 +51,7 @@ type wrapUp struct {
 	maxTokens int          // output cap for the request; 0 keeps outputCap
 	budget    *BudgetError // the cap a token wrap-up stands in for
 	stop      string       // a stuck wrap-up's reason
+	forced    bool         // the retry with tool_choice none
 }
 
 func (w *wrapUp) note() string {
@@ -172,7 +178,9 @@ const wrapNoteSlack = 16
 
 // wrapRequest turns req into the wrap-up request w.
 func wrapRequest(req providers.Request, w *wrapUp) providers.Request {
-	req.ToolChoice = "none"
+	if w.forced {
+		req.ToolChoice = "none"
+	}
 	if w.maxTokens > 0 && (req.MaxTokens <= 0 || w.maxTokens < req.MaxTokens) {
 		req.MaxTokens = w.maxTokens
 	}
@@ -187,6 +195,23 @@ func wrapRequest(req providers.Request, w *wrapUp) providers.Request {
 	}
 	req.Messages = msgs
 	return req
+}
+
+// forceWrap sends the wrap-up once more with tool_choice none when its reply
+// called tools, discarding that reply. If the retry fails, the first reply
+// stands and wrapEnd treats its calls as not run, as before the retry.
+func (s *Session) forceWrap(ctx context.Context, m *msgState, w *wrapUp, msg providers.Message, uses []providers.ContentBlock) (providers.Message, []providers.ContentBlock) {
+	if w == nil || w.forced || len(uses) == 0 {
+		return msg, uses
+	}
+	finish := m.finish
+	w.forced = true
+	msg2, uses2, err := s.request(ctx, m, w)
+	if err != nil {
+		m.finish = finish
+		return msg, uses
+	}
+	return msg2, uses2
 }
 
 // wrapCutOff ends the turn after a token wrap-up reply cut off at its output

@@ -48,7 +48,7 @@ type SessionConfig struct {
 	// it; dream and researchers, which reread the same notes, do not.
 	LoopStop bool
 	// WrapUp turns the request that would hit MaxTurns or Tokens into a last
-	// one that asks for the final answer with tools off (see wrapup.go).
+	// one that asks for the final answer (see wrapup.go).
 	WrapUp bool
 	// Timeout is the run's wall-clock cap, the same duration the caller
 	// applies to ctx. With WrapUp, the session sends the wrap-up request

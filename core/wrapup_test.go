@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -28,8 +29,9 @@ func lastText(msgs []providers.Message) string {
 	return ""
 }
 
-// With WrapUp, the last allowed turn asks for the answer with tools off, and
-// an answer there ends the run ok (#195).
+// With WrapUp, the last allowed turn asks for the answer, and an answer
+// there ends the run ok (#195). The request keeps tool_choice unset, so it
+// reuses the prompt cache (#335).
 func TestRun_WrapUpAtTurnCap(t *testing.T) {
 	r := newRig(t, []fake.Turn{{Calls: []fake.Call{lsCall}}, {Text: "the answer"}})
 	r.cfg.MaxTurns, r.cfg.WrapUp = 2, true
@@ -38,7 +40,7 @@ func TestRun_WrapUpAtTurnCap(t *testing.T) {
 	assert.Eq(t, sum.Final, "the answer")
 	assert.Eq(t, r.prov.Requests[0].ToolChoice, "")
 	last := r.prov.Requests[1]
-	assert.Eq(t, last.ToolChoice, "none")
+	assert.Eq(t, last.ToolChoice, "") // tool_choice none would miss the prompt cache
 	assert.Contains(t, lastText(last.Messages), "turn limit")
 	evs := r.events(t)
 	wraps := eventsOf(evs, "wrap_up")
@@ -60,10 +62,44 @@ func TestRun_NoWrapUpByDefault(t *testing.T) {
 	assert.Eq(t, len(eventsOf(r.events(t), "wrap_up")), 0)
 }
 
-// A tool call in the wrap-up reply is not run; the run ends at the cap as it
-// would have, and the history stays consistent for resume.
+// A wrap-up reply that calls tools anyway is discarded and the wrap-up sent
+// once more with tool_choice none, which forbids tool calls (#335).
+func TestRun_WrapUpForcedAfterToolCall(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Calls: []fake.Call{lsCall}}, {Calls: []fake.Call{lsCall}}, {Text: "the answer"}})
+	r.cfg.MaxTurns, r.cfg.WrapUp = 2, true
+	sum, err := core.Run(context.Background(), r.cfg)
+	assert.NoErr(t, err)
+	assert.Eq(t, sum.Final, "the answer")
+	assert.Eq(t, len(r.prov.Requests), 3)
+	assert.Eq(t, r.prov.Requests[1].ToolChoice, "")
+	assert.Eq(t, r.prov.Requests[2].ToolChoice, "none")
+	assert.Contains(t, lastText(r.prov.Requests[2].Messages), "turn limit")
+	evs := r.events(t)
+	assert.Eq(t, len(eventsOf(evs, "tool_started")), 1)
+	wraps := eventsOf(evs, "wrap_up")
+	assert.Eq(t, len(wraps), 2)
+	assert.Eq(t, wraps[0]["forced"], nil)
+	assert.Eq(t, wraps[1]["forced"], true)
+	assert.Eq(t, wraps[1]["reason"], "turn_cap")
+}
+
+// When the forced retry fails, the first wrap-up reply stands: its calls are
+// not run and the run ends at the cap, as before the retry existed.
+func TestRun_WrapUpForcedRetryFails(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Calls: []fake.Call{lsCall}}, {Calls: []fake.Call{lsCall}}, {Err: errors.New("upstream 502")}})
+	r.cfg.MaxTurns, r.cfg.WrapUp = 2, true
+	_, err := core.Run(context.Background(), r.cfg)
+	assert.Eq(t, exitCode(t, err), core.ExitTurnCap)
+	evs := r.events(t)
+	results := eventsOf(evs, "tool_result")
+	assert.Eq(t, len(results), 2)
+	assert.Eq(t, results[1]["status"], "not_run")
+}
+
+// A tool call in the forced wrap-up reply is not run; the run ends at the
+// cap as it would have, and the history stays consistent for resume.
 func TestRun_WrapUpToolCallNotRun(t *testing.T) {
-	r := newRig(t, []fake.Turn{{Calls: []fake.Call{lsCall}}, {Calls: []fake.Call{lsCall}}})
+	r := newRig(t, []fake.Turn{{Calls: []fake.Call{lsCall}}, {Calls: []fake.Call{lsCall}}, {Calls: []fake.Call{lsCall}}})
 	r.cfg.MaxTurns, r.cfg.WrapUp = 2, true
 	_, err := core.Run(context.Background(), r.cfg)
 	assert.Eq(t, exitCode(t, err), core.ExitTurnCap)
@@ -84,7 +120,7 @@ func TestRun_WrapUpAtTokenCap(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, sum.Final, "short answer")
 	req := r.prov.Requests[0]
-	assert.Eq(t, req.ToolChoice, "none")
+	assert.Eq(t, req.ToolChoice, "") // tool_choice none would miss the prompt cache
 	if req.MaxTokens < 1000 || req.MaxTokens >= 20000 {
 		t.Fatalf("wrap-up max_tokens %d, want the room left under the cap", req.MaxTokens)
 	}
@@ -120,7 +156,7 @@ func TestRun_WrapUpBeforeTokenCap(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, sum.Final, "the answer")
 	req := r.prov.Requests[0]
-	assert.Eq(t, req.ToolChoice, "none")
+	assert.Eq(t, req.ToolChoice, "") // tool_choice none would miss the prompt cache
 	assert.Eq(t, req.MaxTokens, 20000)
 	assert.Contains(t, lastText(req.Messages), "token budget")
 	wraps := eventsOf(r.events(t), "wrap_up")
@@ -154,7 +190,7 @@ func TestRun_WrapUpBeforeTimeout(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, sum.Final, "the answer")
 	req := r.prov.Requests[0]
-	assert.Eq(t, req.ToolChoice, "none")
+	assert.Eq(t, req.ToolChoice, "") // tool_choice none would miss the prompt cache
 	assert.Contains(t, lastText(req.Messages), "time")
 	wraps := eventsOf(r.events(t), "wrap_up")
 	assert.Eq(t, len(wraps), 1)
@@ -202,6 +238,6 @@ func TestRun_WrapUpBeforeParentTokenCap(t *testing.T) {
 	r.cfg.Tokens = core.NewTokenPool("agent", 0, pool)
 	_, err = core.Run(context.Background(), r.cfg)
 	assert.NoErr(t, err)
-	assert.Eq(t, r.prov.Requests[0].ToolChoice, "none")
+	assert.Eq(t, r.prov.Requests[0].ToolChoice, "") // tool_choice none would miss the prompt cache
 	assert.Eq(t, len(eventsOf(r.events(t), "wrap_up")), 1)
 }

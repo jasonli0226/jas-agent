@@ -73,7 +73,7 @@ and `ps`. Use `jas auth add` or `JAS_API_KEY`.
 | `--max-tokens N` | stop with exit 7 before a request that would cross N total tokens (cached prompt tokens count at `cached_token_weight`, cache writes at `cache_write_weight`) |
 | `--timeout D` | stop with exit 7 after wall-clock duration D (e.g. `30m`) |
 | `--compact` | summarize older history when the context fills, as the chat does |
-| `--wrap-up` | at the turn cap (`max_turns`) or `--max-tokens`, send one last request with tools off asking for the final answer, instead of stopping without one; an answer exits 0. Tool calls in that reply are not run, and the run exits 4 or 7 at the cap as it would have. The token wrap-up starts early, when the room left after the next request would drop below one output cap (`max_output_tokens`, or 32000 when none is set), so the answer gets a full output cap; it needs room for 1000 output tokens, else exit 7 as usual. With `--timeout`, the run also sends the wrap-up once the time left drops below its time reserve (10% of `--timeout`, at least 30s), so the deadline cuts off the answer itself, not work the answer depends on; a wrap-up reply that overruns is still cut off, exiting 7 (reason `timeout`). A token wrap-up reply cut off at its output cap exits 7 (reason `tokens`), not 9 |
+| `--wrap-up` | at the turn cap (`max_turns`) or `--max-tokens`, send one last request asking for the final answer, instead of stopping without one; an answer exits 0. That request keeps the tools and leaves `tool_choice` unset, so it reuses the prompt cache; if the reply calls tools anyway, jas discards it and sends the request once more with `tool_choice: none` (`wrap_up` with `forced`). Tool calls that still come back are not run, and the run exits 4 or 7 at the cap as it would have. The token wrap-up starts early, when the room left after the next request would drop below one output cap (`max_output_tokens`, or 32000 when none is set), so the answer gets a full output cap; it needs room for 1000 output tokens, else exit 7 as usual. With `--timeout`, the run also sends the wrap-up once the time left drops below its time reserve (10% of `--timeout`, at least 30s), so the deadline cuts off the answer itself, not work the answer depends on; a wrap-up reply that overruns is still cut off, exiting 7 (reason `timeout`). A token wrap-up reply cut off at its output cap exits 7 (reason `tokens`), not 9 |
 | `--no-check` | skip the end-of-run `check` from a trusted `.jas/scenario.yaml`. Without it, a run that changed files (a `write` or `edit`, or in a git repo a changed `git status`) runs `check` after the final answer; a failure goes back to the model for one fix round in the same session (within the turns, tokens and time left), with `jas: check failed: <cmd> (exit N); one fix round if turns remain` on stderr, and a second failure exits 6 |
 
 `jas run` prints diffs only on a terminal.
@@ -405,7 +405,7 @@ and no `write`, `edit`, memory writes or task tools. It is told not to change
 files, but its `shell` calls can, so they are gated at your approval level as
 usual. It has its own budget of 200k tokens (cached prompt tokens count at
 `cached_token_weight` and cache writes at `cache_write_weight`, as for `jas run --max-tokens`) and `max_turns` turns; the request
-that would cross either asks for its final answer with tools off (wrap-up).
+that would cross either asks for its final answer (wrap-up).
 Researchers count toward the 4 running tasks. Its events go to
 `~/.jas/sessions/<id>/tasks/<n>.events.jsonl` (not to the transcript) and its
 report to `tasks/<n>.md`; the report, redacted, is the result that goes to the
@@ -740,7 +740,7 @@ watched for two loops that burn tokens without progress:
 The note is appended to that tool-results message (event `loop_note`) and
 asks the agent to change approach or stop and report. A stop always comes
 after a note in an earlier request. With `--wrap-up`, the stop is one last
-request with tools off asking for the final answer and what blocked it
+request asking for the final answer and what blocked it
 (`wrap_up` reason `stuck`); either way a repeat or denial stop ends with status
 `turn_cap`, exit 4, and a reason starting `stuck:`, e.g.
 `stuck: 6 denied calls in a row`. Counters start fresh with each message,
@@ -1283,7 +1283,7 @@ one bumps `v`.
 | `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code (always present, `null` when the task ended without one), stop_reason (`stopped-by-user` \| `timeout` \| `session-ended`, only when there is no exit code), outcome (`done` \| `failed` \| `unconfirmed` — whether the task reached a confirmed result), duration_ms, reason (why a researcher failed, e.g. `tokens`), in_tokens and out_tokens (a researcher's token use), result (the text handed to the agent) |
 | `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`, cache writes at `cache_write_weight`; raw counts are on `usage`), want |
-| `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens` \| `stuck`), max_tokens: `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, once `--timeout` leaves less than its time reserve, or when the loop stop ends the message (exit 4); a cut-off `tokens` reply ends at the token cap (exit 7) |
+| `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens` \| `stuck`), max_tokens, forced (`true` on the retry with `tool_choice: none` after a wrap-up reply called tools): `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, once `--timeout` leaves less than its time reserve, or when the loop stop ends the message (exit 4); a cut-off `tokens` reply ends at the token cap (exit 7) |
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |
 | `protect_denied` | call_id, tool, path, rule (a write or edit refused on a scenario-protected path, before the gate) |
 | `edit_check_ran` | path, cmd, exit_code, duration_ms, rolled_back, output tail (a scenario edit_check after a write or edit; a failure rolls the file back) |
