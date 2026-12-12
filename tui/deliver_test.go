@@ -237,18 +237,18 @@ func TestDelivery_CancelledTurnDoesNotRehold(t *testing.T) {
 }
 
 func TestDelivery_NewResultWhilePromptOpenStaysHeld(t *testing.T) {
-	c, _ := deliverChat(t, "ask")
-	armedDelivery(c)
-	c.idle()
-	if c.m.deliver == nil {
-		t.Fatal("prompt did not open")
-	}
+	// The fake pending id stays clear of the ids the manager hands out.
+	c, _ := openOffer(t, core.PendingTask{ID: 5, Text: "r5"})
 	// A second result finishes while the prompt is open: not in its snapshot.
-	c.m.live.Tasks.StartShell("echo two", 0, "owner")
-	// answer y: only id 1 goes; the second result arms a fresh prompt.
+	_, err := c.m.live.Tasks.StartShell("echo two", 0, "owner")
+	assert.NoErr(t, err)
+	c.pumpUntil(func(tea.Msg) bool { return len(c.m.live.Tasks.Held()) == 2 })
+	// answer y: only id 5 goes; the second result arms a fresh prompt.
 	c.submit("y")
 	c.pump()
-	assert.Eq(t, len(c.m.live.Tasks.Held()), 1)
+	held := c.m.live.Tasks.Held()
+	assert.Eq(t, len(held), 1)
+	assert.Eq(t, held[0].ID, 1)
 }
 
 func TestDelivery_UntrustedFraming(t *testing.T) {
