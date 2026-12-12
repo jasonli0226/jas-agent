@@ -151,7 +151,7 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 	writeErr := os.WriteFile(j.LogPath, []byte(report), 0o600)
 
 	t := m.snapshot(j)
-	t.State, t.StopReason, t.Outcome, t.Ended = state, stopReason, outcome, m.now()
+	t.State, t.StopReason, t.Outcome, t.Ended = state, m.stopReason(j, stopReason), outcome, m.now()
 	text := researchResult(t, reason, report, writeErr, m.policy.OutputLimit(), m.redact)
 	m.mu.Lock()
 	j.State, j.Ended = t.State, t.Ended

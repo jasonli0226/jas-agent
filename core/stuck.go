@@ -172,11 +172,11 @@ func (d *stuckDetector) hit(v *stuckVerdict, key string, n, noteAt, stopAt int, 
 		v.Stop = stop()
 		return
 	}
-	if n >= noteAt && !noted {
+	// A key is marked noted only when its note goes out, so a stop always
+	// follows its own warning.
+	if n >= noteAt && !noted && v.Note == "" {
 		d.notedAt[key] = d.batches
-		if v.Note == "" {
-			v.Note, v.Kind, v.Count = note(), kind, n
-		}
+		v.Note, v.Kind, v.Count = note(), kind, n
 	}
 }
 

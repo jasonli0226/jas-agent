@@ -142,6 +142,16 @@ func TestBootstrap_JSON(t *testing.T) {
 		t.Errorf("diff = %#v, want an array", m["diff"])
 	}
 
+	m = bootstrapJSON(t, repo, "--dry-run")
+	assert.Eq(t, m["path"], any(".jas/scenario.draft.yaml"))
+	assert.Eq(t, m["wrote_draft_file"], any(false)) // nothing written
+	if _, ok := m["diff"].([]any); !ok {
+		t.Errorf("dry run diff = %#v, want an array", m["diff"])
+	}
+	out, _, code := runJasIn(t, repo, nil, "bootstrap", "--dry-run")
+	assert.Eq(t, code, 0)
+	assert.Contains(t, out, "would draft .jas/scenario.draft.yaml (.jas/scenario.yaml already exists and is unchanged)")
+
 	m = bootstrapJSON(t, fixtureRepo(t, "empty"))
 	if w, ok := m["warnings"].([]any); !ok || len(w) != 0 {
 		t.Errorf("warnings = %#v, want []", m["warnings"])
