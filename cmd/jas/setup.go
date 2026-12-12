@@ -54,6 +54,12 @@ type env struct {
 // and the project trust decision. It sets reportRedactor once the key is
 // known and prints warnings to stderr.
 func prepare(ctx context.Context, flags map[string]string, trust bool) (*env, error) {
+	return prepareTrust(ctx, flags, trust, false)
+}
+
+// prepareTrust is prepare; headless decides trust as with no terminal (no
+// prompt; --trust-project still loads), for output that must never prompt.
+func prepareTrust(ctx context.Context, flags map[string]string, trust, headless bool) (*env, error) {
 	home, err := settingsHome()
 	if err != nil {
 		return nil, err
@@ -78,6 +84,9 @@ func prepare(ctx context.Context, flags map[string]string, trust bool) (*env, er
 	projectSkills, pw := skills.Discover(skills.ProjectSources(root), core.ExecPolicy{Root: root, Deny: denyPatterns(home)}.Denied)
 	early = append(early, pw...)
 	in := newSetupInput(ctx, home, root, files, early)
+	if headless {
+		in.interactive = false
+	}
 	pt, err := decideProjectTrust(root, home, projectSkills, in.interactive, trust, in.ask)
 	if err != nil {
 		return nil, err

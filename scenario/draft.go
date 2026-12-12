@@ -59,6 +59,51 @@ type Draft struct {
 	Removed       []string // "<field>: <value>" for stage-1 values the model dropped
 }
 
+// Redacted is a copy of d with redact applied to its free text: evidence,
+// tool descriptions and removed values. Commands, globs and paths are kept
+// as they are: they were checked against the repo and must run as written.
+func (d Draft) Redacted(redact func(string) string) Draft {
+	out := d
+	out.Types, out.Stacks = redactPicks(d.Types, redact), redactPicks(d.Stacks, redact)
+	out.Check.Evidence = redactAll(d.Check.Evidence, redact)
+	out.EditCheck = redactSourced(d.EditCheck, redact)
+	out.Protect = redactSourced(d.Protect, redact)
+	out.Generated = redactSourced(d.Generated, redact)
+	out.Tools = redactSourced(d.Tools, redact)
+	for i := range out.Tools {
+		out.Tools[i].Value.Tool.Description = redact(out.Tools[i].Value.Tool.Description)
+	}
+	out.Removed = redactAll(d.Removed, redact)
+	return out
+}
+
+func redactAll(xs []string, redact func(string) string) []string {
+	if xs == nil {
+		return nil
+	}
+	out := make([]string, len(xs))
+	for i, x := range xs {
+		out[i] = redact(x)
+	}
+	return out
+}
+
+func redactPicks(ps []Pick, redact func(string) string) []Pick {
+	out := slices.Clone(ps)
+	for i := range out {
+		out[i].Evidence = redactAll(out[i].Evidence, redact)
+	}
+	return out
+}
+
+func redactSourced[T any](xs []sourced[T], redact func(string) string) []sourced[T] {
+	out := slices.Clone(xs)
+	for i := range out {
+		out[i].Evidence = redactAll(out[i].Evidence, redact)
+	}
+	return out
+}
+
 // BuildDraft merges the embedded defaults for the picked stacks and types,
 // keeping only fragments whose facts were found, then adds lockfiles and
 // the Makefile override. The error is for a broken embedded defaults file.

@@ -142,6 +142,9 @@ func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
 		if sr, err = runStudy(ctx, e, res, ba, log); err != nil {
 			return err
 		}
+		// The scenario is committed: model free text is redacted before it is
+		// written, as everywhere else it is shown.
+		sr.Draft = sr.Draft.Redacted(e.red.Redact)
 		if res, err = refinedResult(res, sr, date); err != nil {
 			return err
 		}
@@ -198,6 +201,43 @@ func addStudy(rep *bootstrapReport, sr studyResult, model string, redact func(st
 	rep.Notes = redactAll(sr.Notes, redact)
 	rep.Removed = redactAll(rep.Removed, redact)
 	rep.proposed = redactAll(proposedRows(sr.Draft), redact)
+	for k, f := range rep.Fields {
+		f.Value = redactValue(f.Value, redact)
+		rep.Fields[k] = f
+	}
+}
+
+// redactValue is a fieldReport value with redact applied to every string.
+func redactValue(v any, redact func(string) string) any {
+	switch x := v.(type) {
+	case string:
+		return redact(x)
+	case []string:
+		out := make([]string, len(x))
+		for i, s := range x {
+			out[i] = redact(s)
+		}
+		return out
+	case []scenario.EditCheck:
+		out := make([]scenario.EditCheck, len(x))
+		for i, ec := range x {
+			out[i] = scenario.EditCheck{Glob: redact(ec.Glob), Run: redact(ec.Run)}
+		}
+		return out
+	case []scenario.Generated:
+		out := make([]scenario.Generated, len(x))
+		for i, g := range x {
+			out[i] = scenario.Generated{Path: redact(g.Path), Regenerate: redact(g.Regenerate)}
+		}
+		return out
+	case map[string]string:
+		out := make(map[string]string, len(x))
+		for k, s := range x {
+			out[redact(k)] = redact(s)
+		}
+		return out
+	}
+	return v
 }
 
 func redactAll(xs []string, redact func(string) string) []string {
@@ -434,7 +474,7 @@ func printStudy(w io.Writer, rep bootstrapReport) {
 	case rep.LLMUsed:
 		fmt.Fprintf(w, "\nstudy: used %s, %d tokens\n", core.Sanitize(rep.model), rep.Tokens)
 	case rep.ProviderError != "":
-		fmt.Fprintf(w, "\nstudy: skipped (%s: %s)\n", rep.FallbackReason, rep.ProviderError)
+		fmt.Fprintf(w, "\nstudy: skipped (%s: %s)\n", rep.FallbackReason, core.Sanitize(rep.ProviderError))
 	default:
 		fmt.Fprintf(w, "\nstudy: skipped (%s)\n", rep.FallbackReason)
 	}

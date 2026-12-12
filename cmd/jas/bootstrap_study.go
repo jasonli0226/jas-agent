@@ -39,7 +39,7 @@ func bootstrapSetup(ctx context.Context, ba bootstrapArgs, root string) (*env, s
 		e, err := prepareNoModel(ctx, flags, root)
 		return e, reason, err
 	}
-	e, err := prepare(ctx, flags, ba.trust)
+	e, err := prepareTrust(ctx, flags, ba.trust, ba.json)
 	if err == nil {
 		return e, "", nil
 	}
