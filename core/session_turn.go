@@ -106,6 +106,9 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 		st, code := classify(err)
 		return true, st, code, err.Error()
 	}
+	if c.Exec.Done != nil && c.Exec.Done() {
+		return true, endOK, ExitOK, ""
+	}
 	if ctx.Err() == nil {
 		s.inject()
 	}

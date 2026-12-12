@@ -58,6 +58,10 @@ type Executor struct {
 	// file's previous content, or removes a file the call created, and
 	// replaces the result with an error whose output is err.Error().
 	PostWrite func(ctx context.Context, p ExecPolicy, resolved string) error
+	// Done, when set, is asked once after each whole tool batch has run, never
+	// mid-batch; true ends the run ok with no further model request. nil
+	// means never.
+	Done func() bool
 }
 
 type slot struct {
