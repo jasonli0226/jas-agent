@@ -73,7 +73,7 @@ func bootstrapCmd(args []string) error {
 	}
 	rep := newBootstrapReport(res, *dryRun)
 	if exists {
-		rep.Path, rep.WroteDraftFile = scenarioDraftFile, true
+		rep.Path, rep.WroteDraftFile = scenarioDraftFile, !*dryRun
 		rep.Diff = scenarioDiff(existing, string(res.YAML))
 	}
 	if !*dryRun {
@@ -221,7 +221,7 @@ func printBootstrapReport(w io.Writer, rep bootstrapReport) {
 		verb = "would draft"
 	}
 	fmt.Fprintf(w, "jas bootstrap: %s %s", verb, rep.Path)
-	if rep.WroteDraftFile {
+	if rep.Diff != nil {
 		fmt.Fprintf(w, " (%s already exists and is unchanged)", scenario.File)
 	}
 	fmt.Fprintln(w)

@@ -210,8 +210,10 @@ Readers that do not know `scenario` ignore it.
 crash.
 
 - Required: `status`, `exit_code`, `turns`, `prompt_tokens`,
-  `completion_tokens`. Totals cover this open only, not earlier ones.
-- Optional: `reason` on a non-zero exit.
+  `completion_tokens`, `cached_tokens`. Totals cover this open only, not
+  earlier ones.
+- Optional: `cache_write_tokens` and `reasoning_tokens` when the provider
+  reported any; `reason` on a non-zero exit.
 
 **`session_titled`** — `title` (one line, at most 80 runes; `""` clears it).
 The latest wins over `session_started.title`.
@@ -241,8 +243,10 @@ the reply ended (`stop`, `tool_calls`, `length`, …), when it sent one. A
 reply with no tool calls that ends on `length` was cut off at
 `max_output_tokens`: it has `final: false`, and the turn ends `output_cap`.
 
-**`usage`** — `prompt_tokens`, `completion_tokens`, `cached_tokens`. After
-each provider response.
+**`usage`** — `prompt_tokens`, `completion_tokens`, `cached_tokens`; optional
+`cache_write_tokens` (part of `prompt_tokens`) and `reasoning_tokens` (part
+of `completion_tokens`) when the provider reports them. After each provider
+response.
 
 **`turn_ended`** — `status`, `exit_code`, `reason`, `turns` (model requests
 in this user message), `prompt_tokens`, `completion_tokens`,
@@ -294,7 +298,8 @@ with `via: "inject"`. The removed farm wrote it for board deliveries, with
 
 **`loop_note`** — the loop stop's note (`text`) added to a tool-results
 message, with `kind` (`repeat`: the same failing call with the same error;
-`denied`: denied calls in a row, policy refusals or the user's "no") and
+`denied`: denied calls in a row, policy refusals or the user's "no";
+`poll`: batches made only of `task_status` and `task_output` calls) and
 `count`. Replay appends `text` to
 that message, in log order with `injected`. The chat and `jas run` write
 it; see the manual's Loop stop.

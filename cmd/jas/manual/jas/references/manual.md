@@ -254,7 +254,7 @@ warnings, the diff when a scenario existed, and ends
 | flag | does |
 |---|---|
 | `--dry-run` | write nothing; the report also prints the draft |
-| `--json` | print the report as one JSON object: `path` (file written, or that would be), `wrote_draft_file`, `dry_run`, `types` and `stacks` (`name`, `evidence`), `fields` (`check`, `edit_check`, `protect`, `generated`, `tools`, each `value` and `evidence`), `warnings`, `scenario_yaml`, `diff` (plain diff rows; `null` when no scenario existed) |
+| `--json` | print the report as one JSON object: `path` (file written, or that would be), `wrote_draft_file` (`true` when a scenario already existed and the draft was written to `.jas/scenario.draft.yaml`; always `false` with `--dry-run`), `dry_run`, `types` and `stacks` (`name`, `evidence`), `fields` (`check`, `edit_check`, `protect`, `generated`, `tools`, each `value` and `evidence`), `warnings`, `scenario_yaml`, `diff` (plain diff rows; `null` when no scenario existed) |
 
 Exit 0 on success, 2 on a usage error, 1 when a file cannot be read or
 written (the message names the path).
@@ -325,7 +325,7 @@ in the transcript is the full text the model gets.
 | `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints both forms; `/bg !!` is refused (a task's result always goes to the agent). Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
 | `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview), or the first 40 lines of a researcher's report laid out like a reply (a longer one ends with a note naming its file, `tasks/<n>.md`); `/tasks stop <n>` stops it |
 | `/session` | session file, tokens used, context use |
-| `/cost` | token breakdown for the session and the last turn: `in N (C cached, P%; W cache write) · out N (R reasoning) tokens`; cached, cache-write and reasoning parts show only when the provider reported them. Tokens only, no prices |
+| `/cost` | token breakdown for the session and the last turn: `in N (C cached, P%; W cache write) · out N (R reasoning) tokens`; cached, cache-write and reasoning parts show only when the provider reported them. A background task that finishes during the last turn adds its in and out tokens to that turn's line. Tokens only, no prices |
 | `/thinking` | show or hide the model's thinking |
 | `/approve [level]` | show or set the approval level: `never` \| `shell` \| `mutating` |
 | `/allowed` | list and remove always grants |
@@ -443,7 +443,7 @@ from the next start).
 | queued text comes back into the input | Enter sends it, Ctrl+C clears it |
 | a run hits the turn cap | `/settings max_turns 100` |
 | context passes 80% | `/compact` |
-| the first approval prompt | what `y`, `a`/`always` and free text do |
+| the first approval prompt | what `y`, `a`/`always` and free text do (a prompt that cannot offer `always` teaches `y` and free text only) |
 | three tool calls denied in a row | type why instead of `n` |
 | a shell/grep/ls output is cut on screen | Ctrl+O expands it |
 | the model's context window is a guess | `/settings models.<id>.context_window <n>` |
@@ -936,7 +936,7 @@ read at start and on `/profile <name>` (even for the active profile), not on
   section)` heading. A section is a `## ` heading line (outside code
   fences) and everything up to the next one; `###` and deeper stay inside.
   A child's section whose heading matches a parent's exactly (case and
-  spacing included) **replaces it whole**, in the parent's place: a weaker
+  inner spacing included; trailing whitespace is ignored) **replaces it whole**, in the parent's place: a weaker
   restatement of `## Safety` drops the parent's wording, so write children
   as deltas and leave unchanged sections out. Sections the child does not
   mention are kept. Everything else a child has (text before its first

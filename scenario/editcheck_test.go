@@ -234,7 +234,7 @@ func TestEditChecker_FoldCase(t *testing.T) {
 		if got := len(fake.calls) == 1; got != fold {
 			t.Errorf("FoldCase=%v: calls = %v", fold, fake.calls)
 		}
-		if fold && fake.calls[0].cmd != "fmt 'Src/x.ts'" { // the real name is passed on
+		if fold && len(fake.calls) == 1 && fake.calls[0].cmd != "fmt 'Src/x.ts'" { // the real name is passed on
 			t.Errorf("cmd = %q", fake.calls[0].cmd)
 		}
 	}

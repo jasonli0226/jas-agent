@@ -142,3 +142,19 @@ func TestStuck_ReasonClipsLongCommand(t *testing.T) {
 	}
 	assert.Eq(t, len(v.Stop) < 160, true)
 }
+
+// Two calls crossing the note threshold in one batch each get a note: the
+// second waits for the next batch rather than being stopped unwarned.
+func TestStuck_SecondKeyInBatchGetsItsOwnNote(t *testing.T) {
+	d := &stuckDetector{}
+	pair := batch{}.add("shell", `{"command":"make a"}`, "same", statusError).
+		add("shell", `{"command":"make b"}`, "same", statusError)
+	d.see(pair)
+	d.see(pair)
+	v := d.see(pair)
+	assert.Contains(t, v.Note, "make a")
+	v = d.see(pair)
+	assert.Contains(t, v.Note, "make b")
+	assert.Eq(t, v.Count, 4)
+	assert.Eq(t, v.Stop, "")
+}

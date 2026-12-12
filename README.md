@@ -270,7 +270,10 @@ jas config set --local search_base_url http://localhost:8080   # optional SearXN
 Without `search_base_url`, search uses DuckDuckGo lite (no API key). Fetched
 pages are untrusted: when `web_tools` is on and `approve` is still the
 built-in default, the session approve level rises to `shell` (an explicit
-`never` is kept). Tool output still goes through redaction. `git_clone` is
+`never` is kept). Every web result is labelled untrusted for the model; at
+`shell` and `mutating` the chat also lets you review it before the model
+reads it, while `jas run` keeps only the label. Tool output still goes
+through redaction. `git_clone` is
 not shipped yet.
 
 ## Approvals and exit codes

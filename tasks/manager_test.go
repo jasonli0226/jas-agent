@@ -283,6 +283,20 @@ func TestManager_ResearchStoppedShape(t *testing.T) {
 	}
 }
 
+// A researcher killed by the session's end says so, not stopped-by-user.
+func TestManager_ResearchStopAllIsSessionEnded(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "waiting"}}}}
+	m, log := researchManager(t, f)
+	task, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	m.StopAll()
+	fins := log.of(core.EvTaskFinished)
+	assert.Eq(t, len(fins), 1)
+	fin := fins[0].(core.TaskFinished)
+	assert.Eq(t, fin.ID, task.ID)
+	assert.Eq(t, fin.StopReason, StopSessionEnded)
+}
+
 func TestManager_StoppedResultSaysWhy(t *testing.T) {
 	m, _ := newManager(t)
 	task, err := m.StartShell("sleep 300", 0, "owner")
@@ -351,6 +365,10 @@ func TestManager_StopAllWaitsForFinishEvents(t *testing.T) {
 	assert.Eq(t, m.Running(), 0)
 	for _, task := range m.List() {
 		assert.Eq(t, task.State, StateStopped)
+		assert.Eq(t, task.StopReason, StopSessionEnded)
+	}
+	for _, ev := range log.of(core.EvTaskFinished) {
+		assert.Eq(t, ev.(core.TaskFinished).StopReason, StopSessionEnded)
 	}
 }
 

@@ -94,6 +94,7 @@ type job struct {
 	sess    *core.Session // a researcher's session; nil for shell
 	cancel  context.CancelFunc
 	done    chan struct{} // closed once the finish event is logged
+	ending  bool          // StopAll cancelled it: the session, not the user, stopped it
 }
 
 // Manager owns one chat session's background tasks. One mutex guards jobs
@@ -274,6 +275,7 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 
 	t := m.snapshot(j)
 	t.State, t.ExitCode, t.StopReason, t.Outcome = finishState(code, runErr)
+	t.StopReason = m.stopReason(j, t.StopReason)
 	t.Ended = m.now()
 	text := resultText(t, m.policy.OutputLimit(), m.redact, pipefailHintFor(t, j.command))
 	// The state changes before task_finished is logged, so a UI rendering
@@ -321,6 +323,17 @@ func finishState(code int, err error) (State, *int, string, string) {
 	default:
 		return StateFailed, nil, "", core.OutcomeFailed
 	}
+}
+
+// stopReason turns a cancel into session-ended when StopAll, not Stop,
+// cancelled j.
+func (m *Manager) stopReason(j *job, reason string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if reason == StopStopped && j.ending {
+		return StopSessionEnded
+	}
+	return reason
 }
 
 func (m *Manager) snapshot(j *job) Task {
@@ -433,6 +446,7 @@ func (m *Manager) StopAll() {
 	var running []*job
 	for _, j := range m.jobs {
 		if j.live() {
+			j.ending = true
 			running = append(running, j)
 		}
 	}
