@@ -148,8 +148,10 @@ One-line `tip:` hints teach a command the first time it would help
 
 ## Configuration
 
-Settings are prefs in layered JSON files (runtime policy will live in
-`.jas/scenario.yaml` later). `auth.json` and `trust.json` stay global-only.
+Settings are prefs in layered JSON files; runtime policy (the end-of-run
+check, edit checks) lives in the checked-in `.jas/scenario.yaml`
+([manual → Scenarios](docs/manual.md#scenarios)). `auth.json` and
+`trust.json` stay global-only.
 
 ```
 ~/.jas/config.json                    # global defaults
