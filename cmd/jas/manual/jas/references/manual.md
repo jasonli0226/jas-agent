@@ -286,7 +286,7 @@ the second answer is also rejected, or the study ends without an answer, the
 scan's draft is used. Values the model added or changed carry
 `# model: <evidence>` comments and the header gains `# refined by <model>`;
 values it dropped from the scan's draft are listed under `removed`. The text
-report adds a `study:` line (`used <model>, N tokens` or `skipped: <reason>`),
+report adds a `study:` line (`used <model>, N tokens` or `skipped (<reason>)`),
 a list of what the model proposed, and its notes. Everything the model wrote
 passes redaction.
 
@@ -316,18 +316,21 @@ an interactive run asks; a headless run skips them with a warning and the
 study still runs. `--json` never prompts at all, the trust prompt included.
 A run without a study (`--no-llm`, `--dry-run`, or no model resolves) shows
 no trust prompt and needs no key, and `--trust-project` has no effect. It
-still reads settings, so a broken global or profile config fails even
-`--no-llm` with exit 2. A model that only the project config names counts
+still reads settings, so a settings file that cannot be read or parsed
+fails even `--no-llm` (exit 1), and an unknown profile or an invalid
+setting value fails it with exit 2. A model that only the project config names counts
 as resolved only after trust.
 
 #### AGENTS.md
 
-When the study returns an `AGENTS.md` draft, bootstrap shows the full text
-(with a diff for an existing file) and asks `write AGENTS.md? [y/N]` or
+When the study returns an `AGENTS.md` draft, bootstrap shows the text a yes
+would write (the whole file when new, the appended section for additions)
+and asks `write AGENTS.md? [y/N]` or
 `apply these additions to AGENTS.md? [y/N]`. Only `y` or `yes`, on a
-terminal and without `--json`, writes it. With no terminal, `--json` or
-`--dry-run`, nothing is written: the text is printed under a heading, or is
-in the `agents_md` JSON field.
+terminal and without `--json`, writes it. With no terminal or with `--json`,
+nothing is written: the text is printed under a heading, or is in the
+`agents_md` JSON field. For additions, the report (and `--json`) include
+the diff.
 
 - An existing `AGENTS.md` is never rewritten: the additions are appended
   under `## Added by jas bootstrap <date>`. The model's `new` or
@@ -362,8 +365,8 @@ cannot be resumed. A log that cannot be written prints
 `session_id: null`.
 
 Exit 0 on success and on every fallback, 2 on a usage error (a bad flag
-value, or a global or profile config that does not load), 1 when a file
-cannot be read or written (the message names the path), 130 on Ctrl-C.
+value, an unknown profile or an invalid setting value), 1 when a file or a
+settings file cannot be read or written (the message names the path), 130 on Ctrl-C.
 
 ## Chat
 
