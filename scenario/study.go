@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -24,6 +26,13 @@ import (
 const (
 	maxAgentsMDBytes = 16 << 10
 	maxToolDescRunes = 200
+	maxToolNameRunes = 32
+	// maxGlobRunes bounds protect paths and edit_check globs: both reach
+	// later system prompts through the scenario summary.
+	maxGlobRunes = 256
+	// maxGlobEntries bounds the directory entries a protect glob may read
+	// while looking for its first match.
+	maxGlobEntries = 100_000
 )
 
 // MaxSubmits is how many submit_draft calls a study allows.
@@ -287,6 +296,8 @@ func (s *Study) checkShape(a answer, root string) []string {
 	for i, ec := range a.EditCheck {
 		if strings.TrimSpace(ec.Glob) == "" || hasControl(ec.Glob) || !doublestar.ValidatePattern(ec.Glob) {
 			add("edit_check[%d].glob: %q is not a valid glob", i, ec.Glob)
+		} else if utf8.RuneCountInString(ec.Glob) > maxGlobRunes {
+			add("edit_check[%d].glob: at most %d characters", i, maxGlobRunes)
 		}
 	}
 	for i, pr := range a.Protect {
@@ -295,8 +306,8 @@ func (s *Study) checkShape(a answer, root string) []string {
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(a.Tools)) {
-		if !toolName.MatchString(name) {
-			add("tools.%s: name must match [a-z0-9_-]+", name)
+		if !toolName.MatchString(name) || utf8.RuneCountInString(name) > maxToolNameRunes {
+			add("tools.%s: name must match [a-z0-9_-]+, at most %d characters", name, maxToolNameRunes)
 		}
 		if d := a.Tools[name].Description; hasControl(d) || utf8.RuneCountInString(d) > maxToolDescRunes {
 			add("tools.%s.description: one line of at most %d characters, no control characters", name, maxToolDescRunes)
@@ -367,11 +378,18 @@ func (s *Study) checkCommands(a answer, p core.ExecPolicy) []string {
 	return probs
 }
 
-func hasControl(s string) bool { return strings.ContainsFunc(s, unicode.IsControl) }
+// isControl covers what can break a line or hide text on a terminal or in a
+// prompt: C0/C1 controls, format characters such as bidi overrides and
+// zero-width spaces, and the Unicode line and paragraph separators.
+func isControl(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029'
+}
+
+func hasControl(s string) bool { return strings.ContainsFunc(s, isControl) }
 
 func stripControl(s string) string {
 	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
+		if isControl(r) {
 			return -1
 		}
 		return r
@@ -379,13 +397,17 @@ func stripControl(s string) string {
 }
 
 // protectProblem is "" when path is a valid in-repo glob that is in the
-// stage-1 draft or whose non-glob prefix exists under root.
+// stage-1 draft or matches something under root. A glob must really match:
+// its non-glob prefix alone can be the repo root, which would let any text
+// after "**/" through to later prompts.
 func (s *Study) protectProblem(path, root string) string {
 	switch {
 	case blankPath(path):
 		return "must name a path or glob inside the repo"
 	case hasControl(path):
 		return "must not contain control characters or line breaks"
+	case utf8.RuneCountInString(path) > maxGlobRunes:
+		return fmt.Sprintf("is longer than %d characters", maxGlobRunes)
 	case !doublestar.ValidatePattern(path):
 		return "is not a valid glob"
 	case escapes(path):
@@ -393,13 +415,45 @@ func (s *Study) protectProblem(path, root string) string {
 	case slices.ContainsFunc(s.base.Draft.Protect, func(b sourced[string]) bool { return b.Value == path }):
 		return ""
 	}
-	prefix := path
-	if i := strings.IndexAny(path, "*?[{"); i >= 0 {
-		prefix = path[:max(strings.LastIndex(path[:i], "/"), 0)]
+	if !strings.ContainsAny(path, "*?[{") {
+		// Lstat: a symlink named in the repo exists even when its target does not.
+		if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(path))); err != nil {
+			return "matches nothing in the repo"
+		}
+		return ""
 	}
-	// Lstat: a symlink named in the repo exists even when its target does not.
-	if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(prefix))); err != nil {
-		return "matches nothing in the repo"
+	return globProblem(path, root, maxGlobEntries)
+}
+
+var errGlobHit = errors.New("glob matched")
+
+// globProblem looks for one match of pattern under root, reading at most
+// limit directory entries and never following symlinks out.
+func globProblem(pattern, root string, limit int) string {
+	fsys := &cappedFS{FS: os.DirFS(root), left: limit}
+	err := doublestar.GlobWalk(fsys, pattern, func(string, fs.DirEntry) error { return errGlobHit }, doublestar.WithNoFollow())
+	switch {
+	case errors.Is(err, errGlobHit):
+		return ""
+	case fsys.capped:
+		return fmt.Sprintf("matched nothing in the first %d entries of the repo", limit)
 	}
-	return ""
+	return "matches nothing in the repo"
+}
+
+// cappedFS stops reading directories once left entries have been read.
+type cappedFS struct {
+	fs.FS
+	left   int
+	capped bool
+}
+
+func (c *cappedFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	if c.left <= 0 {
+		c.capped = true
+		return nil, fs.ErrPermission
+	}
+	es, err := fs.ReadDir(c.FS, name)
+	c.left -= len(es)
+	return es, err
 }

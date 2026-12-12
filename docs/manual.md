@@ -271,15 +271,21 @@ jas checks the answer before using it:
   enough). jas re-reads that line itself. After trimming, dropping one
   leading `$ ` or `> ` and enclosing backticks, the command must appear on
   the line at token boundaries. A command already in the scan's draft needs
-  no evidence, except that an `approve: always` command is kept only for its
-  own tool name.
+  no evidence, except that an `approve: always` command needs none only
+  under its own tool name and is refused in `check` and `edit_check`. Under
+  any tool name it stays `approve: always`.
 - **Banned characters.** A model-added command may not contain `|`, `;`,
   `>`, `<`, a backtick, `$`, `&`, a carriage return or a newline. The one
   exception is `&&` in `check`, where each part is backed on its own; `&&`
   in an `edit_check` or `tools` command is rejected.
-- **Other values.** Types must be known, `protect` paths must exist (or
-  come from the scan), tool descriptions are capped, and `generated`
-  entries are never taken from the model: lockfiles stay as scanned.
+- **Other values.** Types must be known. Unless it comes from the scan, a
+  `protect` path must name an existing file or directory, and a `protect`
+  glob must match at least one (jas stops looking after 100,000 directory
+  entries and does not follow symlinks). `protect` paths and `edit_check`
+  globs are capped at 256 characters, tool names at 32 and tool
+  descriptions at 200, all with no control, format or line-separator
+  characters. `generated` entries are never taken from the model:
+  lockfiles stay as scanned.
 
 A rejected answer lists every problem and the model may submit once more. If
 the second answer is also rejected, or the study ends without an answer, the
@@ -288,7 +294,9 @@ scan's draft is used. Values the model added or changed carry
 values it dropped from the scan's draft are listed under `removed`. The text
 report adds a `study:` line (`used <model>, N tokens` or `skipped (<reason>)`),
 a list of what the model proposed, and its notes. Everything the model wrote
-passes redaction.
+passes redaction. Commands, globs and paths written to `scenario.yaml` are
+not redacted (they must work as written); only the report and `--json` show
+them redacted.
 
 When the study cannot finish, the report says why and the run still exits 0.
 `fallback_reason` is one of:

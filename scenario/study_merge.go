@@ -42,9 +42,13 @@ func (s *Study) merge(a answer) Draft {
 	for _, name := range slices.Sorted(maps.Keys(a.Tools)) {
 		t := a.Tools[name]
 		tool := Tool{Run: t.Run, Description: t.Description}
-		// A tool the user must approve stays approve-gated whatever the model proposes.
+		// A tool the user must approve stays approve-gated whatever the model
+		// proposes, and so does a gated run the model moves to another name.
 		if i := slices.IndexFunc(base.Tools, func(b sourced[namedTool]) bool { return b.Value.Name == name }); i >= 0 {
 			tool.Approve = base.Tools[i].Value.Tool.Approve
+		}
+		if len(s.gated[t.Run]) > 0 {
+			tool.Approve = approveAlways
 		}
 		tls = append(tls, sourced[namedTool]{Value: namedTool{name, tool}, Evidence: t.Evidence, Model: true})
 	}
