@@ -138,6 +138,16 @@ func TestBootstrap_DryRunImpliesNoLLM(t *testing.T) {
 	}
 }
 
+func TestBootstrap_DryRunWritesNoSessionLog(t *testing.T) {
+	home, _ := newBootstrapHome(t, "go-cli")
+	m, errOut := runBootstrapJSON(t, "--dry-run")
+	assert.Eq(t, m["session_id"], any(nil))
+	assert.Eq(t, errOut, "")
+	if _, err := os.Stat(filepath.Join(home, sessionsDir)); !os.IsNotExist(err) {
+		t.Errorf("--dry-run wrote under %s (err %v)", sessionsDir, err)
+	}
+}
+
 func TestBootstrap_NoModel(t *testing.T) {
 	_, repo := newBootstrapHome(t, "go-cli")
 	assert.NoErr(t, os.WriteFile(filepath.Join(repo, "AGENTS.md"), []byte("# notes\n"), 0o644))

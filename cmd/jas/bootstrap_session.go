@@ -37,8 +37,12 @@ type bootstrapLog struct {
 }
 
 // openBootstrapLog opens ~/.jas/sessions/<id>/events.jsonl. The id is ""
-// when the log could not be opened.
-func openBootstrapLog(e *env, root string) (*bootstrapLog, string) {
+// when the log could not be opened, and for a dry run, which promises to
+// write nothing.
+func openBootstrapLog(e *env, root string, dryRun bool) (*bootstrapLog, string) {
+	if dryRun {
+		return &bootstrapLog{events: nopEventLog{}, root: root}, ""
+	}
 	id := core.NewSessionID(time.Now().UTC())
 	l, err := core.OpenEventLog(dreamLogPath(e.home, id), nil, e.red.Redact)
 	if err != nil {

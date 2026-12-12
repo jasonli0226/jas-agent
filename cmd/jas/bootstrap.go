@@ -139,7 +139,7 @@ func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	log, sessionID := openBootstrapLog(e, root)
+	log, sessionID := openBootstrapLog(e, root, ba.dryRun)
 	defer log.close()
 	sr := studyResult{Draft: res.Draft, Reason: reason}
 	if reason == "" {

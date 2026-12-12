@@ -130,9 +130,10 @@ jas bootstrap --no-llm             # scan only, no model
 ```
 
 An existing scenario is never touched: the draft goes to
-`.jas/scenario.draft.yaml` with a diff. `jas bootstrap --json` calls the
-model when one is configured; use `--no-llm` or `--dry-run` in CI to keep the
-scan-only behavior.
+`.jas/scenario.draft.yaml` with a diff. `--json` changes only the output
+format: `jas bootstrap --json` calls the model when one is configured, so CI
+passes `--no-llm` or `--dry-run` to keep the scan-only behavior. `--dry-run`
+writes nothing, not even bootstrap's session log under `~/.jas`.
 
 **Done when:** a repeatable draft scenario appears, every command in it is
 one the repo has, and the next `jas` start asks for trust before it applies

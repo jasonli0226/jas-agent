@@ -208,9 +208,11 @@ network. When a model is configured, a short read-only
 [model study](#model-study) then refines the scan's draft and may propose an
 `AGENTS.md`.
 
-**Upgrade note.** `jas bootstrap` (and `jas bootstrap --json`) now runs a
-model study when a model is configured. Pass `--no-llm`, or `--dry-run`, to
-keep the scan-only behavior.
+**Upgrade note for CI.** `jas bootstrap` runs a model study whenever a model
+is configured, and `--json` changes only the output format: an existing
+`jas bootstrap --json` job now calls the model and spends tokens. Add
+`--no-llm` (or `--dry-run`) to keep the scan-only behavior. The `--json`
+report's `llm_used` and `fallback_reason` say whether the model ran.
 
 - **Read only, nothing run.** It reads marker files (`go.mod`,
   `package.json`, `pyproject.toml`, `requirements.txt`, `Cargo.toml`,
@@ -359,15 +361,16 @@ warnings, the diff when a scenario existed, and ends
 
 | flag | does |
 |---|---|
-| `--dry-run` | write nothing in the repo; the report also prints the draft. Implies `--no-llm` |
+| `--dry-run` | write nothing: no file in the repo and no session log; the report also prints the draft. Implies `--no-llm`, so there is no way to preview the model's draft without writing |
 | `--no-llm` | draft from the scan alone; no model is called and none needs to be configured |
 | `--trust-project` | load project context for the model study without asking; accepted and ignored when no study runs |
 | `--max-tokens N` | token cap for the model study (default 200000); a positive integer |
 | `--timeout D` | wall-clock cap for the model study (default 10m); a positive duration |
-| `--json` | print the report as one JSON object: `path` (file written, or that would be), `wrote_draft_file` (`true` when a scenario already existed and the draft was written to `.jas/scenario.draft.yaml`; always `false` with `--dry-run`), `dry_run`, `types` and `stacks` (`name`, `evidence`), `fields` (`check`, `edit_check`, `protect`, `generated`, `tools`, each `value`, `evidence` and `model_added`), `warnings`, `scenario_yaml`, `diff` (plain diff rows; `null` when no scenario existed), `llm_used`, `fallback_reason` (empty when the study was used; otherwise a value from the table above), `session_id` (`null` when the session log could not be written), `tokens`, `removed` (scan values the model dropped), `notes`, `provider_error`, `agents_md` (`null` when none; else `mode`, `text`, `diff`, `written`) |
+| `--json` | print the report as one JSON object: `path` (file written, or that would be), `wrote_draft_file` (`true` when a scenario already existed and the draft was written to `.jas/scenario.draft.yaml`; always `false` with `--dry-run`), `dry_run`, `types` and `stacks` (`name`, `evidence`), `fields` (`check`, `edit_check`, `protect`, `generated`, `tools`, each `value`, `evidence` and `model_added`), `warnings`, `scenario_yaml`, `diff` (plain diff rows; `null` when no scenario existed), `llm_used`, `fallback_reason` (empty when the study was used; otherwise a value from the table above), `session_id` (`null` with `--dry-run` or when the session log could not be written), `tokens`, `removed` (scan values the model dropped), `notes`, `provider_error`, `agents_md` (`null` when none; else `mode`, `text`, `diff`, `written`) |
 
-Every run writes its own session log under `~/.jas/sessions/<id>/`, even
-with `--no-llm` or `--dry-run`, ending with a `bootstrap_result` event.
+Every run except `--dry-run` writes its own session log under
+`~/.jas/sessions/<id>/`, even with `--no-llm`, ending with a
+`bootstrap_result` event.
 These logs are not listed by `jas sessions` or the chat's resume picker and
 cannot be resumed. A log that cannot be written prints
 `jas: bootstrap: session log not written: …` and the run goes on with
@@ -499,7 +502,7 @@ command still exits 0, the result carries an advisory line suggesting
 `set -o pipefail` (a plain text scan — a pipe inside quotes may hint too;
 `||` alone does not).
 
-A finished task's result (state, exit code, output tail) goes to the agent
+A finished task's result (state — `stopped` with its stop reason, such as `stopped (stopped-by-user)` — exit code, output tail) goes to the agent
 once: after the next tool results in the current turn, or else in front of
 your next message. When it finishes while the chat is idle, the
 `auto_continue_tasks` setting decides what happens first: `ask` (the
@@ -798,7 +801,7 @@ Docker recipes.
 | `shell` | run a command (`sh -c`; `cmd` on Windows), allowlisted env | `shell` |
 | `web_fetch`, `web_search` | fetch a page / search the web (only with `web_tools=true`). Results start with an untrusted label; the chat reviews them at `shell` and `mutating` ([Reviewing web results](#reviewing-web-results)) | — |
 | `project` | run a named command from the scenario's `tools` (only with scenario tools; see [Scenarios](#scenarios)) | `shell`; `approve: always` asks every time |
-| `task_shell` | start a command in the background (chat only): it returns at once with the task id; at most 4 run at a time, each with its own log (`~/.jas/sessions/<id>/tasks/<n>.log`). A finished task's result (state, exit code, output tail) goes to the agent once: after the next tool results in the current turn, or else at the start of your next message. Closing the session stops tasks still running | `shell` (shares `shell`'s grants) |
+| `task_shell` | start a command in the background (chat only): it returns at once with the task id; at most 4 run at a time, each with its own log (`~/.jas/sessions/<id>/tasks/<n>.log`). A finished task's result (state — `stopped` with its stop reason, such as `stopped (stopped-by-user)` — exit code, output tail) goes to the agent once: after the next tool results in the current turn, or else at the start of your next message. Closing the session stops tasks still running | `shell` (shares `shell`'s grants) |
 | `task_status` | list background tasks, or show one (chat only) | — |
 | `task_output` | read a background task's log so far (chat only) | — |
 | `task_stop` | stop a running background task (chat only) | `mutating` |
@@ -1395,7 +1398,7 @@ one bumps `v`.
 | `dream_applied` | `jas dream apply` changed memory: dream_id, counts |
 | `dream_discarded` | `jas dream discard` dropped a proposal: dream_id |
 | `dream_undone` | `jas dream undo` restored memory: dream_id |
-| `bootstrap_result` | jas bootstrap's result, the last event of its own session log: types, stacks, fields, path, wrote_draft_file, dry_run, llm_used (a `submit_draft` was accepted), fallback_reason (empty, or a value from the [`jas bootstrap`](#jas-bootstrap) table), model_added (count of `# model:` values), agents_md (`none`, `written`, `declined`, `not_written_headless`, `refused_symlink`) |
+| `bootstrap_result` | jas bootstrap's result, the last event of its own session log: types, stacks, fields, path, wrote_draft_file, dry_run (always false: a dry run writes no log), llm_used (a `submit_draft` was accepted), fallback_reason (empty, or a value from the [`jas bootstrap`](#jas-bootstrap) table), model_added (count of `# model:` values), agents_md (`none`, `written`, `declined`, `not_written_headless`, `refused_symlink`) |
 | `injected` | text added to a tool-results message: finished background task results in the chat (tasks: their ids); older builds' farm wrote it too |
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
 | `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), label (the command or the prompt's first line, redacted), by (`agent` \| `owner`), log (log or report file path) |

@@ -472,7 +472,7 @@ line. Stage 2: when a model is configured, a read-only study session
 (`read`, `ls`, `grep`, `submit_draft`) refines the draft, requires every
 model-added command to cite a repo line that documents it, and may draft
 `AGENTS.md`, written only after an interactive yes. `--no-llm` and
-`--dry-run` skip it, and every run logs `bootstrap_result` in its own
+`--dry-run` skip it, and every run but `--dry-run` logs `bootstrap_result` in its own
 session log. See the manual's `jas bootstrap` section and
 `docs/superpowers/specs/2026-12-12-bootstrap-study-design.md`.
 
