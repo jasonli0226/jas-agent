@@ -43,6 +43,10 @@ var errDenied = errors.New("path denied by policy")
 // reads the refusal as a wall rather than a spelling to fix (#340).
 const PolicyRetryHint = "this is not a syntax problem — do not retry with another spelling or tool"
 
+// IsDenied reports whether err is a path refused by the deny floor or the
+// policy's extra deny patterns.
+func IsDenied(err error) bool { return errors.Is(err, errDenied) }
+
 // IsPolicyRefusal reports whether err is a path refused by policy: outside
 // the project root, or under the deny floor.
 func IsPolicyRefusal(err error) bool {

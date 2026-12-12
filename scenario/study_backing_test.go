@@ -13,14 +13,20 @@ import (
 func TestCheckCommand(t *testing.T) {
 	dir := t.TempDir()
 	readme := filepath.Join(dir, "README.md")
-	assert.NoErr(t, os.WriteFile(readme, []byte("# x\r\n\n    $ npm test\r\nrun `make lint`\r\n"), 0o644))
+	assert.NoErr(t, os.WriteFile(readme, []byte("# x\r\n\n    $ npm test\r\nrun `make lint`\r\nmake e2e\r\nrm -rf ~/.cache/myproj\r\nmake clean-build-dir\r\nrun npm test now\r\n"), 0o644))
 	envPath := filepath.Join(dir, ".env")
 	assert.NoErr(t, os.WriteFile(envPath, []byte("npm test\n"), 0o644))
-	p := core.ExecPolicy{Root: dir}
+	outDir := t.TempDir()
+	outside := filepath.Join(outDir, "notes.md")
+	assert.NoErr(t, os.WriteFile(outside, []byte("npm test\n"), 0o644))
+	assert.NoErr(t, os.Symlink(outside, filepath.Join(dir, "link.md")))
+	root, err := filepath.EvalSymlinks(dir)
+	assert.NoErr(t, err)
+	p := core.ExecPolicy{Root: root, ReadRoots: []string{outDir}}
 	resolved, err := p.ResolveRead(readme)
 	assert.NoErr(t, err)
-	read := ReadSet{resolved: true, envPath: true}
-	known := map[string]bool{"go test ./...": true}
+	read := ReadSet{resolved: true, envPath: true, outside: true}
+	known := map[string]bool{"go test ./...": true, "go build ./...": true}
 
 	rows := []struct {
 		name     string
@@ -47,6 +53,15 @@ func TestCheckCommand(t *testing.T) {
 		{"and denied", "make lint && npm test", []string{"README.md:4", "README.md:3"}, false, "not allowed: &&"},
 		{"and allowed", "make lint && npm test", []string{"README.md:4", "README.md:3"}, true, ""},
 		{"and one cited", "make lint && npm test", []string{"README.md:4"}, true, "npm test"},
+		{"truncated rm", "rm -rf ~/", []string{"README.md:6"}, false, "is not on README.md:6"},
+		{"prefix of word", "make clean", []string{"README.md:7"}, false, "is not on README.md:7"},
+		{"mid line", "npm test", []string{"README.md:8"}, false, ""},
+		{"outside root absolute", "npm test", []string{outside + ":1"}, false, "outside the repo"},
+		{"symlink out", "npm test", []string{"link.md:1"}, false, "was not read"},
+		{"past end", "npm test", []string{"README.md:9"}, false, "past the end"},
+		{"dollar", "echo $HOME", []string{"README.md:3"}, false, "not allowed: $"},
+		{"known part", "go build ./... && go test ./... && make e2e", []string{"README.md:5"}, true, ""},
+		{"known part unbacked", "go build ./... && make e2e", nil, true, "make e2e"},
 		{"known", "go test ./...", nil, false, ""},
 		{"unknown no evidence", "npm test", nil, false, "no evidence"},
 	}
