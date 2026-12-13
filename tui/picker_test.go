@@ -75,6 +75,24 @@ func TestPicker_CtrlSSetsDefaultWhenEnabled(t *testing.T) {
 	assert.NotContains(t, ansi.Strip(plain.view(80)), "Ctrl+S")
 }
 
+func TestPicker_HintShowsSelectedDescUnderRows(t *testing.T) {
+	p := &picker{title: "commands", hint: true, items: []pickItem{
+		{label: "a-one", value: "1", desc: "first command"},
+		{label: "b-two", value: "2", desc: "second command"},
+	}}
+	view := ansi.Strip(p.view(80))
+	lines := strings.Split(view, "\n")
+	assert.NotContains(t, lines[1], "first command") // rows show names only
+	assert.NotContains(t, lines[1], "second command")
+	assert.Eq(t, len(lines), 4) // title + 2 rows + the selected desc
+
+	pickKey(p, "down")
+	assert.Contains(t, ansi.Strip(p.view(80)), "second command")
+
+	plain := &picker{title: "pick", items: []pickItem{{label: "m", value: "m", desc: "a desc"}}}
+	assert.NotContains(t, ansi.Strip(plain.view(80)), "\na desc") // beside-label column unchanged
+}
+
 func TestPicker_ViewShowsTenRowsAroundCursor(t *testing.T) {
 	var items []pickItem
 	for i := range 15 {

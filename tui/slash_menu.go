@@ -102,7 +102,7 @@ func (m *Model) slashMenu() *picker {
 		}
 		items = append(items, pickItem{label: n, value: n, desc: desc})
 	}
-	p := &picker{mark: "/", items: items, filter: v[1:]}
+	p := &picker{mark: "/", items: items, filter: v[1:], hint: true}
 	if m.slashFor == v {
 		p.cursor = min(m.slashCursor, len(p.visible())-1)
 	}

@@ -345,7 +345,8 @@ func TestChat_SlashMenuShowsDescriptions(t *testing.T) {
 	v := c.view()
 	assert.Contains(t, v, "› /allowed") // the cursor starts on the first row
 	assert.Contains(t, v, "/model")
-	assert.Contains(t, v, "switch model")
+	assert.Contains(t, v, "list and remove always grants") // the selected row's desc, under the menu
+	assert.NotContains(t, v, "switch model")               // unselected descs stay hidden
 }
 
 // Names starting with what is typed rank above names merely containing it.

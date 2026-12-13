@@ -25,6 +25,7 @@ type picker struct {
 	cursor     int                  // index into visible()
 	canDefault bool                 // Ctrl+S also offers the choice as a default
 	onDefault  func(string) tea.Cmd // what Ctrl+S runs on the highlighted value
+	hint       bool                 // show the selected item's desc on a line under the rows
 }
 
 type pickResult int
@@ -111,10 +112,13 @@ func (p *picker) rows(width int) string {
 			lead, st = "› ", boldStyle
 		}
 		row := st.Render(lead + p.mark + vis[i].label)
-		if d := vis[i].desc; d != "" {
+		if d := vis[i].desc; d != "" && !p.hint {
 			row += strings.Repeat(" ", pad-ansi.StringWidth(vis[i].label)+2) + dimStyle.Render(d)
 		}
 		lines = append(lines, ansi.Truncate(row, width, "…"))
+	}
+	if p.hint && p.cursor < len(vis) && vis[p.cursor].desc != "" {
+		lines = append(lines, dimStyle.Render("  "+vis[p.cursor].desc))
 	}
 	return strings.Join(lines, "\n")
 }
