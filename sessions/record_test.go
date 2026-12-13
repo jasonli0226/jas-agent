@@ -179,14 +179,23 @@ func TestHandle_HeartbeatAdvances(t *testing.T) {
 	dir := t.TempDir()
 	h := register(t, dir, "s1")
 	first, _ := sessions.List(dir, time.Now())
+	var later []sessions.Record
 	// Close, not just cancel: it waits out an in-flight write, whose temp
 	// file would otherwise make the TempDir cleanup fail.
 	defer func() { assert.NoErr(t, h.Close()) }()
 	h.StartEvery(context.Background(), 20*time.Millisecond)
-	time.Sleep(100 * time.Millisecond)
-	later, _ := sessions.List(dir, time.Now())
-	if !later[0].Heartbeat.After(first[0].Heartbeat) {
-		t.Fatal("heartbeat did not advance")
+	// Poll instead of sleeping a fixed span: on a loaded runner the ticker
+	// goroutine can miss a short window entirely.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		later, _ = sessions.List(dir, time.Now())
+		if len(later) > 0 && later[0].Heartbeat.After(first[0].Heartbeat) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("heartbeat did not advance")
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }
 
