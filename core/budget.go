@@ -192,6 +192,9 @@ func msgBytes(m providers.Message) int {
 	n := 0
 	for _, b := range m.Content {
 		n += len(b.Text) + len(b.Name) + len(b.Input)
+		if b.Redacted { // the encrypted thinking is prompt; a plain signature is not
+			n += len(b.Signature)
+		}
 	}
 	return n
 }

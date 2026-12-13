@@ -134,7 +134,12 @@ func encodeAnthropic(req Request, cache CacheMode) (body antRequest, carriesThin
 		body.OutputConfig = &antOutputConfig{Effort: "low"}
 	}
 	if carriesThinking || (body.OutputConfig != nil && req.ReasoningEffort != "off") {
-		body.Thinking = &antThinking{Type: "adaptive", Display: "summarized",
+		display := "summarized"
+		if req.ReasoningEffort == "off" {
+			// Sent only so carried blocks get drop_block; off streams no reasoning.
+			display = "omitted"
+		}
+		body.Thinking = &antThinking{Type: "adaptive", Display: display,
 			BlockBinding: antBlockBinding{PrefixMismatchBehavior: "drop_block"}}
 	}
 	return body, carriesThinking

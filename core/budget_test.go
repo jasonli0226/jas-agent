@@ -159,3 +159,13 @@ func TestPromptOverhead_SystemAndSchemas(t *testing.T) {
 	specs := []providers.ToolSpec{{Name: "read", Description: strings.Repeat("d", 96), Schema: json.RawMessage(strings.Repeat("s", 300))}}
 	assert.Eq(t, core.PromptOverhead(strings.Repeat("p", 400), specs), 200)
 }
+
+// Redacted thinking is encrypted model output sent back as prompt; its data
+// rides in Signature.
+func TestBudget_EstimateCountsRedactedThinking(t *testing.T) {
+	b := &core.Budget{Window: 100000}
+	msg := providers.Message{Role: providers.RoleAssistant, Content: []providers.ContentBlock{
+		{Type: providers.BlockThinking, Redacted: true, Signature: strings.Repeat("x", 4000)},
+	}}
+	assert.Eq(t, b.Count([]providers.Message{msg}), 1000)
+}

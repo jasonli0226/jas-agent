@@ -179,3 +179,40 @@ func TestEncodeAnthropic_EmptyThinkingKeepsField(t *testing.T) {
 		t.Fatalf("thinking block = %v, want an empty thinking field", blk)
 	}
 }
+
+// off keeps thinking blocks sendable (drop_block rides in the thinking
+// settings) but does not ask for summaries to stream.
+func TestEncodeAnthropic_OffWithThinkingBlocksOmitsDisplay(t *testing.T) {
+	req := Request{Model: "m", ReasoningEffort: "off", Messages: []Message{
+		userText("q"),
+		{Role: RoleAssistant, Content: []ContentBlock{{Type: BlockThinking, Signature: "sig", Origin: ThinkingOrigin(anthropicAPI, "m")}, {Type: BlockText, Text: "a"}}},
+		userText("more"),
+	}}
+	m, _ := encodeMap(t, req, CacheOff)
+	th := m["thinking"].(map[string]any)
+	if th["display"] != "omitted" || th["block_binding"].(map[string]any)["prefix_mismatch_behavior"] != "drop_block" {
+		t.Fatalf("thinking = %v", th)
+	}
+	if m["output_config"].(map[string]any)["effort"] != "low" {
+		t.Fatalf("output_config = %v", m["output_config"])
+	}
+}
+
+func TestEncodeAnthropic_AdjacentAssistantMerge(t *testing.T) {
+	req := Request{Model: "m", Messages: []Message{
+		userText("q"),
+		{Role: RoleAssistant, Content: []ContentBlock{{Type: BlockText, Text: "one"}}},
+		{Role: RoleAssistant, Content: []ContentBlock{{Type: BlockText, Text: "two"}}},
+		userText("more"),
+	}}
+	m, _ := encodeMap(t, req, CacheOff)
+	msgs := m["messages"].([]any)
+	if len(msgs) != 3 {
+		t.Fatalf("messages = %v, want user/assistant/user", msgs)
+	}
+	asst := msgs[1].(map[string]any)
+	content := asst["content"].([]any)
+	if asst["role"] != "assistant" || len(content) != 2 || content[0].(map[string]any)["text"] != "one" || content[1].(map[string]any)["text"] != "two" {
+		t.Fatalf("merged assistant = %v", asst)
+	}
+}
