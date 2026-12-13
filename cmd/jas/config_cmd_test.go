@@ -149,6 +149,32 @@ func TestCLI_AuthAnyProvider(t *testing.T) {
 	assert.NotContains(t, errOut, "providers: openrouter, ollama, custom")
 }
 
+func TestCLI_AuthAddWarnsOnUnknownProvider(t *testing.T) {
+	home := t.TempDir()
+	env := []string{"JAS_HOME=" + home}
+	_, errOut, code := runJas(t, env, "auth", "add", "openruter", "--env", "SOME_KEY")
+	assert.Eq(t, code, 0)
+	assert.Contains(t, errOut, `"openruter" is not a preset or a providers.openruter entry`)
+	for _, name := range []string{"deepseek", "my-vllm"} {
+		if name == "my-vllm" {
+			writeJSON(t, filepath.Join(home, "config.json"), `{"providers":{"my-vllm":{"base_url":"http://x/v1"}}}`)
+		}
+		_, errOut, code = runJas(t, env, "auth", "add", name, "--env", "SOME_KEY")
+		assert.Eq(t, code, 0)
+		assert.NotContains(t, errOut, "warning")
+	}
+}
+
+func TestConfig_ListShowsProviderAPI(t *testing.T) {
+	proj, home := t.TempDir(), t.TempDir()
+	writeJSON(t, filepath.Join(home, "config.json"), `{"providers":{"deepseek":{"api":"anthropic-messages"},"vllm":{"base_url":"http://x/v1"}}}`)
+	out, _, code := runJasIn(t, proj, []string{"JAS_HOME=" + home}, "config", "list")
+	assert.Eq(t, code, 0)
+	assert.Contains(t, out, "providers.deepseek.api  anthropic-messages  (global config)")
+	assert.NotContains(t, out, "providers.deepseek.base_url")
+	assert.Contains(t, out, "providers.vllm.base_url  http://x/v1  (global config)")
+}
+
 func TestCLI_KeylessCustomRunSendsNoAuthorization(t *testing.T) {
 	backend, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "keyless ok"}})
 	target, _ := url.Parse(backend)

@@ -193,6 +193,19 @@ func TestTrustDir(t *testing.T) {
 	assert.Eq(t, TrustDir(root, root, found), root)
 }
 
+func TestTrustDir_SymlinkedRootKeepsRootSpelling(t *testing.T) {
+	real := realDir(t)
+	root := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, root); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
+	app := filepath.Join(root, "app")
+	skillFile(t, filepath.Join(app, ".agents", "skills"), "web", "name: web\ndescription: d\n")
+	found, _ := Discover(ProjectSources(root, app), noDeny)
+	assert.Eq(t, TrustDir(root, app, found), app)
+	assert.Eq(t, TrustDir(root, root, found), root)
+}
+
 func TestDiscover_NestedFolders(t *testing.T) {
 	dir := realDir(t)
 	skillFile(t, filepath.Join(dir, "group"), "deep", "name: deep\ndescription: d\n")

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"golang.org/x/term"
@@ -240,29 +241,27 @@ func configList(layers settings.Layers) {
 		}
 		fmt.Printf("models.%s.context_window  %d  (%s)\n", n, w, src)
 	}
-	merged := layers.Merged()
-	for _, n := range merged.ProviderNames("") { // stored entries only: presets are skipped below
-		if n == settings.ProviderOpenRouter || n == settings.ProviderOllama || n == settings.ProviderCustom {
-			continue // presets without a stored entry
+	var providerKeys []string
+	for k := range eff {
+		if strings.HasPrefix(k, "providers.") {
+			providerKeys = append(providerKeys, k)
 		}
-		p, ok := merged.Providers[n]
-		if !ok {
+	}
+	slices.Sort(providerKeys)
+	for _, k := range providerKeys {
+		v := eff[k]
+		if v.Raw == "" {
+			fmt.Printf("%s  (empty)  (%s)\n", k, v.Source)
 			continue
 		}
-		src := settings.SourceFile
-		if _, ok := layers.Local.Providers[n]; ok {
-			src = settings.SourceLocal
-		} else if _, ok := layers.Project.Providers[n]; ok {
-			src = settings.SourceProject
-		}
-		fmt.Printf("providers.%s.base_url  %s  (%s)\n", n, p.BaseURL, src)
+		fmt.Printf("%s  %s  (%s)\n", k, v.Raw, v.Source)
 	}
 }
 
 // configInit is the interactive onboarding: provider, key, default model.
 func configInit(path, home string, file settings.File) error {
 	in := bufio.NewReader(os.Stdin)
-	provider, err := prompt(in, "Provider (openrouter|ollama|custom)", "openrouter")
+	provider, err := prompt(in, "Provider ("+strings.Join(settings.PresetNames(), "|")+")", "openrouter")
 	if err != nil {
 		return err
 	}

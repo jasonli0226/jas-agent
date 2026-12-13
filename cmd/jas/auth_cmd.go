@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/settings"
 )
 
@@ -43,6 +44,9 @@ func authCmd(args []string) error {
 		provider, envName, err := parseAuthArgs(args)
 		if err != nil {
 			return err
+		}
+		if args[0] == "add" {
+			warnUnknownProvider(home, provider)
 		}
 		return authMutate(args[0], path, provider, envName)
 	}
@@ -116,4 +120,26 @@ func authMutate(op, path, provider, envName string) error {
 		return usageErr("empty key")
 	}
 	return settings.AuthRotate(path, provider, key, os.Getenv)
+}
+
+// warnUnknownProvider flags a name that is neither a preset nor a stored
+// providers.<name> entry, since no provider would ever read its key.
+func warnUnknownProvider(home, provider string) {
+	if _, ok := settings.LookupPreset(provider); ok {
+		return
+	}
+	root := ""
+	if cwd, err := os.Getwd(); err == nil {
+		root = core.FindRoot(cwd)
+	}
+	layers, err := settings.LoadLayers(home, root)
+	if err != nil {
+		return
+	}
+	for _, f := range []settings.File{layers.Global, layers.Project, layers.Local} {
+		if _, ok := f.Providers[provider]; ok {
+			return
+		}
+	}
+	fmt.Fprintf(os.Stderr, "warning: %q is not a preset or a providers.%s entry; no provider will use this key until one is configured\n", provider, provider)
 }

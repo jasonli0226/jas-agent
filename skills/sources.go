@@ -31,13 +31,26 @@ func TrustDir(root, start string, found []Skill) string {
 		if dir == confine {
 			break
 		}
+		agents := resolved(filepath.Join(dir, ".agents", "skills"))
+		claude := resolved(filepath.Join(dir, ".claude", "skills"))
 		for _, s := range found {
-			if within(resolved(filepath.Join(dir, ".agents", "skills")), s.Dir) || within(resolved(filepath.Join(dir, ".claude", "skills")), s.Dir) {
-				return dir
+			if within(agents, s.Dir) || within(claude, s.Dir) {
+				return rootRelative(root, confine, dir)
 			}
 		}
 	}
 	return root
+}
+
+// rootRelative re-bases dir, a path under the resolved confine, onto root as
+// given, so trust keys keep root's spelling whether or not a subfolder
+// matched (a symlinked root would otherwise key one repo two ways).
+func rootRelative(root, confine, dir string) string {
+	rel, err := filepath.Rel(confine, dir)
+	if err != nil {
+		return dir
+	}
+	return filepath.Join(root, rel)
 }
 
 // foldersUp lists start and each parent up to and including root, or just

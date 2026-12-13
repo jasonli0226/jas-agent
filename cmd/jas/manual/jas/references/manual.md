@@ -147,7 +147,8 @@ jas auth rotate <provider>             # replace a stored key
 | `--env NAME` | store a reference to the env var `NAME` instead of the key |
 
 `<provider>` is any provider name: a preset ([Providers and
-models](#providers-and-models)) or a `providers.<name>` entry. Keys live in
+models](#providers-and-models)) or a `providers.<name>` entry; `add` warns
+when the name is neither, since no provider would read that key. Keys live in
 `~/.jas/auth.json` (mode 0600). With `JAS_NO_PLAINTEXT_KEYS=1`, jas refuses
 to store a literal key; only `--env` references are accepted. `list` also
 shows each preset whose key variable is set and that has no stored entry
