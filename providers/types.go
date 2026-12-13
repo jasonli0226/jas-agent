@@ -94,3 +94,15 @@ type StreamEvent struct {
 type Provider interface {
 	Stream(ctx context.Context, req Request) (<-chan StreamEvent, <-chan error)
 }
+
+// Rejecter is a Provider that remembers refusals: efforts to stop sending,
+// and a callback for when the endpoint refuses a model or effort.
+type Rejecter interface {
+	SkipEffort(model, effort string)
+	SetOnReject(func(kind RejectKind, model, effort, reason string))
+}
+
+// ModelLister is a Provider that can list the model ids its endpoint serves.
+type ModelLister interface {
+	Models(ctx context.Context) ([]string, error)
+}

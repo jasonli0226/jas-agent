@@ -180,3 +180,24 @@ func TestOpenAI_ModelsHTTPError(t *testing.T) {
 		t.Fatalf("err = %v, want a redacted error", err)
 	}
 }
+
+func TestOpenAI_ImplementsOptionalInterfaces(t *testing.T) {
+	var _ Rejecter = (*OpenAI)(nil)
+	var _ ModelLister = (*OpenAI)(nil)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"message":"x is not a valid model ID","code":400}}`))
+	}))
+	defer srv.Close()
+	var r Rejecter = newOpenAI(srv.URL)
+	var calls []rejectCall
+	r.SetOnReject(func(kind RejectKind, model, effort, reason string) {
+		calls = append(calls, rejectCall{kind, model, effort, reason})
+	})
+	if _, err := streamAll(t, r.(*OpenAI)); err == nil {
+		t.Fatal("want an error")
+	}
+	if len(calls) != 1 || calls[0].kind != RejectModel {
+		t.Fatalf("SetOnReject calls = %+v, want one model reject", calls)
+	}
+}

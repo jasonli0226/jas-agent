@@ -78,6 +78,11 @@ func (o *OpenAI) SkipEffort(model, effort string) {
 	o.noEffort[[2]string{model, effort}] = true
 }
 
+// SetOnReject sets OnReject, for callers that hold the adapter as a Rejecter.
+func (o *OpenAI) SetOnReject(f func(kind RejectKind, model, effort, reason string)) {
+	o.OnReject = f
+}
+
 func (o *OpenAI) effortSkipped(model, effort string) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
