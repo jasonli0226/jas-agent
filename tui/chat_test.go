@@ -739,7 +739,7 @@ func TestChat_EscClosesApprovalPrompt(t *testing.T) {
 func TestChat_QueuedTextSurvivesApproval(t *testing.T) {
 	release := make(chan struct{})
 	b := newTestBackend(t,
-		fake.Turn{Calls: []fake.Call{{Name: "shell", Args: string(shellArgs("make"))}}, OnEmit: func() { <-release }},
+		fake.Turn{Calls: []fake.Call{{Name: "shell", Args: string(shellArgs("echo hi"))}}, OnEmit: func() { <-release }},
 		fake.Turn{Text: "ok"})
 	c := newTestChatOpts(t, b, Options{Level: core.ShellOnly})
 	c.submit("go")
