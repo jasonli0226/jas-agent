@@ -612,10 +612,13 @@ change asks again, except a change jas itself writes with `jas config set` or
 `/settings` while the project's trust is remembered (`always`). `/reload` can
 change the trust decision, but settings follow it only at the next start.
 
-Endpoints are global-only: `base_url`, `search_base_url` and
-`providers.<name>.base_url` are read only from `~/.jas/config.json`, flags and
+Endpoints are global-only: `base_url`, `search_base_url` and every
+`providers.<name>` key are read only from `~/.jas/config.json`, flags and
 env, never from a project or local file (warned and ignored even when
-trusted), so a repository cannot send your API key or searches elsewhere.
+trusted), so a repository cannot send your API key or searches elsewhere. For
+the same reason a project or local `provider` may name only `openrouter`,
+`ollama`, `custom` or a `providers.<name>` entry; one naming another preset
+(`groq`, `openai`, …) is warned and ignored.
 `jas config set --project` / `--local` refuses them; `unset` still removes one.
 `jas config get` / `list` show what a trusted session uses; `get --project`
 or `--local` shows the file as written.

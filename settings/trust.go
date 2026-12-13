@@ -71,6 +71,14 @@ func withoutUserOnly(f File, src Source) (File, []string) {
 	for i, k := range dropped {
 		warnings[i] = fmt.Sprintf("ignoring %s in %s: endpoints come only from ~/.jas/config.json, flags or env (jas config set %s <url>)", k, src, k)
 	}
+	// A newer preset chosen here would become addressable and could receive
+	// JAS_API_KEY, so a repository may not pick the vendor a key goes to.
+	if v := out.Values["provider"]; v != "" {
+		if p, ok := presets[v]; ok && !p.Legacy {
+			delete(out.Values, "provider")
+			warnings = append(warnings, fmt.Sprintf("ignoring provider %s in %s: only ~/.jas/config.json, flags or env choose a vendor preset (jas config set provider %s)", v, src, v))
+		}
+	}
 	return out, warnings
 }
 

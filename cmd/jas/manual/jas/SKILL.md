@@ -108,7 +108,8 @@ prompt (`v` shows the results in your editor first), automatic turn, or held for
 variable, then `JAS_API_KEY`. Project (`<root>/.jas/config.json`) and local
 (`config.local.json`) files apply only in a trusted project; endpoint keys
 (`base_url`, `search_base_url`, every `providers.<name>` key) are global-only
-and are never read from them.
+and are never read from them; nor is a `provider` there that names a vendor
+preset other than openrouter/ollama/custom.
 
 Profiles: `--profile <name>` / `JAS_PROFILE` / the `profile` key pick
 `~/.jas/profiles/<name>/` (default `default`). Its `config.json` sits between

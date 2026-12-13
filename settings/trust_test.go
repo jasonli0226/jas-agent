@@ -91,3 +91,20 @@ func TestCheckWriteScope_ProfileRefusesForbiddenKeys(t *testing.T) {
 		t.Errorf("model refused: %v", err)
 	}
 }
+
+func TestForProject_DropsProjectProviderNamingNewerPreset(t *testing.T) {
+	l := Layers{
+		Project: File{Values: map[string]string{"provider": "groq"}},
+		Local:   File{Values: map[string]string{"provider": "openrouter"}},
+	}
+	got, warnings := l.ForProject(true)
+	if _, ok := got.Project.Values["provider"]; ok {
+		t.Fatal("a project file must not pick a newer preset")
+	}
+	if got.Local.Values["provider"] != "openrouter" {
+		t.Fatal("a legacy preset stays allowed")
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "provider groq") {
+		t.Fatalf("warnings = %q", warnings)
+	}
+}
