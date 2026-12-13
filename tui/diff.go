@@ -33,7 +33,7 @@ func renderDiff(d *core.Diff, width, maxLines int) []string {
 				break
 			}
 			if i > 0 && j == 0 {
-				out = append(out, dimStyle.Render(cutRow(diffSep, width)))
+				out = append(out, dimStyle.Render(cutRow(diffSep+" "+hunkHeader(h), width)))
 			}
 			out = append(out, diffRow(l, width))
 			shown++
@@ -46,6 +46,34 @@ func renderDiff(d *core.Diff, width, maxLines int) []string {
 		out = append(out, dimStyle.Render(cutRow("… diff truncated", width)))
 	}
 	return out
+}
+
+// hunkHeader is h's unified-diff range, "@@ -40,6 +41,9 @@". A side with no
+// lines is left out: the hunk does not carry the position to anchor it.
+func hunkHeader(h []core.DiffLine) string {
+	oldAt, oldN, newAt, newN := 0, 0, 0, 0
+	for _, l := range h {
+		if l.Kind != "+" {
+			if oldN == 0 {
+				oldAt = l.Old
+			}
+			oldN++
+		}
+		if l.Kind != "-" {
+			if newN == 0 {
+				newAt = l.New
+			}
+			newN++
+		}
+	}
+	head := "@@"
+	if oldN > 0 {
+		head += fmt.Sprintf(" -%d,%d", oldAt, oldN)
+	}
+	if newN > 0 {
+		head += fmt.Sprintf(" +%d,%d", newAt, newN)
+	}
+	return head + " @@"
 }
 
 func cutRow(s string, width int) string {

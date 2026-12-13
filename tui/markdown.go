@@ -6,6 +6,8 @@ import (
 	"unicode"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 const fence = "```"
@@ -121,7 +123,7 @@ func (m *mdStream) Flush() (string, bool) {
 func renderBlock(raw string, width int) string {
 	lines := strings.Split(raw, "\n")
 	if isFence(lines[0]) {
-		return renderCode(lines)
+		return renderCode(lines, width)
 	}
 	out := make([]string, 0, len(lines))
 	inItem := false
@@ -169,20 +171,37 @@ func bold(s string) string {
 	})
 }
 
-// renderCode shows a fenced block pi-style: dim fence lines around the code,
-// which is indented and highlighted. A block cut off before its closing
-// fence still gets one.
-func renderCode(lines []string) string {
+// renderCode shows a fenced block between dim rules, the opening one naming
+// the language, with the code indented and highlighted. The rules replace
+// the fence lines, so copying the code lines copies only code. A block cut
+// off before its closing fence still gets its closing rule.
+func renderCode(lines []string, width int) string {
 	body := lines[1:]
 	if n := len(body); n > 0 && isClosingFence(body[n-1]) {
 		body = body[:n-1]
 	}
+	lang := core.Sanitize(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[0]), fence)))
 	out := make([]string, 0, len(body)+2)
-	out = append(out, fenceStyle.Render(strings.TrimSpace(lines[0])))
+	out = append(out, fenceStyle.Render(codeRule(lang, width)))
 	for _, l := range body {
 		out = append(out, hangIndent+highlight(strings.ReplaceAll(l, "\t", "    ")))
 	}
-	return strings.Join(append(out, fenceStyle.Render(fence)), "\n")
+	return strings.Join(append(out, fenceStyle.Render(codeRule("", width))), "\n")
+}
+
+// codeRuleWidth is a code block rule's length when the width is unknown.
+const codeRuleWidth = 24
+
+// codeRule is a rule width cells long, "── go ─────" when lang is set.
+func codeRule(lang string, width int) string {
+	if width <= 0 {
+		width = codeRuleWidth
+	}
+	head := ""
+	if lang != "" {
+		head = ansi.Truncate("── "+lang+" ", width, "… ")
+	}
+	return head + strings.Repeat("─", max(width-ansi.StringWidth(head), 0))
 }
 
 // keywords is a union of common Go, JS/TS, Python, Rust and shell keywords;

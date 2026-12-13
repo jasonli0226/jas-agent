@@ -23,6 +23,8 @@ const (
 	hintExpand   = "expand"
 	hintWindow   = "window"
 	hintResume   = "resume"
+	hintFailed   = "failed"     // a run ended on an error
+	hintToolErr  = "tool_error" // a tool failed with more than one line
 )
 
 const (
@@ -65,6 +67,9 @@ func (m *Model) tipRunEnd(res core.TurnResult, restored bool) {
 	if restored {
 		m.tip(hintRestored, "queued text is back in the input · Enter sends it, Ctrl+C clears it")
 	}
+	if res.Status == "failed" {
+		m.tip(hintFailed, "run failed · send continue to retry, or Up to edit and resend")
+	}
 	if res.Code == core.ExitTurnCap && !strings.HasPrefix(res.Reason, core.StuckPrefix) {
 		m.tip(hintTurnCap, "turn cap reached · /settings max_turns 100 raises it")
 	}
@@ -91,6 +96,9 @@ func (m *Model) tipToolResult(status string) {
 	}
 	if m.denials >= hintDenialRun {
 		m.tip(hintDenials, "at the prompt, type why instead of n · the model reads it and changes course")
+	}
+	if status == "error" && outputLines(m.lastTool.Output) > 1 {
+		m.tip(hintToolErr, "the row shows the first error line · Ctrl+O shows all of it")
 	}
 	if previewTools(m.lastTool.Tool) && outputLines(m.lastTool.Output) > transcriptPreviewLines {
 		m.tip(hintExpand, "Ctrl+O expands the latest tool output")

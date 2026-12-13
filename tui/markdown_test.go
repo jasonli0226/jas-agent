@@ -2,7 +2,9 @@ package tui
 
 import (
 	"regexp"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -37,14 +39,17 @@ func TestMarkdown_FenceHoldsBlankLines(t *testing.T) {
 	out := ansi.Strip(renderBlock(got[0], 0))
 	assert.Contains(t, out, "a")
 	assert.Contains(t, out, "b")
-	assert.Contains(t, out, "```go")
+	assert.Contains(t, out, "── go ─")
 }
 
 func TestMarkdown_CodeBlockFencesAndIndent(t *testing.T) {
 	out := ansi.Strip(renderBlock("```go\nfunc main() {\n\treturn 42\n}\n```", 0))
-	assert.Eq(t, out, "```go\n  func main() {\n      return 42\n  }\n```")
-	// A block cut off before its closing fence still gets one.
-	assert.Eq(t, ansi.Strip(renderBlock("```\nx", 0)), "```\n  x\n```")
+	rule := strings.Repeat("─", codeRuleWidth)
+	assert.Eq(t, out, "── go "+strings.Repeat("─", codeRuleWidth-6)+"\n  func main() {\n      return 42\n  }\n"+rule)
+	// A block cut off before its closing fence still gets its closing rule.
+	assert.Eq(t, ansi.Strip(renderBlock("```\nx", 0)), rule+"\n  x\n"+rule)
+	out = ansi.Strip(renderBlock("```python\nx\n```", 30))
+	assert.Eq(t, strings.Split(out, "\n")[0], "── python "+strings.Repeat("─", 20))
 }
 
 func TestMarkdown_InlineCode(t *testing.T) {
@@ -95,4 +100,17 @@ func TestMarkdown_StripsControlChars(t *testing.T) {
 	// The agent marker is jas-styled; the model's ESC must not survive.
 	assert.NotContains(t, got[0], "\x1b[2J")
 	assert.Eq(t, ansi.Strip(got[0]), "● a[2Jb")
+}
+
+// On a wide terminal agent text wraps at readingWidth, not the full width
+// (#401).
+func TestTranscript_CapsReadingColumn(t *testing.T) {
+	tr := &Transcript{Width: 200}
+	got := tr.Text(strings.Repeat("word ", 60)+"\n\n", time.Now())
+	assert.Eq(t, len(got) > 0, true)
+	lines := strings.Split(ansi.Strip(strings.Join(got, "\n")), "\n")
+	assert.Eq(t, len(lines) > 1, true)
+	for _, l := range lines {
+		assert.Eq(t, ansi.StringWidth(l) <= readingWidth, true)
+	}
 }

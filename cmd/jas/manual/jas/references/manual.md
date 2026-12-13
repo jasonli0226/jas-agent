@@ -388,6 +388,10 @@ settings file cannot be read or written (the message names the path), 130 on Ctr
 ## Chat
 
 The chat prints into your terminal's scrollback (no full-screen mode).
+Agent text wraps at 100 columns on wider terminals (the user prompt, tool
+rows and diffs stay full width); a fenced code block shows between dim rules,
+the opening one naming its language (`── go ───`), and an edit diff with more
+than one hunk heads each later hunk with its range (`⋮ @@ -40,3 +41,4 @@`).
 Under the input, a status line shows the folder and git branch, the context
 left (`75% left`, coloured as it nears compaction), the active profile, model,
 approval level, token counts (`↑2.5M (1.9M cached) ↓12k`: prompt tokens sent,
@@ -580,6 +584,8 @@ from the next start).
 | the first approval prompt | what `y`, `a`/`always` and free text do (a prompt that cannot offer `always` teaches `y` and free text only) |
 | three tool calls denied in a row | type why instead of `n` |
 | a shell/grep/ls output is cut on screen | Ctrl+O expands it |
+| a tool fails with a multi-line error | Ctrl+O shows all of it (the row shows the first line) |
+| a run fails (provider or network error) | send `continue` to retry, or Up to edit and resend |
 | the model's context window is a guess | `/settings models.<id>.context_window <n>` |
 | a fresh chat in a project with earlier sessions | `/resume` or `jas --continue` |
 

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -131,4 +132,20 @@ func TestHints_LongToolOutput(t *testing.T) {
 func TestRunNotice_OutputCapSaysHowToRaiseIt(t *testing.T) {
 	got := runNotice(core.TurnResult{Status: "output_cap", Code: core.ExitOutputCap, Reason: "reply cut off at max_output_tokens (16000)"})
 	assert.Eq(t, got, "reply cut off at max_output_tokens (16000); raise it with /settings max_output_tokens")
+}
+
+// A failed run and a multi-line tool error each point at the next step
+// (#396).
+func TestHints_FailuresOfferNextStep(t *testing.T) {
+	c := newTestChatOpts(t, newTestBackend(t, fake.Turn{Err: errors.New("boom")}), hintsOn())
+	c.submit("go")
+	c.pump()
+	assert.Contains(t, c.statusHint(), "send continue to retry")
+
+	c = newTestChatOpts(t, newTestBackend(t), hintsOn())
+	c.update(eventMsg{gen: c.m.gen, typ: core.EvToolStarted, data: map[string]any{
+		"call_id": "c", "tool": "shell", "args": map[string]any{"command": "make"}}})
+	c.update(eventMsg{gen: c.m.gen, typ: core.EvToolResult, data: map[string]any{
+		"call_id": "c", "tool": "shell", "status": "error", "output": "exit 2\nmain.go:3: undefined: x"}})
+	assert.Contains(t, c.statusHint(), "Ctrl+O shows all of it")
 }

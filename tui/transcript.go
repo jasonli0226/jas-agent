@@ -277,7 +277,7 @@ func (t *Transcript) Live() string {
 		}
 	}
 	if p := t.text.Pending(); strings.TrimSpace(p) != "" {
-		block := hang(renderBlock(p, t.contentWidth()), t.nextAgentPrefix(), t.Width)
+		block := hang(renderBlock(p, t.contentWidth()), t.nextAgentPrefix(), t.readWidth())
 		if len(parts) == 0 && t.paragraphGap() {
 			block = "\n" + block
 		}
@@ -340,7 +340,7 @@ func (t *Transcript) agentBlock(raw string) []string {
 	out = append(out, t.enter(roleAgent)...)
 	prefix := t.nextAgentPrefix()
 	t.marked = true
-	return append(out, hang(renderBlock(raw, t.contentWidth()), prefix, t.Width))
+	return append(out, hang(renderBlock(raw, t.contentWidth()), prefix, t.readWidth()))
 }
 
 // paragraphGap reports whether the next agent block follows an earlier block
@@ -354,9 +354,23 @@ func (t *Transcript) nextAgentPrefix() string {
 	return assistantStyle.Render(agentMarker)
 }
 
+// readingWidth caps the agent text column on wide terminals: long lines
+// are hard to read. Bands (the user prompt, tool rows, diffs) stay full
+// width.
+const readingWidth = 100
+
+// readWidth is the terminal width capped at readingWidth; 0 (unknown)
+// stays 0, which means no wrap.
+func (t *Transcript) readWidth() int {
+	if t.Width <= 0 {
+		return t.Width
+	}
+	return min(t.Width, readingWidth)
+}
+
 // contentWidth is the width left for an agent block under its marker
 // (0 = unknown, no limit).
-func (t *Transcript) contentWidth() int { return max(t.Width-len(hangIndent), 0) }
+func (t *Transcript) contentWidth() int { return max(t.readWidth()-len(hangIndent), 0) }
 
 // hang prefixes the first line of block with first and indents the rest,
 // wrapping to width first so wrapped rows stay under the marker too.

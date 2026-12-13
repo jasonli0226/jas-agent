@@ -49,7 +49,7 @@ func TestRenderDiff_HunkSeparator(t *testing.T) {
 		{{Kind: " ", Old: 1, New: 1, Text: "a"}},
 		{{Kind: " ", Old: 9, New: 9, Text: "b"}},
 	}}
-	eqStrings(t, plainRows(renderDiff(d, 40, 0)), []string{"     1   a", "  ⋮", "     9   b"})
+	eqStrings(t, plainRows(renderDiff(d, 40, 0)), []string{"     1   a", "  ⋮ @@ -9,1 +9,1 @@", "     9   b"})
 }
 
 func TestRenderDiff_CapsLines(t *testing.T) {
@@ -91,4 +91,14 @@ func TestRenderDiff_WideRunesPadToCells(t *testing.T) {
 		assert.Eq(t, ansi.StringWidth(ansi.Strip(r)) <= 20, true)
 		assert.Eq(t, ansi.StringWidth(ansi.Strip(r)), 20) // the band fills the row
 	}
+}
+
+// A hunk header between hunks gives each side's range; a side the hunk has
+// no lines on is left out (#402).
+func TestHunkHeader(t *testing.T) {
+	assert.Eq(t, hunkHeader([]core.DiffLine{
+		{Kind: " ", Old: 40, New: 41}, {Kind: "-", Old: 41}, {Kind: "+", New: 42}, {Kind: "+", New: 43}, {Kind: " ", Old: 42, New: 44},
+	}), "@@ -40,3 +41,4 @@")
+	assert.Eq(t, hunkHeader([]core.DiffLine{{Kind: "+", New: 7}, {Kind: "+", New: 8}}), "@@ +7,2 @@")
+	assert.Eq(t, hunkHeader([]core.DiffLine{{Kind: "-", Old: 3}}), "@@ -3,1 @@")
 }
