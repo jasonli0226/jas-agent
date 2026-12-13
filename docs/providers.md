@@ -141,7 +141,8 @@ The adapter sends `x-api-key` and `anthropic-version: 2023-06-01`, and
 `max_tokens` 32000 when `max_output_tokens` is 0. `reasoning_effort`
 `low`/`medium`/`high` becomes `output_config.effort` with adaptive thinking
 shown as reasoning; `off` sends effort `low`, because current Claude models
-cannot turn thinking off. Thinking blocks are kept in history and sent back
+cannot turn thinking off (and when the history carries thinking blocks, the
+adaptive thinking settings are still sent, since `drop_block` lives there). Thinking blocks are kept in history and sent back
 to the model that made them, with the `thinking-binding-controls-2026-08-01`
 beta set to drop a block when jas's elision or compaction has changed the
 conversation since. With `prompt_cache` `auto` or `on`, the system prompt

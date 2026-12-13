@@ -102,18 +102,41 @@ func (a *Anthropic) post(ctx context.Context, req Request) (*http.Response, erro
 	case antModelRejected(herr):
 		a.reject(RejectModel, req.Model, req.ReasoningEffort, herr.Body)
 	case req.ReasoningEffort != "" && antEffortRejected(herr):
-		a.reject(RejectEffort, req.Model, req.ReasoningEffort, herr.Body)
-		a.SkipEffort(req.Model, req.ReasoningEffort)
-		req.ReasoningEffort = ""
-		return a.postOnce(ctx, withoutThinking(req))
-	case antBadThinking(herr) && carriesThinking(req):
-		// The API will not take these thinking blocks back (altered, edited,
-		// or out of shape); its advice is to resend without them. Not an
-		// effort refusal, so the effort stays.
-		a.refuseThinking(origin)
-		return a.postOnce(ctx, withoutThinking(req))
+		effort := req.ReasoningEffort
+		req.ReasoningEffort = "" // thinking blocks stay: they still get drop_block
+		resp, rerr := a.postOnce(ctx, req)
+		if rerr == nil { // only now is the effort known to be the cause
+			a.reject(RejectEffort, req.Model, effort, herr.Body)
+			a.SkipEffort(req.Model, effort)
+		}
+		return resp, rerr
+	case antBadThinking(herr):
+		return a.retryThinking(ctx, req, origin, err)
 	}
 	return resp, err
+}
+
+// retryThinking answers a 400 about thinking (a block the API will not
+// take back, or a turn the thinking settings do not fit): resend without
+// the blocks, as the API advises, then if that is still refused, without
+// the thinking settings too. Neither is an effort refusal, so nothing is
+// recorded; refused blocks are left out of later requests.
+func (a *Anthropic) retryThinking(ctx context.Context, req Request, origin string, err error) (*http.Response, error) {
+	if carriesThinking(req) {
+		a.refuseThinking(origin)
+		req = withoutThinking(req)
+		resp, rerr := a.postOnce(ctx, req)
+		var herr *HTTPError
+		if rerr == nil || !errors.As(rerr, &herr) || !antBadThinking(herr) {
+			return resp, rerr
+		}
+		err = rerr
+	}
+	if req.ReasoningEffort == "" {
+		return nil, err
+	}
+	req.ReasoningEffort = ""
+	return a.postOnce(ctx, req)
 }
 
 func (a *Anthropic) thinkingRefused(origin string) bool {
@@ -211,12 +234,11 @@ func antBadThinking(e *HTTPError) bool {
 	return e.Status == http.StatusBadRequest && strings.Contains(strings.ToLower(e.Body), "thinking")
 }
 
-// antEffortRejected: a 400 that refuses the effort setting or adaptive
-// thinking, which jas sends with it.
+// antEffortRejected: a 400 that names the effort field jas sent.
 func antEffortRejected(e *HTTPError) bool {
 	if e.Status != http.StatusBadRequest {
 		return false
 	}
 	b := strings.ToLower(e.Body)
-	return strings.Contains(b, "effort") || strings.Contains(b, "output_config") || strings.Contains(b, "adaptive")
+	return strings.Contains(b, "effort") || strings.Contains(b, "output_config")
 }

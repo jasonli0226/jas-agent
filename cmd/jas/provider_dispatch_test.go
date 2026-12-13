@@ -130,3 +130,19 @@ func TestRun_SessionStartedHasAPI(t *testing.T) {
 	}
 	t.Fatal("no session_started event")
 }
+
+// A config from a newer jas may name an api this one does not know; commands
+// that call no model must still run.
+func TestPrepareKeyless_UnknownAPIDefersError(t *testing.T) {
+	home := testutil.TempHome(t)
+	t.Setenv("JAS_HOME", home)
+	assert.NoErr(t, os.WriteFile(filepath.Join(home, "config.json"),
+		[]byte(`{"provider":"future","model":"m","providers":{"future":{"base_url":"http://h","api":"some-future-api"}}}`), 0o600))
+	e, err := prepareNoProject(context.Background(), nil, t.TempDir(), true)
+	assert.NoErr(t, err)
+	_, errc := e.provider.Stream(context.Background(), providers.Request{Model: "m"})
+	var ee *core.ExitError
+	if serr := <-errc; !errors.As(serr, &ee) || ee.Code != core.ExitUsage {
+		t.Fatalf("Stream err = %v, want the deferred exit-2 error", serr)
+	}
+}

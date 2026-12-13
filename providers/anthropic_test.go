@@ -325,3 +325,65 @@ func TestAnthropic_BadThinkingStripsLaterRequests(t *testing.T) {
 		t.Fatalf("the later request should go out once, without the refused blocks: %d requests, last %s", len(c.bodies), c.bodies[len(c.bodies)-1])
 	}
 }
+
+func TestAnthropic_ThinkingShape400WithoutBlocksRetriesWithoutThinking(t *testing.T) {
+	var c capture
+	a := newAnthropic(serve(t, &c,
+		statusResp(400, `{"type":"error","error":{"type":"invalid_request_error","message":"When `+"`thinking`"+` is enabled, a final `+"`assistant`"+` message must start with a thinking block."}}`),
+		fixtureResp(t, "anthropic_text.sse")))
+	req := antRequestFor(userText("q"),
+		Message{Role: RoleAssistant, Content: []ContentBlock{{Type: BlockToolUse, ToolUseID: "t1", Name: "ls", Input: []byte(`{}`)}}},
+		Message{Role: RoleUser, Content: []ContentBlock{{Type: BlockToolResult, ToolUseID: "t1", Text: "ok"}}})
+	req.ReasoningEffort = "low"
+	if _, err := antStream(t, a, req); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.bodies) != 2 || strings.Contains(c.bodies[1], `"thinking"`) || strings.Contains(c.bodies[1], "output_config") {
+		t.Fatalf("retry should go without the thinking config: %v", c.bodies)
+	}
+}
+
+func TestAnthropic_AdaptiveRefusalIsNotEffortRefusal(t *testing.T) {
+	var c capture
+	a := newAnthropic(serve(t, &c,
+		statusResp(400, `{"type":"error","error":{"type":"invalid_request_error","message":"adaptive thinking is not supported with this tool configuration"}}`),
+		fixtureResp(t, "anthropic_text.sse")))
+	var kinds []RejectKind
+	a.SetOnReject(func(kind RejectKind, model, effort, reason string) { kinds = append(kinds, kind) })
+	req := antRequestFor()
+	req.ReasoningEffort = "low"
+	if _, err := antStream(t, a, req); err != nil {
+		t.Fatal(err)
+	}
+	if len(kinds) != 0 {
+		t.Fatalf("an adaptive-thinking 400 is not an effort refusal: %v", kinds)
+	}
+}
+
+func TestAnthropic_EffortRefusalKeepsThinkingBlocks(t *testing.T) {
+	var c capture
+	a := newAnthropic(serve(t, &c,
+		statusResp(400, `{"type":"error","error":{"type":"invalid_request_error","message":"output_config.effort: not supported"}}`),
+		fixtureResp(t, "anthropic_text.sse")))
+	if _, err := antStream(t, a, thinkingHistory()); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.bodies) != 2 || strings.Contains(c.bodies[1], "output_config") || !strings.Contains(c.bodies[1], `"signature":"sig"`) {
+		t.Fatalf("an effort retry should drop only the effort: %v", c.bodies)
+	}
+}
+
+func TestAnthropic_EffortRefusalRecordedOnlyWhenRetryWorks(t *testing.T) {
+	var c capture
+	a := newAnthropic(serve(t, &c, statusResp(400, `{"type":"error","error":{"type":"invalid_request_error","message":"output_config.effort: not supported"}}`)))
+	var kinds []RejectKind
+	a.SetOnReject(func(kind RejectKind, model, effort, reason string) { kinds = append(kinds, kind) })
+	req := antRequestFor()
+	req.ReasoningEffort = "low"
+	if _, err := antStream(t, a, req); err == nil {
+		t.Fatal("want an error")
+	}
+	if len(kinds) != 0 {
+		t.Fatalf("the retry also failed, so the effort was not the cause: %v", kinds)
+	}
+}
