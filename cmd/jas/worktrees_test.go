@@ -84,7 +84,12 @@ func mkdir(t *testing.T, path string) {
 
 func run(t *testing.T, dir string, args ...string) {
 	t.Helper()
+	// CI runners have no git identity; tests must not touch the ambient one.
+	env := append(os.Environ(),
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com")
 	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = env
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("git %v: %v: %s", args, err, out)
