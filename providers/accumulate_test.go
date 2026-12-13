@@ -2,8 +2,10 @@ package providers
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -185,4 +187,44 @@ func FuzzAccumulator_Rechunk(f *testing.F) {
 		}
 		assert.Eq(t, len(gotMsg.Content), len(wantMsg.Content))
 	})
+}
+
+func TestAccumulator_ThinkingBlocksFirstInOrder(t *testing.T) {
+	var a Accumulator
+	origin := ThinkingOrigin("anthropic-messages", "m")
+	a.Add(StreamEvent{Thinking: &ContentBlock{Type: BlockThinking, Text: "A", Signature: "sigA", Origin: origin}})
+	a.Add(StreamEvent{Text: "hi"})
+	a.Add(StreamEvent{Thinking: &ContentBlock{Type: BlockThinking, Signature: "dataB", Redacted: true, Origin: origin}})
+	a.Add(StreamEvent{ToolCallDelta: &ToolCallDelta{Index: 3, ID: "c1", Name: "read", ArgsFragment: "{}"}})
+	msg, _, err := a.Done()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var types []string
+	for _, b := range msg.Content {
+		types = append(types, b.Type)
+	}
+	if strings.Join(types, ",") != "thinking,thinking,text,tool_use" {
+		t.Fatalf("types = %v", types)
+	}
+	if msg.Content[0].Signature != "sigA" || msg.Content[1].Signature != "dataB" || !msg.Content[1].Redacted || msg.Content[0].Origin != "anthropic-messages m" {
+		t.Fatalf("thinking blocks = %+v", msg.Content[:2])
+	}
+}
+
+func TestEncodeRequest_DropsThinkingBlocks(t *testing.T) {
+	req := Request{Model: "m", Messages: []Message{
+		{Role: RoleUser, Content: []ContentBlock{{Type: BlockText, Text: "q"}}},
+		{Role: RoleAssistant, Content: []ContentBlock{{Type: BlockThinking, Text: "secret plan", Signature: "sig"}, {Type: BlockText, Text: "x"}}},
+	}}
+	b, err := json.Marshal(encodeRequest(req, false, CacheOff))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "secret plan") || strings.Contains(string(b), "sig") {
+		t.Fatalf("thinking leaked into an OpenAI request: %s", b)
+	}
+	if !strings.Contains(string(b), `"content":"x"`) {
+		t.Fatalf("assistant text missing: %s", b)
+	}
 }

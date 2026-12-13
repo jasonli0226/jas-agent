@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/jasonli0226/jas-agent/providers"
 )
@@ -16,14 +17,18 @@ type wireBlock struct {
 	Input     json.RawMessage `json:"input,omitempty"`
 	// InputRaw holds tool arguments that aren't valid JSON, so a model's
 	// malformed call can still be logged and replayed verbatim.
-	InputRaw string `json:"input_raw,omitempty"`
-	IsError  bool   `json:"is_error,omitempty"`
+	InputRaw  string `json:"input_raw,omitempty"`
+	IsError   bool   `json:"is_error,omitempty"`
+	Signature string `json:"signature,omitempty"`
+	Redacted  bool   `json:"redacted,omitempty"`
+	Origin    string `json:"origin,omitempty"`
 }
 
 func toWire(bs []providers.ContentBlock) []wireBlock {
 	out := make([]wireBlock, len(bs))
 	for i, b := range bs {
-		out[i] = wireBlock{Type: b.Type, Text: b.Text, ToolUseID: b.ToolUseID, Name: b.Name, Input: b.Input, IsError: b.IsError}
+		out[i] = wireBlock{Type: b.Type, Text: b.Text, ToolUseID: b.ToolUseID, Name: b.Name, Input: b.Input, IsError: b.IsError,
+			Signature: b.Signature, Redacted: b.Redacted, Origin: b.Origin}
 		if len(b.Input) > 0 && !json.Valid(b.Input) {
 			out[i].Input, out[i].InputRaw = nil, string(b.Input)
 		}
@@ -35,12 +40,20 @@ func toWire(bs []providers.ContentBlock) []wireBlock {
 // redactor's JSON round-trip left it (compacted, keys reordered), so a resumed
 // session's first request may miss the provider's prompt cache once; accepted.
 func fromWire(ws []wireBlock) []providers.ContentBlock {
-	out := make([]providers.ContentBlock, len(ws))
-	for i, w := range ws {
-		out[i] = providers.ContentBlock{Type: w.Type, Text: w.Text, ToolUseID: w.ToolUseID, Name: w.Name, Input: w.Input, IsError: w.IsError}
-		if w.InputRaw != "" {
-			out[i].Input = json.RawMessage(w.InputRaw)
+	out := make([]providers.ContentBlock, 0, len(ws))
+	for _, w := range ws {
+		// The log's redactor may have altered a thinking block's signature or
+		// text; the API rejects an altered block outright (drop_block does not
+		// cover it), so drop it.
+		if w.Type == providers.BlockThinking && (strings.Contains(w.Signature, "[REDACTED") || strings.Contains(w.Text, "[REDACTED")) {
+			continue
 		}
+		b := providers.ContentBlock{Type: w.Type, Text: w.Text, ToolUseID: w.ToolUseID, Name: w.Name, Input: w.Input, IsError: w.IsError,
+			Signature: w.Signature, Redacted: w.Redacted, Origin: w.Origin}
+		if w.InputRaw != "" {
+			b.Input = json.RawMessage(w.InputRaw)
+		}
+		out = append(out, b)
 	}
 	return out
 }

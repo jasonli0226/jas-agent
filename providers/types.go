@@ -22,17 +22,28 @@ const (
 	BlockText       = "text"
 	BlockToolUse    = "tool_use"
 	BlockToolResult = "tool_result"
+	BlockThinking   = "thinking"
 )
 
 // ContentBlock is one piece of message content.
 type ContentBlock struct {
-	Type      string // BlockText | BlockToolUse | BlockToolResult
+	Type      string // BlockText | BlockToolUse | BlockToolResult | BlockThinking
 	Text      string
 	ToolUseID string
 	Name      string
 	Input     json.RawMessage
 	IsError   bool
+	// BlockThinking: Signature is the opaque signature, or a redacted
+	// block's data when Redacted. Origin names the API and model that made
+	// it; only that model is sent it back, so one vendor's signatures never
+	// reach another.
+	Signature string
+	Redacted  bool
+	Origin    string
 }
+
+// ThinkingOrigin is the Origin of thinking blocks made by model over api.
+func ThinkingOrigin(api, model string) string { return api + " " + model }
 
 // Message is one conversation turn.
 type Message struct {
@@ -83,7 +94,8 @@ type ToolCallDelta struct {
 // StreamEvent is one provider-neutral streaming event.
 type StreamEvent struct {
 	Text          string
-	Reasoning     string // thinking delta; display only, never part of history
+	Reasoning     string        // thinking delta, for display; history keeps Thinking
+	Thinking      *ContentBlock // a complete thinking block, once it has ended
 	ToolCallDelta *ToolCallDelta
 	Usage         *Usage
 	FinishReason  string

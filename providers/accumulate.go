@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -15,14 +16,18 @@ type pendingCall struct {
 
 // Accumulator folds StreamEvents into a complete assistant Message.
 type Accumulator struct {
-	text   strings.Builder
-	calls  map[int]*pendingCall
-	finish string
+	thinking []ContentBlock
+	text     strings.Builder
+	calls    map[int]*pendingCall
+	finish   string
 }
 
 // Add folds one event into the accumulator.
 func (a *Accumulator) Add(ev StreamEvent) {
 	a.text.WriteString(ev.Text)
+	if ev.Thinking != nil {
+		a.thinking = append(a.thinking, *ev.Thinking)
+	}
 	if ev.FinishReason != "" {
 		a.finish = ev.FinishReason
 	}
@@ -53,7 +58,7 @@ func (a *Accumulator) FinishReason() string { return a.finish }
 // Done returns the assistant message and its tool_use blocks (in index order).
 // It errors if a tool call never received a name or an id.
 func (a *Accumulator) Done() (Message, []ContentBlock, error) {
-	msg := Message{Role: RoleAssistant}
+	msg := Message{Role: RoleAssistant, Content: slices.Clone(a.thinking)}
 	if a.text.Len() > 0 {
 		msg.Content = append(msg.Content, ContentBlock{Type: BlockText, Text: a.text.String()})
 	}
