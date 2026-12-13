@@ -246,7 +246,10 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 		profile: prof.name, profileSrc: profileSrc, prof: prof, mem: memoryState{mode: memory.ModeOff},
 	}
 	if e.provider, err = newProvider(home, cfg.API, cfg.BaseURL, key, providers.CacheMode(cfg.PromptCache), red.Redact, e.warn); err != nil {
-		return nil, err
+		if !in.keyless {
+			return nil, err
+		}
+		e.provider = failingProvider{err} // a command that calls no model still runs
 	}
 	if !in.quiet {
 		for _, w := range append(early, cfg.Warnings...) {
@@ -261,11 +264,17 @@ func (e *env) warn(w string) {
 	fmt.Fprintln(os.Stderr, core.Sanitize(e.red.Redact("jas: "+w)))
 }
 
-// authKeys returns every secret the auth file can put in a request: literal
-// keys and the current values of env references, so all of them are
-// redacted no matter which provider a session picks.
+// authKeys returns every secret a request can carry: the auth file's
+// literal keys and env references, JAS_API_KEY and each preset's key
+// variable, so all of them are redacted no matter which provider a session
+// picks or which one resolved first.
 func authKeys(auth map[string]settings.AuthEntry, env func(string) string) []string {
-	keys := make([]string, 0, len(auth))
+	keys := []string{env(settings.EnvAPIKey)}
+	for _, n := range settings.PresetNames() {
+		if p, _ := settings.LookupPreset(n); p.KeyEnv != "" {
+			keys = append(keys, env(p.KeyEnv))
+		}
+	}
 	for _, e := range auth {
 		if e.Key != "" {
 			keys = append(keys, e.Key)
@@ -281,4 +290,15 @@ func authKeys(auth map[string]settings.AuthEntry, env func(string) string) []str
 // can put in a request.
 func sessionRedactor(key string, auth map[string]settings.AuthEntry) *core.Redactor {
 	return newRedactor(append([]string{key}, authKeys(auth, os.Getenv)...)...)
+}
+
+// failingProvider fails every request with err.
+type failingProvider struct{ err error }
+
+func (f failingProvider) Stream(context.Context, providers.Request) (<-chan providers.StreamEvent, <-chan error) {
+	out, errc := make(chan providers.StreamEvent), make(chan error, 1)
+	close(out)
+	errc <- f.err
+	close(errc)
+	return out, errc
 }

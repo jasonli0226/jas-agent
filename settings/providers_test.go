@@ -95,3 +95,17 @@ func TestBuild_SetsAPI(t *testing.T) {
 		t.Errorf("openrouter api = %q", r.API)
 	}
 }
+
+func TestBuild_WarnsFlatBaseURLOverPreset(t *testing.T) {
+	r, err := build(t, map[string]string{"provider": "openai", "model": "gpt-5", "base_url": "http://old-proxy:8000/v1"}, File{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Warnings) != 1 || !strings.Contains(r.Warnings[0], "http://old-proxy:8000/v1") || !strings.Contains(r.Warnings[0], "openai") {
+		t.Fatalf("warnings = %q", r.Warnings)
+	}
+	r, _ = build(t, map[string]string{"provider": "custom", "model": "m", "base_url": "http://local/v1"}, File{})
+	if len(r.Warnings) != 0 {
+		t.Fatalf("custom + base_url is the normal setup, got %q", r.Warnings)
+	}
+}

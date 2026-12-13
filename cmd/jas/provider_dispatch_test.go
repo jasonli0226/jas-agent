@@ -74,3 +74,14 @@ func TestRun_SessionStartedHasAPI(t *testing.T) {
 	}
 	t.Fatal("no session_started event")
 }
+
+func TestPrepareKeyless_UnsupportedAPIDefersError(t *testing.T) {
+	t.Setenv("JAS_HOME", testutil.TempHome(t))
+	e, err := prepareNoProject(context.Background(), map[string]string{"provider": "anthropic", "model": "claude-opus-5-5"}, t.TempDir(), true)
+	assert.NoErr(t, err)
+	_, errc := e.provider.Stream(context.Background(), providers.Request{Model: "claude-opus-5-5"})
+	var ee *core.ExitError
+	if serr := <-errc; !errors.As(serr, &ee) || ee.Code != core.ExitUsage {
+		t.Fatalf("Stream err = %v, want the deferred exit-2 error", serr)
+	}
+}

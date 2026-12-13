@@ -91,6 +91,9 @@ func (e Effective) Build() (Run, error) {
 		return r, rerr
 	}
 	r.API = pf.ProviderAPI(r.Provider)
+	if p, ok := presets[r.Provider]; ok && !p.Legacy && e["base_url"].Raw != "" && r.BaseURL == e["base_url"].Raw && r.BaseURL != p.BaseURL {
+		r.Warnings = append(r.Warnings, fmt.Sprintf("base_url %s overrides the %s preset (%s), so its key goes there; unset base_url to use the preset", r.BaseURL, r.Provider, p.BaseURL))
+	}
 	r.MaxTurns, _ = strconv.Atoi(e["max_turns"].Raw)
 	r.MaxToolOutput, _ = strconv.Atoi(e["max_tool_output"].Raw)
 	r.KeepToolResults, _ = strconv.Atoi(e["keep_tool_results"].Raw)

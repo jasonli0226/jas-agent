@@ -242,15 +242,12 @@ func settingsHome() (string, error) {
 	return h, nil
 }
 
-// loadAuthForRun loads auth.json only when key resolution may need it:
-// never when JAS_API_KEY is set. For a provider that may run keyless, an
-// unreadable auth.json is a warning rather than a failure.
+// loadAuthForRun loads auth.json, even with JAS_API_KEY set: a stored key
+// outranks it. An unreadable file is a warning rather than a failure when
+// the provider may run keyless or JAS_API_KEY can still serve the run.
 func loadAuthForRun(path, provider string) (map[string]settings.AuthEntry, error) {
-	if os.Getenv(settings.EnvAPIKey) != "" {
-		return nil, nil
-	}
 	auth, err := settings.LoadAuth(path)
-	if err != nil && !settings.KeyRequired(provider) {
+	if err != nil && (!settings.KeyRequired(provider) || os.Getenv(settings.EnvAPIKey) != "") {
 		fmt.Fprintf(os.Stderr, "jas: warning: ignoring stored keys: %v\n", err)
 		return nil, nil
 	}
