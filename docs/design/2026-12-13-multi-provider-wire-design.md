@@ -138,14 +138,23 @@ A key in `auth.json` or a set env variable does **not** opt in, because
 an `ANTHROPIC_API_KEY` that happens to be in the environment must not
 change routing. `VendorShadowWarning` keeps working for opted-in presets.
 
-Where the rule lives:
-- `File.KnownProvider` stays "legacy preset or a `providers.<name>`
-  entry". It never returns true for a new preset on its own.
-- `File.ResolveModel` already receives the resolved default
-  (`cfgProvider`). It passes `SplitModelRef` a predicate that also
-  accepts `name == cfgProvider`. That covers the "default provider"
-  branch, including `--provider`, because `Build` passes the merged
-  `provider` value.
+Where the rule lives: one method, `File.Addressable(name,
+defaultProvider string) bool`. It returns true for a legacy preset, a
+`providers.<name>` entry, or `name == defaultProvider` when `name` is a
+preset. It replaces `KnownProvider` at every call site, so the rule
+cannot drift between them:
+- `File.ResolveModel` (it already receives the resolved default,
+  `cfgProvider`; `Build` passes the merged `provider`, so `--provider`
+  counts);
+- `File.VendorShadowWarning`;
+- `chatBackend.qualified` in `cmd/jas/chat_settings.go` (otherwise, with
+  default `openai`, the ref `openai/gpt-5` would come back as
+  `openai/openai/gpt-5`);
+- `File.ProviderNames`, used by `jas config list`, which lists the
+  legacy presets, the configured entries and the default provider.
+
+A test covers each call site with a new preset as the default and with
+it not opted in.
 - `Effective.providersFile()` rebuilds entries from both
   `providers.<name>.base_url` and `providers.<name>.api` keys, so an
   entry with only `api` set still counts as configured.
@@ -287,10 +296,14 @@ skill, cached 2026-09).
   so the run ends cleanly rather than looping. `pause_turn` is not
   expected (no server tools).
 - **Prompt caching:** with `PromptCache` on or auto (auto is on for this
-  adapter), put `cache_control: {type: "ephemeral"}` on the last tool,
-  the system block and the last content block of the newest message.
-  That is at most 3 of the 4 breakpoints allowed. Placement follows
-  `docs/superpowers/specs/2026-12-06-prompt-cache-breakpoints-design.md`.
+  adapter), mirror `markCache` in `providers/openai_encode.go`: put
+  `cache_control: {type: "ephemeral"}` on the system block and on the
+  last content block of each of the last two messages. Each request
+  writes the history it sent and the next one reads it back, with the
+  earlier marker as a fallback read point. Anthropic renders `tools`
+  before `system`, so the system marker caches the tools too. That is 3
+  of the 4 breakpoints allowed. A thinking block cannot carry a marker,
+  so the marker goes on the last non-thinking block of that message.
 - **Thinking blocks are kept and sent back (owner decision).** Current
   models (Opus 5.5 always thinks) may reject a tool loop whose earlier
   thinking is missing. So:
