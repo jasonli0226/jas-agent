@@ -114,13 +114,22 @@ func writeFileAtomic(path string, data []byte) error {
 	return nil
 }
 
-// newProvider builds the Chat Completions client for an endpoint. It
+// newProvider builds the client for an endpoint's wire protocol (api). It
 // leaves off the efforts this endpoint refused within rejectTTL. Its 400
 // refusals of a model id or reasoning effort are recorded in the rejects
 // file and, when warn is set, warned about (the chat passes nil: stderr
 // would tear its inline screen).
-func newProvider(home, baseURL, key string, cache providers.CacheMode, redact func(string) string, warn func(string)) *providers.OpenAI {
-	p := &providers.OpenAI{BaseURL: baseURL, APIKey: key, IdleTimeout: sseIdleTimeout, PromptCache: cache}
+func newProvider(home, api, baseURL, key string, cache providers.CacheMode, redact func(string) string, warn func(string)) (providers.Provider, error) {
+	var p interface {
+		providers.Provider
+		providers.Rejecter
+	}
+	switch api {
+	case settings.APIOpenAICompletions, "":
+		p = &providers.OpenAI{BaseURL: baseURL, APIKey: key, IdleTimeout: sseIdleTimeout, PromptCache: cache}
+	default:
+		return nil, usageErr("provider at %s uses api %s, which this jas does not support yet", baseURL, api)
+	}
 	prefix := rejectKey(baseURL) + " "
 	for k := range loadRejects(home, time.Now()).Efforts {
 		if model, effort, ok := strings.Cut(strings.TrimPrefix(k, prefix), " "); ok && strings.HasPrefix(k, prefix) {
@@ -130,7 +139,7 @@ func newProvider(home, baseURL, key string, cache providers.CacheMode, redact fu
 	// A refused model is retried on every turn (only efforts are skipped), so
 	// its warning goes out once per provider rather than once per turn.
 	var warnedModels sync.Map
-	p.OnReject = func(kind providers.RejectKind, model, effort, reason string) {
+	p.SetOnReject(func(kind providers.RejectKind, model, effort, reason string) {
 		reason = redact(reason)
 		err := recordReject(home, kind, baseURL, model, effort, reason, time.Now())
 		if warn == nil {
@@ -148,8 +157,8 @@ func newProvider(home, baseURL, key string, cache providers.CacheMode, redact fu
 		if err != nil {
 			warn("remember provider refusal: " + err.Error())
 		}
-	}
-	return p
+	})
+	return p, nil
 }
 
 // effortNotice says that model refused effort at baseURL, as remembered in
@@ -168,7 +177,7 @@ func effortNotice(s rejectStore, baseURL, model, effort string) string {
 // checkModel runs before jas run opens its log. A model the endpoint
 // refused within rejectTTL, or an id OpenRouter does not list, is a usage
 // error; a remembered effort refusal drops the effort up front.
-func (e *env) checkModel(ctx context.Context, p *providers.OpenAI) error {
+func (e *env) checkModel(ctx context.Context, p providers.Provider) error {
 	model, baseURL := e.cfg.Model, e.cfg.BaseURL
 	s := loadRejects(e.home, time.Now())
 	if r, ok := s.Models[rejectKey(baseURL, model)]; ok {
@@ -178,11 +187,12 @@ func (e *env) checkModel(ctx context.Context, p *providers.OpenAI) error {
 	if n := effortNotice(s, baseURL, model, e.cfg.ReasoningEffort); n != "" { // newProvider already skips it
 		e.warn(n)
 	}
-	if !isOpenRouter(baseURL) {
+	lister, ok := p.(providers.ModelLister)
+	if !ok || !isOpenRouter(baseURL) {
 		return nil
 	}
 	return e.checkOpenRouterModel(ctx, model, func(ctx context.Context) ([]string, error) {
-		return cachedModels(ctx, e.home, p, time.Now())
+		return cachedModels(ctx, e.home, lister, time.Now())
 	})
 }
 
@@ -218,7 +228,7 @@ type modelsCache struct {
 
 // cachedModels returns OpenRouter's model ids from <home>/cache, fetching
 // and storing them when the cache is missing or older than modelsTTL.
-func cachedModels(ctx context.Context, home string, p *providers.OpenAI, now time.Time) ([]string, error) {
+func cachedModels(ctx context.Context, home string, p providers.ModelLister, now time.Time) ([]string, error) {
 	path := filepath.Join(home, "cache", modelsCacheFile)
 	var c modelsCache
 	b, err := os.ReadFile(path)

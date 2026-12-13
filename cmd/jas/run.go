@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
-	"github.com/jasonli0226/jas-agent/providers"
 	"github.com/jasonli0226/jas-agent/settings"
 )
 
@@ -55,10 +54,8 @@ func runCmd(ctx context.Context, args []string) error {
 	if err := e.invalidScenario(); err != nil { // before the log opens: an invalid file is a usage error
 		return err
 	}
-	if p, ok := e.provider.(*providers.OpenAI); ok { // before the log opens: a refused model is a usage error
-		if err := e.checkModel(ctx, p); err != nil {
-			return err
-		}
+	if err := e.checkModel(ctx, e.provider); err != nil { // before the log opens: a refused model is a usage error
+		return err
 	}
 	if ra.timeout > 0 {
 		var cancel context.CancelFunc

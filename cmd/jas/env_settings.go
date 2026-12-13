@@ -151,7 +151,7 @@ func (e *env) warnUnknownWindow(model string) {
 func (e *env) sessionMeta(model string) map[string]any {
 	window, known := e.window(model)
 	meta := map[string]any{
-		"profile": e.activeProfile(), "provider": e.cfg.Provider, "base_url": e.cfg.BaseURL, "approve": e.level.String(), "root": e.root, "context_files": e.pc.files, "skills": e.skillList,
+		"profile": e.activeProfile(), "provider": e.cfg.Provider, "base_url": e.cfg.BaseURL, "api": e.cfg.API, "approve": e.level.String(), "root": e.root, "context_files": e.pc.files, "skills": e.skillList,
 		"context_window": window, "window_known": known, "web_tools": e.cfg.WebTools,
 	}
 	if e.cfg.ReasoningEffort != "" {

@@ -308,7 +308,7 @@ func (s *Session) SetModel(model string) error {
 	s.model = model
 	s.mu.Unlock()
 	data := map[string]any{"model": model}
-	for _, k := range []string{"provider", "base_url"} { // a switch stays on the session's endpoint
+	for _, k := range []string{"provider", "base_url", "api"} { // a switch stays on the session's endpoint
 		if v, ok := s.c.Meta[k]; ok {
 			data[k] = v
 		}

@@ -35,7 +35,7 @@ func (b *chatBackend) provider(name, baseURL string, ui core.UI) (providers.Prov
 		return nil, err
 	}
 	warn := func(s string) { ui.Event(tui.EvNotice, map[string]any{"text": s}) }
-	return newProvider(b.e.home, baseURL, key, providers.CacheMode(b.e.cfg.PromptCache), b.e.red.Redact, warn), nil
+	return newProvider(b.e.home, b.e.layers.Merged().ProviderAPI(name), baseURL, key, providers.CacheMode(b.e.cfg.PromptCache), b.e.red.Redact, warn)
 }
 
 // EffortNotice says when model has a remembered refusal of the
@@ -173,7 +173,7 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 	}
 	e.wireScenario(exec, log)
 	meta := e.sessionMeta(model)
-	meta["provider"], meta["base_url"] = provName, baseURL
+	meta["provider"], meta["base_url"], meta["api"] = provName, baseURL, b.e.layers.Merged().ProviderAPI(provName)
 	if sc := e.scenarioMeta(); sc != nil {
 		meta["scenario"] = sc
 	}

@@ -245,7 +245,9 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 		root: in.root, home: home, red: red, policy: policy, stdin: in.stdin, interactive: in.interactive,
 		profile: prof.name, profileSrc: profileSrc, prof: prof, mem: memoryState{mode: memory.ModeOff},
 	}
-	e.provider = newProvider(home, cfg.BaseURL, key, providers.CacheMode(cfg.PromptCache), red.Redact, e.warn)
+	if e.provider, err = newProvider(home, cfg.API, cfg.BaseURL, key, providers.CacheMode(cfg.PromptCache), red.Redact, e.warn); err != nil {
+		return nil, err
+	}
 	if !in.quiet {
 		for _, w := range append(early, cfg.Warnings...) {
 			e.warn(w)

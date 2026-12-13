@@ -64,9 +64,9 @@ func TestCheckModel_RememberedEffortRefusalSkipsEffort(t *testing.T) {
 	defer srv.Close()
 	e := rejectEnv(t, "m", srv.URL, "off")
 	assert.NoErr(t, recordReject(e.home, providers.RejectEffort, srv.URL, "m", "off", "Reasoning is mandatory", time.Now()))
-	p := newProvider(e.home, srv.URL, "", providers.CacheAuto, e.red.Redact, nil)
+	p := mustOpenAI(t)(newProvider(e.home, settings.APIOpenAICompletions, srv.URL, "", providers.CacheAuto, e.red.Redact, nil))
 	assert.NoErr(t, e.checkModel(context.Background(), p))
-	assert.Eq(t, newProvider(e.home, srv.URL, "", providers.CacheOff, e.red.Redact, nil).PromptCache, providers.CacheOff)
+	assert.Eq(t, mustOpenAI(t)(newProvider(e.home, settings.APIOpenAICompletions, srv.URL, "", providers.CacheOff, e.red.Redact, nil)).PromptCache, providers.CacheOff)
 	out, errc := p.Stream(context.Background(), providers.Request{Model: "m", ReasoningEffort: "off"})
 	for range out {
 	}
@@ -91,7 +91,7 @@ func TestNewProvider_SeedsRememberedEffortRefusals(t *testing.T) {
 	home := t.TempDir()
 	assert.NoErr(t, recordReject(home, providers.RejectEffort, srv.URL, "a/b", "off", "mandatory", time.Now()))
 	assert.NoErr(t, recordReject(home, providers.RejectEffort, "http://elsewhere", "a/b", "low", "no", time.Now()))
-	p := newProvider(home, srv.URL, "", providers.CacheAuto, func(s string) string { return s }, nil)
+	p := mustOpenAI(t)(newProvider(home, settings.APIOpenAICompletions, srv.URL, "", providers.CacheAuto, func(s string) string { return s }, nil))
 	for _, effort := range []string{"off", "low"} {
 		out, errc := p.Stream(context.Background(), providers.Request{Model: "a/b", ReasoningEffort: effort})
 		for range out {
@@ -108,7 +108,7 @@ func TestNewProvider_RecordsRefusal(t *testing.T) {
 	}))
 	defer srv.Close()
 	home := t.TempDir()
-	p := newProvider(home, srv.URL, "", providers.CacheAuto, func(s string) string { return s }, nil)
+	p := mustOpenAI(t)(newProvider(home, settings.APIOpenAICompletions, srv.URL, "", providers.CacheAuto, func(s string) string { return s }, nil))
 	out, errc := p.Stream(context.Background(), providers.Request{Model: "x/y"})
 	for range out {
 	}
@@ -191,8 +191,8 @@ func TestNewProvider_ModelRefusalWarnsOnce(t *testing.T) {
 	}))
 	defer srv.Close()
 	var warns []string
-	p := newProvider(t.TempDir(), srv.URL, "", providers.CacheAuto, func(s string) string { return s },
-		func(s string) { warns = append(warns, s) })
+	p := mustOpenAI(t)(newProvider(t.TempDir(), settings.APIOpenAICompletions, srv.URL, "", providers.CacheAuto, func(s string) string { return s },
+		func(s string) { warns = append(warns, s) }))
 	for range 3 {
 		out, errc := p.Stream(context.Background(), providers.Request{Model: "x/y"})
 		for range out {
@@ -202,4 +202,17 @@ func TestNewProvider_ModelRefusalWarnsOnce(t *testing.T) {
 	assert.Eq(t, len(warns), 1)
 	assert.Contains(t, warns[0], `refused model "x/y"`)
 	assert.NotContains(t, warns[0], "next jas run")
+}
+
+// mustOpenAI unwraps newProvider's result for a Chat Completions endpoint.
+func mustOpenAI(t *testing.T) func(providers.Provider, error) *providers.OpenAI {
+	return func(p providers.Provider, err error) *providers.OpenAI {
+		t.Helper()
+		assert.NoErr(t, err)
+		o, ok := p.(*providers.OpenAI)
+		if !ok {
+			t.Fatalf("newProvider built %T, want *providers.OpenAI", p)
+		}
+		return o
+	}
 }
