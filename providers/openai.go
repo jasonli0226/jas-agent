@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,13 +30,6 @@ type HTTPError struct {
 func (e *HTTPError) Error() string {
 	return fmt.Sprintf("provider returned HTTP %d: %s", e.Status, e.Body)
 }
-
-const (
-	defaultRetries   = 3
-	maxErrBodyBytes  = 4096
-	baseRetryBackoff = time.Second
-	maxRetryWait     = 60 * time.Second
-)
 
 // OpenAI talks to any OpenAI-compatible /chat/completions endpoint.
 type OpenAI struct {
@@ -145,61 +136,11 @@ func (o *OpenAI) postOnce(ctx context.Context, req Request) (*http.Response, err
 	if err != nil {
 		return nil, fmt.Errorf("encode request: %w", err)
 	}
-	return o.doWithRetry(ctx, body)
+	r := retrier{HTTP: o.HTTP, Retries: o.Retries, Sleep: o.Sleep, APIKey: o.APIKey}
+	return r.do(ctx, func(ctx context.Context) (*http.Request, error) { return o.newRequest(ctx, body) }, contextLengthOpenAI)
 }
 
-func (o *OpenAI) doWithRetry(ctx context.Context, body []byte) (*http.Response, error) {
-	retries := o.Retries
-	if retries <= 0 {
-		retries = defaultRetries
-	}
-	client := o.HTTP
-	if client == nil {
-		client = http.DefaultClient
-	}
-	sleep := o.Sleep
-	if sleep == nil {
-		sleep = sleepCtx
-	}
-	backoff := baseRetryBackoff
-	for attempt := 0; ; attempt++ {
-		resp, err := o.send(ctx, client, body)
-		wait := backoff
-		switch {
-		case err != nil:
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			// Transport errors before any body byte are retryable.
-		case resp.StatusCode/100 == 2:
-			return resp, nil
-		default:
-			herr := readHTTPError(resp, o.APIKey)
-			if herr.Status == http.StatusBadRequest && strings.Contains(herr.Body, "context_length_exceeded") {
-				return nil, fmt.Errorf("%w: %s", ErrContextLength, herr.Body)
-			}
-			if !retryableStatus(herr.Status) {
-				return nil, herr
-			}
-			err = herr
-			if ra := parseRetryAfter(resp.Header.Get("Retry-After")); ra > 0 {
-				wait = ra
-			}
-		}
-		if attempt >= retries {
-			return nil, err
-		}
-		if wait > maxRetryWait {
-			wait = maxRetryWait
-		}
-		if err := sleep(ctx, wait); err != nil {
-			return nil, err
-		}
-		backoff *= 2
-	}
-}
-
-func (o *OpenAI) send(ctx context.Context, client *http.Client, body []byte) (*http.Response, error) {
+func (o *OpenAI) newRequest(ctx context.Context, body []byte) (*http.Request, error) {
 	url := strings.TrimRight(o.BaseURL, "/") + "/chat/completions"
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
@@ -210,42 +151,12 @@ func (o *OpenAI) send(ctx context.Context, client *http.Client, body []byte) (*h
 	if o.APIKey != "" {
 		hr.Header.Set("Authorization", "Bearer "+o.APIKey)
 	}
-	return client.Do(hr)
+	return hr, nil
 }
 
-func readHTTPError(resp *http.Response, apiKey string) *HTTPError {
-	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrBodyBytes))
-	body := string(b)
-	if apiKey != "" {
-		body = strings.ReplaceAll(body, apiKey, "[REDACTED]")
+func contextLengthOpenAI(herr *HTTPError) error {
+	if herr.Status == http.StatusBadRequest && strings.Contains(herr.Body, "context_length_exceeded") {
+		return fmt.Errorf("%w: %s", ErrContextLength, herr.Body)
 	}
-	return &HTTPError{Status: resp.StatusCode, Body: body}
-}
-
-func sleepCtx(ctx context.Context, d time.Duration) error {
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-t.C:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-}
-
-func retryableStatus(s int) bool {
-	return s == http.StatusRequestTimeout || s == http.StatusTooManyRequests || s >= 500
-}
-
-func parseRetryAfter(v string) time.Duration {
-	if secs, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && secs > 0 {
-		return time.Duration(secs) * time.Second
-	}
-	if t, err := http.ParseTime(v); err == nil {
-		if d := time.Until(t); d > 0 {
-			return d
-		}
-	}
-	return 0
+	return nil
 }
