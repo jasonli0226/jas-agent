@@ -61,13 +61,20 @@ full reference: docs/manual.md in the jas repo
 example: jas config set model z-ai/glm-5.3`
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signalContext()
 	// After the first signal, restore default handling so a second Ctrl-C
 	// kills the process even if shutdown is stuck.
 	go func() { <-ctx.Done(); stop() }()
 	code := dispatch(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)
+}
+
+// signalContext is cancelled by a shutdown signal (SIGHUP: the terminal
+// closed), so the session in progress can write session_ended before jas
+// exits.
+func signalContext() (context.Context, context.CancelFunc) {
+	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 }
 
 func dispatch(ctx context.Context, args []string) int {

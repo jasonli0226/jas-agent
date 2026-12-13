@@ -64,7 +64,7 @@ type bootstrapReport struct {
 	Diff           []string               `json:"diff"` // null when no scenario existed
 	LLMUsed        bool                   `json:"llm_used"`
 	FallbackReason string                 `json:"fallback_reason"`
-	SessionID      *string                `json:"session_id"` // null when the session log could not be opened
+	SessionID      *string                `json:"session_id"` // null with --dry-run or when the session log could not be written
 	Tokens         int                    `json:"tokens"`
 	Removed        []string               `json:"removed"`
 	AgentsMD       *agentsReport          `json:"agents_md"`

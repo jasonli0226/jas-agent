@@ -1337,7 +1337,7 @@ discarded or undone window is not re-dreamed; use `--since` to revisit it.
 | 7 | budget exceeded: `--max-tokens` / `--timeout` (`reason`: `tokens` or `timeout`; token caps count cached prompt tokens at `cached_token_weight` and cache writes at `cache_write_weight`); `jas dream` still writes its partial proposal |
 | 8 | retired: the removed farm planner's refusal ([Removed](#removed)); jas no longer exits 8 |
 | 9 | the final reply was cut off at `max_output_tokens` (finish reason `length`); the cut-off text is still printed. Raise `max_output_tokens` (`jas dream` still writes its partial proposal) |
-| 130 | interrupted (Ctrl+C / SIGTERM) |
+| 130 | interrupted (Ctrl+C / SIGTERM / SIGHUP) |
 
 Tool errors are results the model sees; they never set the exit code.
 

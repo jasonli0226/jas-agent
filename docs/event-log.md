@@ -104,7 +104,8 @@ These rules are the contract. Everything else in this file can grow.
    Blank lines are not events and are skipped silently.
 6. Accept lines up to 16 MiB. A longer line may be skipped as unreadable.
 7. Expect a file with no `session_ended`: that means jas crashed or was
-   killed.
+   killed with SIGKILL. SIGINT, SIGTERM and SIGHUP (a closed terminal) end
+   the session with status `interrupted`.
 
 **Writers must:**
 

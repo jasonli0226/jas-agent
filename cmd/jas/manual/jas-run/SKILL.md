@@ -40,7 +40,8 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   without an interactive trust prompt. Without a terminal an untrusted
   project loads bare.
 - A trusted `.jas/scenario.yaml` with a `check` arms the end-of-run
-  check: when the run changed files, jas runs it after the final answer,
+  check: when the run changed files (including a `shell` edit to a file
+  that was already modified or untracked), jas runs it after the final answer,
   gives the model one fix round on failure, and exits 6 if it still
   fails. `--no-check` skips it.
 - `--approve <level>` sets what prompts before running (`never`
@@ -74,7 +75,7 @@ The exit code is the contract:
 | 7 | budget exceeded: `--max-tokens` / `--timeout` |
 | 8 | retired (jas no longer exits 8) |
 | 9 | the final reply was cut off at `max_output_tokens` |
-| 130 | interrupted (Ctrl+C / SIGTERM) |
+| 130 | interrupted (Ctrl+C / SIGTERM / SIGHUP) |
 
 - Exit 0 does not mean the task succeeded; it means the agent answered.
   Read the answer and the log's tool activity before believing it.

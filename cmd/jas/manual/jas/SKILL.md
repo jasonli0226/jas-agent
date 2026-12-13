@@ -159,7 +159,7 @@ replacing the parent's; see `jas profile show --resolved`).
 | 7 | budget exceeded (`--max-tokens`/`--timeout`), after `budget_stop` |
 | 8 | retired (was the removed farm planner's refusal); jas no longer exits 8 |
 | 9 | final reply cut off at `max_output_tokens`; raise it |
-| 130 | interrupted (Ctrl-C / SIGTERM) |
+| 130 | interrupted (Ctrl-C / SIGTERM / SIGHUP) |
 
 ## Skills
 
