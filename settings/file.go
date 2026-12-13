@@ -13,6 +13,7 @@ const (
 	contextWindow    = ".context_window"
 	providersPrefix  = "providers."
 	baseURLSuffix    = ".base_url"
+	apiSuffix        = ".api"
 	providerReserved = "default" // the flat provider/base_url keys, as a name
 )
 
@@ -25,13 +26,14 @@ type ModelOverride struct {
 // Completions. The name is what model refs address ("vllm/qwen3").
 type ProviderEntry struct {
 	BaseURL string `json:"base_url,omitempty"`
+	API     string `json:"api,omitempty"`
 }
 
 // File is one config layer (global, project, or local JSON).
 type File struct {
 	Values    map[string]string        // plain settings
 	Models    map[string]ModelOverride // models.<name>.*
-	Providers map[string]ProviderEntry // providers.<name>.base_url
+	Providers map[string]ProviderEntry // providers.<name>.base_url and .api
 }
 
 // modelKey parses models.<name>.context_window.
@@ -43,16 +45,35 @@ func modelKey(key string) (name string, ok bool) {
 	return name, name != ""
 }
 
-// providerKey parses providers.<name>.base_url.
-func providerKey(key string) (name string, ok bool) {
-	if !strings.HasPrefix(key, providersPrefix) || !strings.HasSuffix(key, baseURLSuffix) {
-		return "", false
+// providerKey parses providers.<name>.base_url and providers.<name>.api;
+// field is the suffix without its dot.
+func providerKey(key string) (name, field string, ok bool) {
+	if !strings.HasPrefix(key, providersPrefix) {
+		return "", "", false
 	}
-	name = strings.TrimSuffix(strings.TrimPrefix(key, providersPrefix), baseURLSuffix)
-	if err := validProviderName(name); err != nil {
-		return "", false
+	for _, suffix := range []string{baseURLSuffix, apiSuffix} {
+		if strings.HasSuffix(key, suffix) {
+			name = strings.TrimSuffix(strings.TrimPrefix(key, providersPrefix), suffix)
+			if validProviderName(name) != nil {
+				return "", "", false
+			}
+			return name, suffix[1:], true
+		}
 	}
-	return name, true
+	return "", "", false
+}
+
+// providerEntryKeys lists the keys an entry stores, for warnings about
+// dropped entries.
+func providerEntryKeys(name string, p ProviderEntry) []string {
+	var keys []string
+	if p.BaseURL != "" || p.API == "" {
+		keys = append(keys, providersPrefix+name+baseURLSuffix)
+	}
+	if p.API != "" {
+		keys = append(keys, providersPrefix+name+apiSuffix)
+	}
+	return keys
 }
 
 // validProviderName rejects names that cannot be addressed as <name>/model:
@@ -78,14 +99,24 @@ func (f File) Set(key, value string) (File, error) {
 		out.Models[name] = ModelOverride{ContextWindow: n}
 		return out, nil
 	}
-	if name, ok := providerKey(key); ok {
-		if err := validURL(value); err != nil {
+	if name, field, ok := providerKey(key); ok {
+		validate := validURL
+		if field == "api" {
+			validate = ValidAPI
+		}
+		if err := validate(value); err != nil {
 			return f, fmt.Errorf("%s: %w", key, err)
 		}
 		if out.Providers == nil {
 			out.Providers = map[string]ProviderEntry{}
 		}
-		out.Providers[name] = ProviderEntry{BaseURL: value}
+		p := out.Providers[name]
+		if field == "api" {
+			p.API = value
+		} else {
+			p.BaseURL = value
+		}
+		out.Providers[name] = p
 		return out, nil
 	}
 	spec, ok := LookupKey(key)
@@ -106,8 +137,18 @@ func (f File) Unset(key string) (File, error) {
 		delete(out.Models, name)
 		return out, nil
 	}
-	if name, ok := providerKey(key); ok {
-		delete(out.Providers, name)
+	if name, field, ok := providerKey(key); ok {
+		p := out.Providers[name]
+		if field == "api" {
+			p.API = ""
+		} else {
+			p.BaseURL = ""
+		}
+		if p == (ProviderEntry{}) {
+			delete(out.Providers, name)
+		} else {
+			out.Providers[name] = p
+		}
 		return out, nil
 	}
 	if _, ok := LookupKey(key); !ok {
@@ -126,9 +167,12 @@ func (f File) Stored(key string) (string, bool, error) {
 		m, found := f.Models[name]
 		return strconv.Itoa(m.ContextWindow), found, nil
 	}
-	if name, ok := providerKey(key); ok {
+	if name, field, ok := providerKey(key); ok {
 		p, found := f.Providers[name]
-		return p.BaseURL, found, nil
+		if field == "api" {
+			return p.API, found && p.API != "", nil
+		}
+		return p.BaseURL, found && (p.BaseURL != "" || p.API == ""), nil
 	}
 	if _, ok := LookupKey(key); !ok {
 		return "", false, unknownKey(key)

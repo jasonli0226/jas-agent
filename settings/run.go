@@ -7,12 +7,6 @@ import (
 	"strings"
 )
 
-// Presets maps a provider to its base URL.
-var Presets = map[string]string{
-	ProviderOpenRouter: "https://openrouter.ai/api/v1",
-	ProviderOllama:     "http://localhost:11434/v1",
-}
-
 // Build's errors for a run with no model or no endpoint; the Run it returns
 // with them is otherwise complete.
 var (
@@ -52,8 +46,14 @@ type Run struct {
 func (e Effective) providersFile() File {
 	f := File{Providers: map[string]ProviderEntry{}}
 	for k, v := range e {
-		if name, ok := providerKey(k); ok {
-			f.Providers[name] = ProviderEntry{BaseURL: v.Raw} // an empty URL still counts as configured: ResolveModel fails loudly
+		if name, field, ok := providerKey(k); ok {
+			p := f.Providers[name]
+			if field == "api" {
+				p.API = v.Raw
+			} else {
+				p.BaseURL = v.Raw // an empty URL still counts as configured: ResolveModel fails loudly
+			}
+			f.Providers[name] = p
 		}
 	}
 	return f

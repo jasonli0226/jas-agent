@@ -110,8 +110,8 @@ func withoutProfileForbidden(f File, name string) (File, []string) {
 		}
 		delete(out.Values, k)
 	}
-	for p := range out.Providers {
-		dropped = append(dropped, providersPrefix+p+baseURLSuffix)
+	for name, p := range out.Providers {
+		dropped = append(dropped, providerEntryKeys(name, p)...)
 	}
 	out.Providers = nil
 	slices.Sort(dropped)

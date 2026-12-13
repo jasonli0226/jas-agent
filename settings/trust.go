@@ -11,9 +11,9 @@ import (
 var userOnlyKeys = []string{"base_url", "search_base_url"}
 
 // UserOnly reports whether key can be set only in the global config, by
-// flag or by env: base_url, search_base_url and providers.<name>.base_url.
+// flag or by env: base_url, search_base_url and every providers.<name> key.
 func UserOnly(key string) bool {
-	if _, ok := providerKey(key); ok {
+	if _, _, ok := providerKey(key); ok {
 		return true
 	}
 	return slices.Contains(userOnlyKeys, key)
@@ -62,8 +62,8 @@ func withoutUserOnly(f File, src Source) (File, []string) {
 		}
 		delete(out.Values, k)
 	}
-	for name := range out.Providers {
-		dropped = append(dropped, providersPrefix+name+baseURLSuffix)
+	for name, p := range out.Providers {
+		dropped = append(dropped, providerEntryKeys(name, p)...)
 	}
 	out.Providers = nil
 	slices.Sort(dropped)

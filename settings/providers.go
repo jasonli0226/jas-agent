@@ -36,7 +36,7 @@ func (f File) ProviderURL(name string) string {
 	if p, ok := f.Providers[name]; ok && p.BaseURL != "" {
 		return p.BaseURL
 	}
-	return Presets[name]
+	return presets[name].BaseURL
 }
 
 // ProviderNames lists every addressable provider name sorted: the presets,

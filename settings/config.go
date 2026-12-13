@@ -51,24 +51,25 @@ func Resolve(flags map[string]string, env func(string) string, layers Layers) Ef
 	}
 	// Providers: overlay global → profile → project → local so the most specific wins.
 	type pe struct {
-		url string
-		src Source
+		entry ProviderEntry
+		src   Source
 	}
 	providers := map[string]pe{}
-	for name, p := range layers.Global.Providers {
-		providers[name] = pe{p.BaseURL, SourceFile}
-	}
-	for name, p := range layers.Profile.Providers {
-		providers[name] = pe{p.BaseURL, ProfileSource(layers.ProfileName)}
-	}
-	for name, p := range layers.Project.Providers {
-		providers[name] = pe{p.BaseURL, SourceProject}
-	}
-	for name, p := range layers.Local.Providers {
-		providers[name] = pe{p.BaseURL, SourceLocal}
+	for _, l := range []struct {
+		f   File
+		src Source
+	}{{layers.Global, SourceFile}, {layers.Profile, ProfileSource(layers.ProfileName)}, {layers.Project, SourceProject}, {layers.Local, SourceLocal}} {
+		for name, p := range l.f.Providers {
+			providers[name] = pe{p, l.src}
+		}
 	}
 	for name, p := range providers {
-		out[providersPrefix+name+baseURLSuffix] = Value{p.url, p.src}
+		if p.entry.BaseURL != "" || p.entry.API == "" { // an empty URL still counts as configured: ResolveModel fails loudly
+			out[providersPrefix+name+baseURLSuffix] = Value{p.entry.BaseURL, p.src}
+		}
+		if p.entry.API != "" {
+			out[providersPrefix+name+apiSuffix] = Value{p.entry.API, p.src}
+		}
 	}
 	return out
 }

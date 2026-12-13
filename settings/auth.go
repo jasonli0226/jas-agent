@@ -89,9 +89,9 @@ func ResolveKey(provider string, env func(string) string, auth map[string]AuthEn
 	return "", "none", nil
 }
 
-// KeyRequired reports whether provider cannot run without an API key. Only
-// openrouter needs one; ollama, custom and unset providers may be keyless.
-func KeyRequired(provider string) bool { return provider == ProviderOpenRouter }
+// KeyRequired reports whether provider cannot run without an API key: a
+// preset that says so. ollama, custom and named endpoints may be keyless.
+func KeyRequired(provider string) bool { return presets[provider].KeyRequired }
 
 var envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
