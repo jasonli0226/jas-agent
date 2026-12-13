@@ -7,8 +7,8 @@ jas is a tiny, fast coding-agent harness in Go (CI-friendly, MIT, inline chat + 
 **Product framing (owner, 2026-12-01, #290):** one harness, two doors —
 interactive **chat** (pair programming) when the owner drives, and **`jas run`**
 (stable flags, exit codes, JSONL receipt, `--json`) when a script, CI or
-another agent drives. Also first-class: **init from instructions / future
-scenarios or `jas spec`**, and **study→draft scenario** (`jas bootstrap`,
+another agent drives. Also first-class: **init from instructions** (chat +
+`AGENTS.md` + a scenario), and **study→draft scenario** (`jas bootstrap`,
 design §8.3). The farm and `jas attach` were removed in #290; new work extends
 the two doors rather than adding a multi-agent or extension host. Docs:
 README pitch, `docs/use-cases.md`.
@@ -22,8 +22,7 @@ models' thinking in every session; profile inheritance (#266) — `profile.yaml`
 `docs/manual.md` (Settings, Profiles).
 
 **Other work (first-class together):** chat polish that stays inline;
-scenario / `jas bootstrap` / `jas spec` quality (design §8 +
-`docs/design/2026-11-02-spec-driven-flow.md`); memory and
+scenario / `jas bootstrap` quality (design §8); memory and
 `jas dream` (design §5 Track C, §12.3); the skill for invoking `jas run`
 from another agent (#288); managed background tasks in the chat (#247).
 
@@ -31,7 +30,7 @@ from another agent (#288); managed background tasks in the chat (#247).
 
 - Stay **inline** (Bubble Tea `Println` scrollback). **No** alt-screen / fullscreen TUI, no theme arms race.
 - Do **not** break `jas run`, `--json`, or exit codes; approval ladder and redaction unchanged.
-- Proposed, core loop: session awareness (`docs/design/2026-11-02-session-awareness.md`) and spec-driven flow / `jas spec` (`docs/design/2026-11-02-spec-driven-flow.md`). Any dashboard and scenario pipelines wait for their own design.
+- Proposed, core loop: session awareness (`docs/design/2026-11-02-session-awareness.md`). `jas spec` is not planned (#157): scenarios and `jas bootstrap` cover it. Any dashboard and scenario pipelines wait for their own design.
 - Never append to the session log synchronously from `Update`: the log
   (`core.NewUILog`) forwards every event to the chat's bridge, whose
   `tea.Program.Send` blocks on an unbuffered channel the event loop — busy

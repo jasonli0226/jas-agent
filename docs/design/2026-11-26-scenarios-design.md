@@ -5,8 +5,10 @@ owner's. Those marked "author's call" are proposals to check.
 Parent: `docs/design.md` §8 (Scenarios) and §8.3 (`jas bootstrap`). This
 document replaces both sections. Where they disagree, this document wins,
 and `docs/design.md` is updated in the same change to point here.
-Related: #9 (blueprints dropped), #157 (`jas spec` / project init, its own
-design), the farm spec (`.jas/farm.yaml`; removed with the farm in #290).
+Related: #9 (blueprints dropped), #157 (`jas spec` / project init; closed as
+not planned 2026-12-13, so the `jas spec` parts below are not planned;
+`scenario.LoadSeed` has no caller), the farm spec (`.jas/farm.yaml`; removed
+with the farm in #290).
 
 ## Intent
 

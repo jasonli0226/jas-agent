@@ -33,8 +33,7 @@ them:
   commands, so it needs project trust. `jas bootstrap` drafts one from a
   read-only scan of the repo, refined by a short read-only model study when
   a model is configured; the study may also draft `AGENTS.md`, written only
-  after you say yes ([manual](docs/manual.md#jas-bootstrap));
-  project init (`jas spec`) is proposed.
+  after you say yes ([manual](docs/manual.md#jas-bootstrap)).
 - **profiles** — named bundles of skills, `AGENTS.md` and settings under
   `~/.jas/profiles/<name>/`; pick one with `--profile` or `JAS_PROFILE`, or
   switch live in the chat with `/profile`. A profile may `extends` a parent to

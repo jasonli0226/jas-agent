@@ -48,7 +48,7 @@ func TestJasRunSkill_Valid(t *testing.T) {
 	t.Fatal("jas-run skill not discovered among the installed skills")
 }
 
-// The skill teaches only the jas run surface: jas spec (unbuilt),
+// The skill teaches only the jas run surface: jas spec (not planned),
 // jas bootstrap (a separate command), the farm and jas attach (removed)
 // must not appear. Scenarios ship, so .jas/scenario.yaml is allowed.
 func TestJasRunSkill_NoUnshipped(t *testing.T) {
