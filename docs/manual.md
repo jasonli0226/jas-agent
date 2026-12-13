@@ -1471,9 +1471,14 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
   `.jas/farm.yaml` is asked once more; a headless `jas run` skips its
   context until then, so CI there needs `--trust-project` (or one trusted
   run from a terminal).
-- Leftover farm worktrees under `.jas/worktrees/` stay hidden from the file
-  tools. They are plain git worktrees: remove them with `git worktree remove <path>`, or delete the folder and run
-  `git worktree prune`. `~/.jas/farms/` and `~/.jas/run/` can be deleted.
+- Worktrees under `.jas/worktrees/` that git no longer registers (leftovers
+  from the removed farm, or a deleted worktree directory) stay hidden from
+  the file tools and the shell filter; a live
+  `git worktree add .jas/worktrees/<name>` is readable like any repo path.
+  The stale set is computed once per session start; a git failure hides the
+  whole folder. Remove stale ones with `git worktree remove <path>`, or
+  delete the folder and run `git worktree prune`. `~/.jas/farms/` and
+  `~/.jas/run/` can be deleted.
 
 ## Files
 
