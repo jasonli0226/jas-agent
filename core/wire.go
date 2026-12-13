@@ -45,7 +45,7 @@ func fromWire(ws []wireBlock) []providers.ContentBlock {
 		// The log's redactor may have altered a thinking block's signature or
 		// text; the API rejects an altered block outright (drop_block does not
 		// cover it), so drop it.
-		if w.Type == providers.BlockThinking && (strings.Contains(w.Signature, "[REDACTED") || strings.Contains(w.Text, "[REDACTED")) {
+		if w.Type == providers.BlockThinking && (strings.Contains(w.Signature, RedactedMarker) || strings.Contains(w.Text, RedactedMarker)) {
 			continue
 		}
 		b := providers.ContentBlock{Type: w.Type, Text: w.Text, ToolUseID: w.ToolUseID, Name: w.Name, Input: w.Input, IsError: w.IsError,

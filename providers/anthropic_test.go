@@ -387,3 +387,17 @@ func TestAnthropic_EffortRefusalRecordedOnlyWhenRetryWorks(t *testing.T) {
 		t.Fatalf("the retry also failed, so the effort was not the cause: %v", kinds)
 	}
 }
+
+// block_binding lives in the thinking settings and is gated by the beta, so
+// the header goes with the settings, even on a turn with no blocks yet.
+func TestAnthropic_BetaHeaderWithThinkingSettings(t *testing.T) {
+	var c capture
+	req := antRequestFor()
+	req.ReasoningEffort = "low"
+	if _, err := antStream(t, newAnthropic(serve(t, &c, fixtureResp(t, "anthropic_text.sse"))), req); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(c.bodies[0], "block_binding") || c.headers[0].Get("anthropic-beta") != anthropicThinkingBeta {
+		t.Fatalf("thinking settings sent without the beta: header %q body %s", c.headers[0].Get("anthropic-beta"), c.bodies[0])
+	}
+}

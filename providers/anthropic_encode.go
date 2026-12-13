@@ -73,8 +73,8 @@ type antRequest struct {
 }
 
 // encodeAnthropic maps the neutral request to the Messages API body.
-// carriesThinking reports thinking blocks in it; the caller then sends
-// anthropicThinkingBeta.
+// carriesThinking reports thinking blocks in it. A body with Thinking set
+// needs anthropicThinkingBeta (block_binding is a beta field).
 func encodeAnthropic(req Request, cache CacheMode) (body antRequest, carriesThinking bool) {
 	body = antRequest{Model: req.Model, MaxTokens: req.MaxTokens, Stream: true}
 	if body.MaxTokens <= 0 {

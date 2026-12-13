@@ -57,6 +57,8 @@ type antParser struct {
 	finished bool // message_stop arrived
 }
 
+// pause_turn comes only with server tools, which jas does not send; it
+// would fall to "stop".
 var antFinish = map[string]string{
 	"end_turn": "stop", "stop_sequence": "stop", "tool_use": "tool_calls", "max_tokens": "length", "refusal": "stop",
 }
