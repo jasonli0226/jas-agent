@@ -200,15 +200,36 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View implements tea.Model.
 func (m *Model) View() tea.View {
+	chrome := m.chromeView()
+	below := lineCount(chrome)
 	var parts []string
-	if live := m.tr.Live(); live != "" {
+	panel := m.toolExpandView(m.expandRows(below))
+	if panel != "" {
+		below += lineCount(panel)
+	}
+	if live := m.liveView(below); live != "" {
 		parts = append(parts, live)
 	}
-	if panel := m.toolExpandView(); panel != "" {
+	if panel != "" {
 		parts = append(parts, panel)
 	}
+	parts = append(parts, chrome)
+	frame := strings.Join(parts, "\n")
+	if pending := m.pendingView(lineCount(frame)); pending != "" {
+		frame = pending + "\n" + frame
+	}
+	// The zero KeyboardEnhancements still requests basic key disambiguation
+	// (Bubble Tea always sets that flag): Kitty keyboard + modifyOtherKeys=2
+	// report Shift+Enter where the terminal supports them. Windows Terminal
+	// (pre-Kitty) still needs the GetAsyncKeyState fallback in onKey.
+	return tea.NewView(frame)
+}
+
+// chromeView is the frame below the live region and expand panel: queued
+// rows, prompts, the input between its rules, and the status line.
+func (m *Model) chromeView() string {
 	// A blank line keeps the input apart from the agent text above it.
-	parts = append(parts, "")
+	parts := []string{""}
 	for _, q := range m.queued {
 		line := "↳ " + strings.Join(strings.Fields(q), " ")
 		parts = append(parts, dimStyle.Render(ansi.Truncate(line, m.width, "…")))
@@ -239,16 +260,24 @@ func (m *Model) View() tea.View {
 		}
 	}
 	parts = append(parts, m.rule(), m.statusLine())
-	frame := strings.Join(parts, "\n")
-	if pending := m.pendingView(strings.Count(frame, "\n") + 1); pending != "" {
-		frame = pending + "\n" + frame
-	}
-	// The zero KeyboardEnhancements still requests basic key disambiguation
-	// (Bubble Tea always sets that flag): Kitty keyboard + modifyOtherKeys=2
-	// report Shift+Enter where the terminal supports them. Windows Terminal
-	// (pre-Kitty) still needs the GetAsyncKeyState fallback in onKey.
-	return tea.NewView(frame)
+	return strings.Join(parts, "\n")
 }
+
+// liveView is the streaming region, cut to its newest lines that fit above
+// the rest of the frame (below rows tall) so an open expand panel and a tall
+// block never overflow the terminal together (#404). The cut is display
+// only: finished blocks still print whole to scrollback.
+func (m *Model) liveView(below int) string {
+	live := m.tr.Live()
+	if live == "" || m.height <= 0 {
+		return live
+	}
+	lines := strings.Split(live, "\n")
+	keep := min(len(lines), max(m.height-below, 0))
+	return strings.Join(lines[len(lines)-keep:], "\n")
+}
+
+func lineCount(s string) int { return strings.Count(s, "\n") + 1 }
 
 // pendingView renders the blocks not yet in scrollback, which stay on
 // screen above the live region so a finished block never blinks out
@@ -308,11 +337,28 @@ func (m *Model) title() string {
 	return m.live.Session.Title()
 }
 
-// expandMaxLines caps how many output lines the Ctrl+O panel shows at once.
-const expandMaxLines = 20
+// expandMaxLines caps how many output lines the Ctrl+O panel shows at once;
+// expandMinLines is its floor on a short terminal. expandLiveRows is kept free
+// above the panel so a streaming reply stays visible while it is open.
+const (
+	expandMaxLines = 20
+	expandMinLines = 4
+	expandLiveRows = 3
+)
 
-// toolExpandView is the live-region panel for the latest tool's full output.
-func (m *Model) toolExpandView() string {
+// expandRows is how many output lines the expand panel shows with chrome
+// rows of frame below it.
+func (m *Model) expandRows(chrome int) int {
+	if m.height <= 0 {
+		return expandMaxLines
+	}
+	room := m.height - chrome - 1 - expandLiveRows // 1: the panel's header row
+	return min(expandMaxLines, max(room, expandMinLines))
+}
+
+// toolExpandView is the live-region panel for the latest tool's full output,
+// showing at most maxLines output lines.
+func (m *Model) toolExpandView(maxLines int) string {
 	if !m.toolExpand {
 		return ""
 	}
@@ -323,13 +369,6 @@ func (m *Model) toolExpandView() string {
 	lines := strings.Split(out, "\n")
 	for i, line := range lines {
 		lines[i] = core.Sanitize(line)
-	}
-	maxLines := expandMaxLines
-	if m.height > 0 {
-		// Leave room for input, rules, status, loader, and a blank.
-		if room := m.height - 8; room > 4 && room < maxLines {
-			maxLines = room
-		}
 	}
 	off := m.toolExpandOff
 	if off < 0 {

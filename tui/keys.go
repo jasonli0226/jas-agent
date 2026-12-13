@@ -254,13 +254,7 @@ func (m *Model) scrollToolExpand(k string) bool {
 	if strings.TrimRight(m.lastTool.Output, "\n") == "" {
 		return true
 	}
-	maxLines := expandMaxLines
-	if m.height > 0 {
-		if room := m.height - 8; room > 4 && room < maxLines {
-			maxLines = room
-		}
-	}
-	maxOff := max(lines-maxLines, 0)
+	maxOff := max(lines-m.expandRows(lineCount(m.chromeView())), 0)
 	switch k {
 	case "up":
 		if m.toolExpandOff > 0 {

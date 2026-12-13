@@ -1104,6 +1104,36 @@ func TestChat_CtrlOTogglesExpandPanel(t *testing.T) {
 	assert.NotContains(t, c.view(), "full output")
 }
 
+// The expand panel and a tall streaming block share the terminal: the
+// frame never outgrows it, the panel and input stay whole, and the live
+// region keeps its newest lines (#404).
+func TestChat_ExpandPanelAndStreamingFitTerminal(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	c.update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	var out []string
+	for i := range 50 {
+		out = append(out, fmt.Sprintf("out %d", i))
+	}
+	c.update(eventMsg{gen: c.m.gen, typ: core.EvToolStarted, data: map[string]any{
+		"call_id": "c", "tool": "shell", "args": map[string]any{"command": "seq 50"}}})
+	c.update(eventMsg{gen: c.m.gen, typ: core.EvToolResult, data: map[string]any{
+		"call_id": "c", "tool": "shell", "status": "ok", "output": strings.Join(out, "\n")}})
+	c.key("ctrl+o")
+	var code []string
+	for i := range 40 {
+		code = append(code, fmt.Sprintf("live %d", i))
+	}
+	c.m.tr.Text("```\n"+strings.Join(code, "\n")+"\n", time.Now())
+	assert.Contains(t, ansi.Strip(c.m.tr.Live()), "live 39")
+	view := ansi.Strip(c.m.View().Content)
+	assert.Eq(t, strings.Count(view, "\n")+1 <= 24, true)
+	assert.Contains(t, view, "full output")
+	assert.Contains(t, view, "out 0")
+	assert.Contains(t, view, "live 39")
+	assert.Eq(t, strings.Contains(view, "live 0\n"), false)
+	assert.Contains(t, view, "›")
+}
+
 func TestChat_CtrlOWithoutToolHints(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
 	c.key("ctrl+o")
