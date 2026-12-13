@@ -22,13 +22,17 @@ description: Use when asked to review a pull request, a branch, or a diff before
 
 ## Budget
 
-The run has 40 model turns. At the last one, or when the token budget runs
+The run has 30 model turns. At the last one, or when the token budget runs
 low, jas asks you for the review with tools off: anything you have not
-checked by then goes unchecked. Spend at most 25 turns gathering, then write
+checked by then goes unchecked. Spend at most 18 turns gathering, then write
 the review:
 
 - Batch independent reads and commands into one turn (several tool calls
-  at once).
+  at once). Every turn resends the whole conversation, so one turn with
+  four calls costs far less than four turns with one. For example, after
+  reading the diff, read each changed file, `grep` for the callers of
+  each changed function, and open the matching `_test.go` files, all in
+  the same turn.
 - Short review, about 10 turns, only when the diff is docs only, or under
   50 changed lines and touching none of the security boundaries in check 5.
   Check each changed claim against the code it names; do not audit the rest

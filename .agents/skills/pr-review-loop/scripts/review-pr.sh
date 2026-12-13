@@ -26,7 +26,7 @@
 set -euo pipefail
 
 readonly MAX_TOKENS=1500000
-readonly MAX_TURNS=40 # the pr-review skill budgets against this
+readonly MAX_TURNS=30 # the pr-review skill budgets against this
 readonly REFORMAT_TIMEOUT=5m # the one-turn rewrite of an unformatted review
 # bytes from the end of the reviewer output (its answer comes last) passed
 # to the rewrite; Git Bash caps the whole command line near 32 KB.
