@@ -31,53 +31,107 @@ type statusInfo struct {
 	ShowThinking bool // /thinking is on
 }
 
-// Render returns the dim status line with ctx% coloured as the prompt nears
-// the compaction threshold, cut to width with an ellipsis (width <= 0 means
-// no limit).
+// statusField is one " · "-separated part of the status line. drop orders
+// which fields go first when the line is too wide: higher drops sooner, 0
+// never drops.
+type statusField struct {
+	text string // styled
+	drop int
+}
+
+// Render returns the status line: folder and branch first, then context
+// left (coloured as the prompt nears the compaction threshold), the model
+// and approval level, token totals and counters. When it is wider than
+// width (<= 0 means no limit), fields drop in a fixed order (title, cached
+// count, thinking, queued, token totals, profile, model) before the rest
+// is cut with an ellipsis.
 func (s statusInfo) Render(width int) string {
-	pct := 0
-	if s.Window > 0 {
-		pct = s.Prompt * 100 / s.Window
+	fields := s.fields()
+	line := joinStatus(fields, -1)
+	if width <= 0 {
+		return line
 	}
-	// The model name, folder and branch come from config and disk: escape
-	// any control runes before they reach the terminal.
+	for level := maxStatusDrop; level > 0 && ansi.StringWidth(line) > width; level-- {
+		line = joinStatus(fields, level)
+	}
+	return ansi.Truncate(line, width, "…")
+}
+
+const (
+	dropModel = iota + 1
+	dropProfile
+	dropTokens
+	dropQueued
+	dropThinking
+	dropCached
+	dropTitle
+	maxStatusDrop = dropTitle
+)
+
+func (s statusInfo) fields() []statusField {
+	dim := func(t string, drop int) statusField { return statusField{dimStyle.Render(t), drop} }
+	// The model name, folder, branch and title come from config and disk:
+	// escape any control runes before they reach the terminal.
 	folder := core.Sanitize(filepath.Base(s.Root))
 	if s.Branch != "" {
 		folder += " (" + core.Sanitize(s.Branch) + ")"
 	}
-	head := fmt.Sprintf("%s · %s · ", core.Sanitize(s.Model), s.Level)
+	fs := []statusField{dim(folder, 0)}
+	if s.Window > 0 {
+		left := max(100-s.Prompt*100/s.Window, 0)
+		fs = append(fs, statusField{s.ctxStyle().Render(fmt.Sprintf("%d%% left", left)), 0})
+	}
 	if s.Profile != "" {
-		head = core.Sanitize(s.Profile) + " · " + head
+		fs = append(fs, dim(core.Sanitize(s.Profile), dropProfile))
 	}
-	in := formatTokens(s.In)
+	fs = append(fs, dim(core.Sanitize(s.Model), dropModel), dim(s.Level.String(), 0))
+	tokens := "↑" + formatTokens(s.In)
 	if s.Cached > 0 {
-		in += " (" + formatTokens(s.Cached) + " cached)"
+		fs = append(fs, dim(tokens+" ("+formatTokens(s.Cached)+" cached) ↓"+formatTokens(s.Out), dropCached))
 	}
-	tail := fmt.Sprintf(" · ↑%s ↓%s · %s", in, formatTokens(s.Out), folder)
-	if s.Title != "" {
-		tail += " · " + core.Sanitize(s.Title)
-	}
+	fs = append(fs, dim(tokens+" ↓"+formatTokens(s.Out), dropTokens))
 	if s.ShowThinking {
-		tail += " · thinking shown"
-	}
-	if s.Queued > 0 {
-		tail += fmt.Sprintf(" · %d queued", s.Queued)
+		fs = append(fs, dim("thinking shown", dropThinking))
 	}
 	if s.Tasks > 0 {
 		noun := "tasks"
 		if s.Tasks == 1 {
 			noun = "task"
 		}
-		tail += fmt.Sprintf(" · %d %s", s.Tasks, noun)
+		t := fmt.Sprintf("%d %s", s.Tasks, noun)
 		if s.Waiting > 0 {
-			tail += fmt.Sprintf(" (%d waiting)", s.Waiting)
+			t += fmt.Sprintf(" (%d waiting)", s.Waiting)
+		}
+		fs = append(fs, dim(t, 0))
+	}
+	if s.Queued > 0 {
+		fs = append(fs, dim(fmt.Sprintf("%d queued", s.Queued), dropQueued))
+	}
+	if s.Title != "" {
+		fs = append(fs, dim(core.Sanitize(s.Title), dropTitle))
+	}
+	return fs
+}
+
+// joinStatus joins the fields kept at drop level (fields with drop >= level
+// are left out; level < 0 keeps all). The token totals appear once: with
+// the cached count while dropCached is kept, plain after.
+func joinStatus(fs []statusField, level int) string {
+	keep := func(d int) bool { return level < 0 || d == 0 || d < level }
+	var parts []string
+	cached := false
+	for _, f := range fs {
+		switch {
+		case f.drop == dropCached:
+			if cached = keep(f.drop); cached {
+				parts = append(parts, f.text)
+			}
+		case f.drop == dropTokens && cached:
+		case keep(f.drop):
+			parts = append(parts, f.text)
 		}
 	}
-	line := dimStyle.Render(head) + s.ctxStyle().Render(fmt.Sprintf("%d%%", pct)) + dimStyle.Render(tail)
-	if width > 0 {
-		line = ansi.Truncate(line, width, "…")
-	}
-	return line
+	return strings.Join(parts, dimStyle.Render(" · "))
 }
 
 // ctxStyle is dim until the prompt reaches 75% of the size at which the

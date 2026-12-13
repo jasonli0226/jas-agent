@@ -62,6 +62,20 @@ const (
 // startedCall is a tool shown as running in the live region until its result.
 type startedCall struct{ id, tool string }
 
+// RunningCall is the oldest tool still running, as the loader names it
+// ("shell go test ./..."), with " +N" for N more running; "" when none is.
+func (t *Transcript) RunningCall() string {
+	if len(t.running) == 0 {
+		return ""
+	}
+	c := t.running[0]
+	s := strings.TrimSpace(core.Sanitize(c.tool) + " " + subject(c.tool, t.calls[c.id]))
+	if n := len(t.running) - 1; n > 0 {
+		s += fmt.Sprintf(" +%d", n)
+	}
+	return s
+}
+
 // ToolOutput is the most recent tool result the transcript rendered, for the
 // Ctrl+O expand panel. Output is the TUI-facing text (already redacted).
 type ToolOutput struct {

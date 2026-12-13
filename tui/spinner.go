@@ -5,6 +5,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // spinnerFrames are the braille frames the loader cycles through while a
@@ -35,14 +36,28 @@ func (m *Model) onTick() tea.Cmd {
 		return nil
 	}
 	m.frame = (m.frame + 1) % len(spinnerFrames)
+	m.refreshBranch()
 	return m.armTick()
 }
 
 // animating reports whether the loader spins: a run is active.
 func (m *Model) animating() bool { return m.running() }
 
+// branchRefresh is how often a running chat re-reads the git branch, so a
+// `git switch` mid-run shows without waiting for the run to end.
+const branchRefresh = 2 * time.Second
+
+func (m *Model) refreshBranch() {
+	now := m.o.Now()
+	if now.Sub(m.branchAt) < branchRefresh {
+		return
+	}
+	m.branch, m.branchAt = gitBranch(m.o.Root), now
+}
+
 // loader is the dim line above the input while a run is active: a braille
-// spinner, what the run is doing, how long it has been running, and the
+// spinner, what the run is doing (the running tool call, else working or
+// thinking), how long it has been running, and the
 // prompt tokens it has sent so far, once there are any. Empty when idle.
 func (m *Model) loader() string {
 	if !m.running() {
@@ -52,9 +67,15 @@ func (m *Model) loader() string {
 	if m.tr.thinking {
 		what = "thinking…"
 	}
+	if call := m.tr.RunningCall(); call != "" {
+		what = call + " ·"
+	}
 	line := fmt.Sprintf("%c %s %s", spinnerFrames[m.frame], what, formatElapsed(m.o.Now().Sub(m.run.started)))
 	if sent := m.usage.in - m.run.inAt; sent > 0 {
 		line += " · ↑" + formatTokens(sent)
+	}
+	if m.width > 0 {
+		line = ansi.Truncate(line, m.width, "…")
 	}
 	return dimStyle.Render(line)
 }

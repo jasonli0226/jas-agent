@@ -35,7 +35,7 @@ func TestHints_StuckSkipsMaxTurnsTip(t *testing.T) {
 // point, not the model's 1M window.
 func TestStatus_CtxStyleUsesRelief(t *testing.T) {
 	s := statusInfo{Model: "glm", Level: core.ShellOnly, Window: 1_048_576, Relief: 256_000, Root: "/x/jas", Prompt: 230_000}
-	assert.Contains(t, s.Render(0), ctxHotStyle.Render("21%"))
+	assert.Contains(t, s.Render(0), ctxHotStyle.Render("79% left"))
 }
 
 // The context tip measures against the same capped window.

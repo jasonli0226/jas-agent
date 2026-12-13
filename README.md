@@ -122,8 +122,8 @@ is listed in the **[manual](docs/manual.md)**.
 ## Chat
 
 `jas` opens an inline chat. Replies stream into the terminal's own scrollback
-(no full-screen mode), above the input box and a status line showing the profile,
-model, approval level, context use and token counts.
+(no full-screen mode), above the input box and a status line showing the folder
+and branch, context left, profile, model, approval level and token counts.
 
 - **Enter** sends; while a reply runs, Enter **steers** it (the text reaches
   the model at its next step) and **Ctrl+Q** queues a **follow-up** for when

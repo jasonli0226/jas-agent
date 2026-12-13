@@ -388,14 +388,20 @@ settings file cannot be read or written (the message names the path), 130 on Ctr
 ## Chat
 
 The chat prints into your terminal's scrollback (no full-screen mode).
-Under the input, a status line shows the active profile, model, approval level, context use,
-token counts (`↑2.5M (1.9M cached) ↓12k`: prompt tokens sent, the part read
-from the provider's cache once there is any, and completion tokens) and the
-number of queued messages. While a reply runs, a dim
-spinner line above the input reads `working…`, or `thinking…` while the model
-reasons, then the elapsed time and, once a request has returned, the prompt
-tokens this reply has sent so far (`⠋ working… 1m 05s · ↑1.2M`), so a turn
-that keeps growing is visible before it ends. Edits and writes show a diff in the approval prompt and under the
+Under the input, a status line shows the folder and git branch, the context
+left (`75% left`, coloured as it nears compaction), the active profile, model,
+approval level, token counts (`↑2.5M (1.9M cached) ↓12k`: prompt tokens sent,
+the part read from the provider's cache once there is any, and completion
+tokens), running tasks, the number of queued messages and the session title.
+On a narrow terminal it drops fields in this order: title, cached count,
+`thinking shown`, queued count, token counts, profile, model; folder, branch,
+context left, approval level and tasks stay. The branch is re-read every 2s
+while a reply runs, so a `git switch` mid-run shows. While a reply runs, a dim
+spinner line above the input names the running tool call (`⠋ shell go test
+./... +1 · 14s`, `+N` for more running at once), else reads `working…`, or
+`thinking…` while the model reasons, then the elapsed time and, once a request
+has returned, the prompt tokens this reply has sent so far (`⠋ working… 1m 05s
+· ↑1.2M`), so a turn that keeps growing is visible before it ends. Edits and writes show a diff in the approval prompt and under the
 tool row.
 
 ### Keys

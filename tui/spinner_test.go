@@ -1,11 +1,14 @@
 package tui
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/providers"
 	"github.com/jasonli0226/jas-agent/providers/fake"
@@ -125,6 +128,52 @@ func TestChat_LoaderShowsMessageTokens(t *testing.T) {
 	assert.NotContains(t, c.view(), "0s · ↑")
 	c.pumpUntil(func(tea.Msg) bool { return c.m.usage.in == 17000 })
 	assert.Contains(t, c.view(), "⠋ working… 0s · ↑12.0k")
+	close(release)
+	c.pump()
+}
+
+// The loader names the oldest running tool call, with a count of the rest,
+// and falls back to working… once none runs (#389).
+func TestChat_LoaderShowsRunningCall(t *testing.T) {
+	release := make(chan struct{})
+	b := newTestBackend(t, fake.Turn{Text: "done", OnEmit: func() { <-release }})
+	c := newTestChat(t, b)
+	c.submit("hi")
+	started := func(id, command string) {
+		c.update(eventMsg{gen: c.m.gen, typ: core.EvToolStarted, data: map[string]any{
+			"call_id": id, "tool": "shell", "args": map[string]any{"command": command}}})
+	}
+	started("a", "go test ./...")
+	assert.Contains(t, c.view(), "⠋ shell go test ./... · 0s")
+	started("b", "ls")
+	assert.Contains(t, c.view(), "⠋ shell go test ./... +1 · 0s")
+	for _, id := range []string{"a", "b"} {
+		c.update(eventMsg{gen: c.m.gen, typ: core.EvToolResult, data: map[string]any{
+			"call_id": id, "tool": "shell", "status": "ok", "output": "ok"}})
+	}
+	assert.Contains(t, c.view(), "⠋ working… 0s")
+	close(release)
+	c.pump()
+}
+
+// A git switch during a run reaches the status line on the next loader
+// tick after branchRefresh, not only when the run ends (#395).
+func TestChat_BranchRefreshesMidRun(t *testing.T) {
+	release := make(chan struct{})
+	b := newTestBackend(t, fake.Turn{Text: "done", OnEmit: func() { <-release }})
+	head := filepath.Join(b.root, ".git", "HEAD")
+	assert.NoErr(t, os.MkdirAll(filepath.Dir(head), 0o755))
+	assert.NoErr(t, os.WriteFile(head, []byte("ref: refs/heads/main\n"), 0o644))
+	c := newTestChat(t, b)
+	c.submit("hi")
+	c.update(tickMsg{})
+	assert.Contains(t, c.view(), "(main)")
+	assert.NoErr(t, os.WriteFile(head, []byte("ref: refs/heads/feat\n"), 0o644))
+	c.update(tickMsg{})
+	assert.Contains(t, c.view(), "(main)") // throttled
+	c.now = c.now.Add(branchRefresh)
+	c.update(tickMsg{})
+	assert.Contains(t, c.view(), "(feat)")
 	close(release)
 	c.pump()
 }

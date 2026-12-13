@@ -65,9 +65,9 @@ func TestTranscript_TaskLines(t *testing.T) {
 
 func TestStatus_TasksCount(t *testing.T) {
 	s := statusInfo{Model: "glm", Level: core.ShellOnly, Root: "/x/jas", Queued: 1}
-	assert.Eq(t, ansi.Strip(s.Render(0)), "glm · shell · 0% · ↑0 ↓0 · jas · 1 queued")
+	assert.Eq(t, ansi.Strip(s.Render(0)), "jas · glm · shell · ↑0 ↓0 · 1 queued")
 	s.Tasks = 2
-	assert.Eq(t, ansi.Strip(s.Render(0)), "glm · shell · 0% · ↑0 ↓0 · jas · 1 queued · 2 tasks")
+	assert.Eq(t, ansi.Strip(s.Render(0)), "jas · glm · shell · ↑0 ↓0 · 2 tasks · 1 queued")
 	s.Tasks = 1
 	assert.Contains(t, ansi.Strip(s.Render(0)), "· 1 task")
 	assert.NotContains(t, ansi.Strip(s.Render(0)), "tasks")

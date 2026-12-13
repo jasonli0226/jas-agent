@@ -540,7 +540,7 @@ func TestChat_CompactCommand(t *testing.T) {
 		c.submit(q)
 		c.pump()
 	}
-	assert.Contains(t, c.view(), " 60% ")
+	assert.Contains(t, c.view(), " 40% left ")
 	c.submit("/compact keep the API notes")
 	assert.Contains(t, c.printedText(), "compacting…")
 	assert.Eq(t, c.m.running(), true)
@@ -555,7 +555,7 @@ func TestChat_CompactCommand(t *testing.T) {
 	if c.m.usage.prompt >= 1200 {
 		t.Fatalf("ctx%% did not drop: prompt %d", c.m.usage.prompt)
 	}
-	assert.NotContains(t, c.view(), " 60% ")
+	assert.NotContains(t, c.view(), " 40% left ")
 }
 
 func TestChat_CompactNothingYet(t *testing.T) {
@@ -630,7 +630,7 @@ func TestChat_AutoCompactionPrintsRow(t *testing.T) {
 	c.pump()
 	assert.Eq(t, len(b.prov.Requests), 3)
 	assert.Contains(t, c.printedText(), "· compacted earlier messages (")
-	assert.NotContains(t, c.view(), " 60% ")
+	assert.NotContains(t, c.view(), " 40% left ")
 }
 
 func TestChat_NameCommandSetsAndShowsTitle(t *testing.T) {
