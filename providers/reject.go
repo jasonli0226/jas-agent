@@ -67,34 +67,6 @@ func rejectReason(body string) string {
 	return msg
 }
 
-// SkipEffort sends model's requests that ask for effort without one, as
-// after the endpoint refused that value. Other values are still sent.
-func (o *OpenAI) SkipEffort(model, effort string) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.noEffort == nil {
-		o.noEffort = map[[2]string]bool{}
-	}
-	o.noEffort[[2]string{model, effort}] = true
-}
-
-// SetOnReject sets OnReject, for callers that hold the adapter as a Rejecter.
-func (o *OpenAI) SetOnReject(f func(kind RejectKind, model, effort, reason string)) {
-	o.OnReject = f
-}
-
-func (o *OpenAI) effortSkipped(model, effort string) bool {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	return o.noEffort[[2]string{model, effort}]
-}
-
-func (o *OpenAI) reject(kind RejectKind, req Request, e *HTTPError) {
-	if o.OnReject != nil {
-		o.OnReject(kind, req.Model, req.ReasoningEffort, rejectReason(e.Body))
-	}
-}
-
 // Models lists the model ids the endpoint serves (GET <base>/models).
 func (o *OpenAI) Models(ctx context.Context) ([]string, error) {
 	url := strings.TrimRight(o.BaseURL, "/") + "/models"

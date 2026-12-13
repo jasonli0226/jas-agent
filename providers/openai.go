@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 )
 
@@ -39,14 +38,10 @@ type OpenAI struct {
 	Retries         int // retries after the first attempt; 0 means the default (3)
 	// Sleep waits d or returns ctx.Err() if ctx ends first; nil uses a timer.
 	Sleep func(ctx context.Context, d time.Duration) error
-	// OnReject, when set, hears when the endpoint refuses the model id or
-	// the reasoning effort with HTTP 400; reason is the provider's message.
-	OnReject func(kind RejectKind, model, effort, reason string)
 	// PromptCache says when requests carry prompt cache markers.
 	PromptCache CacheMode
 
-	mu       sync.Mutex
-	noEffort map[[2]string]bool // model, effort pairs sent without the effort
+	rejectMemory
 }
 
 var _ Provider = (*OpenAI)(nil)
@@ -115,9 +110,9 @@ func (o *OpenAI) post(ctx context.Context, req Request) (*http.Response, error) 
 	}
 	switch {
 	case modelRejected(herr):
-		o.reject(RejectModel, req, herr)
+		o.reject(RejectModel, req.Model, req.ReasoningEffort, herr.Body)
 	case req.ReasoningEffort != "" && effortRejected(herr):
-		o.reject(RejectEffort, req, herr)
+		o.reject(RejectEffort, req.Model, req.ReasoningEffort, herr.Body)
 		o.SkipEffort(req.Model, req.ReasoningEffort)
 		req.ReasoningEffort = ""
 		return o.postOnce(ctx, req)
