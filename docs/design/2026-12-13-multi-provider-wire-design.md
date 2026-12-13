@@ -33,7 +33,7 @@ are encoded), and keeps both lists tiny.
 ## Non-goals
 
 - A vendor catalog: no model lists, prices or per-vendor quirks beyond
-  the five presets.
+  the preset table.
 - `openai-responses` (deferred until a model we use needs it).
 - Bedrock, Vertex AI, Azure/Foundry native auth, and OAuth subscription
   sign-ins (Codex, Copilot). Reach them through a gateway such as LiteLLM.
@@ -138,10 +138,30 @@ A key in `auth.json` or a set env variable does **not** opt in, because
 an `ANTHROPIC_API_KEY` that happens to be in the environment must not
 change routing. `VendorShadowWarning` keeps working for opted-in presets.
 
+Where the rule lives:
+- `File.KnownProvider` stays "legacy preset or a `providers.<name>`
+  entry". It never returns true for a new preset on its own.
+- `File.ResolveModel` already receives the resolved default
+  (`cfgProvider`). It passes `SplitModelRef` a predicate that also
+  accepts `name == cfgProvider`. That covers the "default provider"
+  branch, including `--provider`, because `Build` passes the merged
+  `provider` value.
+- `Effective.providersFile()` rebuilds entries from both
+  `providers.<name>.base_url` and `providers.<name>.api` keys, so an
+  entry with only `api` set still counts as configured.
+
 `provider` and `--provider` accept every preset name and every
 configured `providers.<name>`. The values only grow, so existing
-invocations keep their meaning. The manual and the jas-run skill list
-the new values.
+invocations keep their meaning. Where that is checked:
+- The `provider` key's static `oneOf` (`settings/keys.go`) becomes
+  `validProviderName`. This is a shape check only, so `jas config set
+  provider <name>` works before or after the entry is added. `Options`
+  lists the preset names, for help text.
+- `Effective.Build` checks that the merged `provider` is a preset or a
+  name in `providersFile()`. If not, it fails with a usage error (exit 2)
+  that lists the presets and points to `providers.<name>.base_url`. Flag,
+  env and config values all reach `Build`, so one check covers them.
+- The manual and the jas-run skill list the new values.
 
 ### Key precedence (owner decision)
 
@@ -200,10 +220,22 @@ the preset variable.
   `OpenAI` behaves exactly as before; the existing tests must pass
   unchanged.
 - `providers.Options{BaseURL, APIKey, IdleTimeout, PromptCache}` is shared
-  by both adapters. `OnReject` and `SkipEffort` stay methods or fields
-  that each adapter offers.
-- `cmd/jas` `newProvider` returns `providers.Provider` and switches on
-  `api`. The reject cache keys on base URL, as now.
+  by both adapters.
+- `providers.Provider` stays one method (`Stream`). Two small optional
+  interfaces sit next to it in `providers`:
+  - `Rejecter`: `SkipEffort(model, effort string)` and
+    `SetOnReject(func(RejectKind, model, effort, reason string))`. Both
+    adapters implement it.
+  - `ModelLister`: `Models(ctx) ([]string, error)`. Only `OpenAI`
+    implements it (OpenRouter's model list).
+- `cmd/jas` `newProvider` switches on `api`, builds the adapter, wires
+  remembered effort skips and the reject callback through `Rejecter`
+  inside the function (as it does now through the concrete type), and
+  returns `providers.Provider`. The reject cache keys on base URL, as now.
+- `checkModel` and `cachedModels` take `providers.Provider`. The
+  reject-cache checks need no adapter methods. The OpenRouter model-list
+  check type-asserts `ModelLister` and is skipped when the adapter does
+  not implement it.
 
 ### Anthropic adapter (pass 2)
 
