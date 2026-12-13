@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -22,6 +23,10 @@ type Anthropic struct {
 	PromptCache CacheMode
 
 	rejectMemory
+	// badThinking holds origins whose thinking blocks the API refused; they
+	// are left out of later requests so each does not fail once first.
+	badMu       sync.Mutex
+	badThinking map[string]bool
 }
 
 var (
@@ -84,16 +89,16 @@ func (a *Anthropic) post(ctx context.Context, req Request) (*http.Response, erro
 	if req.ReasoningEffort != "" && a.effortSkipped(req.Model, req.ReasoningEffort) {
 		req.ReasoningEffort = ""
 	}
+	origin := ThinkingOrigin(anthropicAPI, req.Model)
+	if a.thinkingRefused(origin) {
+		req = withoutThinking(req)
+	}
 	resp, err := a.postOnce(ctx, req)
 	var herr *HTTPError
 	if !errors.As(err, &herr) {
 		return resp, err
 	}
 	switch {
-	case antBadThinking(herr):
-		// A thinking block the API will not take back: its own advice is to
-		// resend without the blocks. Not a refusal, so nothing is remembered.
-		return a.postOnce(ctx, withoutThinking(req))
 	case antModelRejected(herr):
 		a.reject(RejectModel, req.Model, req.ReasoningEffort, herr.Body)
 	case req.ReasoningEffort != "" && antEffortRejected(herr):
@@ -101,8 +106,40 @@ func (a *Anthropic) post(ctx context.Context, req Request) (*http.Response, erro
 		a.SkipEffort(req.Model, req.ReasoningEffort)
 		req.ReasoningEffort = ""
 		return a.postOnce(ctx, withoutThinking(req))
+	case antBadThinking(herr) && carriesThinking(req):
+		// The API will not take these thinking blocks back (altered, edited,
+		// or out of shape); its advice is to resend without them. Not an
+		// effort refusal, so the effort stays.
+		a.refuseThinking(origin)
+		return a.postOnce(ctx, withoutThinking(req))
 	}
 	return resp, err
+}
+
+func (a *Anthropic) thinkingRefused(origin string) bool {
+	a.badMu.Lock()
+	defer a.badMu.Unlock()
+	return a.badThinking[origin]
+}
+
+func (a *Anthropic) refuseThinking(origin string) {
+	a.badMu.Lock()
+	defer a.badMu.Unlock()
+	if a.badThinking == nil {
+		a.badThinking = map[string]bool{}
+	}
+	a.badThinking[origin] = true
+}
+
+func carriesThinking(req Request) bool {
+	for _, m := range req.Messages {
+		for _, b := range m.Content {
+			if b.Type == BlockThinking {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (a *Anthropic) postOnce(ctx context.Context, req Request) (*http.Response, error) {
@@ -167,18 +204,19 @@ func antModelRejected(e *HTTPError) bool {
 	return e.Status == http.StatusNotFound && strings.Contains(b, "not_found_error") && strings.Contains(b, "model")
 }
 
-// antBadThinking: a 400 about a thinking block's signature (altered, or
-// bound to a conversation jas has since edited).
+// antBadThinking: a 400 about the thinking blocks themselves (a bad
+// signature, an edited block, a turn that must start with one). It is
+// checked after antEffortRejected.
 func antBadThinking(e *HTTPError) bool {
-	b := strings.ToLower(e.Body)
-	return e.Status == http.StatusBadRequest && strings.Contains(b, "signature") && strings.Contains(b, "thinking")
+	return e.Status == http.StatusBadRequest && strings.Contains(strings.ToLower(e.Body), "thinking")
 }
 
-// antEffortRejected: a 400 that names the effort or thinking settings.
+// antEffortRejected: a 400 that refuses the effort setting or adaptive
+// thinking, which jas sends with it.
 func antEffortRejected(e *HTTPError) bool {
 	if e.Status != http.StatusBadRequest {
 		return false
 	}
 	b := strings.ToLower(e.Body)
-	return strings.Contains(b, "effort") || strings.Contains(b, "output_config") || strings.Contains(b, "thinking")
+	return strings.Contains(b, "effort") || strings.Contains(b, "output_config") || strings.Contains(b, "adaptive")
 }

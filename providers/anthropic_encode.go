@@ -25,7 +25,7 @@ type antBlock struct {
 	ToolUseID    string          `json:"tool_use_id,omitempty"`
 	Content      string          `json:"content,omitempty"`
 	IsError      bool            `json:"is_error,omitempty"`
-	Thinking     string          `json:"thinking,omitempty"`
+	Thinking     *string         `json:"thinking,omitempty"` // set on every thinking block: the API requires the key even when empty
 	Signature    string          `json:"signature,omitempty"`
 	Data         string          `json:"data,omitempty"`
 	CacheControl *antCache       `json:"cache_control,omitempty"`
@@ -161,7 +161,8 @@ func encodeAnthropicBlock(b ContentBlock, origin string) (antBlock, bool) {
 		if b.Redacted {
 			return antBlock{Type: "redacted_thinking", Data: b.Signature}, true
 		}
-		return antBlock{Type: BlockThinking, Thinking: b.Text, Signature: b.Signature}, true
+		text := b.Text
+		return antBlock{Type: BlockThinking, Thinking: &text, Signature: b.Signature}, true
 	}
 	return antBlock{}, false
 }

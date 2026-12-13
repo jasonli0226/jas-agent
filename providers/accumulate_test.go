@@ -189,26 +189,29 @@ func FuzzAccumulator_Rechunk(f *testing.F) {
 	})
 }
 
-func TestAccumulator_ThinkingBlocksFirstInOrder(t *testing.T) {
+func TestAccumulator_KeepsInterleavedOrder(t *testing.T) {
 	var a Accumulator
 	origin := ThinkingOrigin("anthropic-messages", "m")
 	a.Add(StreamEvent{Thinking: &ContentBlock{Type: BlockThinking, Text: "A", Signature: "sigA", Origin: origin}})
 	a.Add(StreamEvent{Text: "hi"})
 	a.Add(StreamEvent{Thinking: &ContentBlock{Type: BlockThinking, Signature: "dataB", Redacted: true, Origin: origin}})
 	a.Add(StreamEvent{ToolCallDelta: &ToolCallDelta{Index: 3, ID: "c1", Name: "read", ArgsFragment: "{}"}})
-	msg, _, err := a.Done()
+	a.Add(StreamEvent{Thinking: &ContentBlock{Type: BlockThinking, Text: "C", Signature: "sigC", Origin: origin}})
+	a.Add(StreamEvent{Text: "bye"})
+	msg, uses, err := a.Done()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var types []string
+	var got []string
 	for _, b := range msg.Content {
-		types = append(types, b.Type)
+		got = append(got, b.Type+":"+b.Text+b.Signature)
 	}
-	if strings.Join(types, ",") != "thinking,thinking,text,tool_use" {
-		t.Fatalf("types = %v", types)
+	want := "thinking:AsigA,text:hi,thinking:dataB,tool_use:,thinking:CsigC,text:bye"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("content = %v, want %s", got, want)
 	}
-	if msg.Content[0].Signature != "sigA" || msg.Content[1].Signature != "dataB" || !msg.Content[1].Redacted || msg.Content[0].Origin != "anthropic-messages m" {
-		t.Fatalf("thinking blocks = %+v", msg.Content[:2])
+	if len(uses) != 1 || uses[0].ToolUseID != "c1" {
+		t.Fatalf("uses = %+v", uses)
 	}
 }
 

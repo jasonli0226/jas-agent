@@ -165,3 +165,17 @@ func TestEncodeAnthropic_ToolChoiceNone(t *testing.T) {
 		t.Fatalf("tool_choice = %v", m["tool_choice"])
 	}
 }
+
+// Opus omits thinking text by default: the block still needs its thinking key.
+func TestEncodeAnthropic_EmptyThinkingKeepsField(t *testing.T) {
+	req := Request{Model: "m", Messages: []Message{
+		userText("q"),
+		{Role: RoleAssistant, Content: []ContentBlock{{Type: BlockThinking, Signature: "sig", Origin: ThinkingOrigin(anthropicAPI, "m")}, {Type: BlockText, Text: "a"}}},
+		userText("more"),
+	}}
+	m, _ := encodeMap(t, req, CacheOff)
+	blk := m["messages"].([]any)[1].(map[string]any)["content"].([]any)[0].(map[string]any)
+	if v, ok := blk["thinking"]; !ok || v != "" {
+		t.Fatalf("thinking block = %v, want an empty thinking field", blk)
+	}
+}

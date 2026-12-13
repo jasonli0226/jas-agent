@@ -283,3 +283,45 @@ func TestAnthropic_BadSignatureRetriesWithoutThinking(t *testing.T) {
 		t.Fatalf("a bad signature is not a refusal: %v", kinds)
 	}
 }
+
+func thinkingHistory() Request {
+	req := antRequestFor(userText("q"),
+		Message{Role: RoleAssistant, Content: []ContentBlock{{Type: BlockThinking, Text: "t", Signature: "sig", Origin: ThinkingOrigin(anthropicAPI, antModel)}, {Type: BlockText, Text: "a"}}},
+		userText("again"))
+	req.ReasoningEffort = "low"
+	return req
+}
+
+func TestAnthropic_ThinkingStructure400NotRemembered(t *testing.T) {
+	var c capture
+	a := newAnthropic(serve(t, &c,
+		statusResp(400, `{"type":"error","error":{"type":"invalid_request_error","message":"Expected `+"`thinking`"+` or `+"`redacted_thinking`"+`, but found `+"`text`"+`. When `+"`thinking`"+` is enabled, a final `+"`assistant`"+` message must start with a thinking block."}}`),
+		fixtureResp(t, "anthropic_text.sse")))
+	var kinds []RejectKind
+	a.SetOnReject(func(kind RejectKind, model, effort, reason string) { kinds = append(kinds, kind) })
+	if _, err := antStream(t, a, thinkingHistory()); err != nil {
+		t.Fatal(err)
+	}
+	if len(kinds) != 0 {
+		t.Fatalf("a thinking-structure 400 is not an effort refusal: %v", kinds)
+	}
+	if len(c.bodies) != 2 || strings.Contains(c.bodies[1], `"signature"`) || !strings.Contains(c.bodies[1], `"effort":"low"`) {
+		t.Fatalf("retry should drop the blocks and keep the effort: %v", c.bodies)
+	}
+}
+
+func TestAnthropic_BadThinkingStripsLaterRequests(t *testing.T) {
+	var c capture
+	a := newAnthropic(serve(t, &c,
+		statusResp(400, `{"type":"error","error":{"type":"invalid_request_error","message":"messages.1.content.0: Invalid `+"`signature`"+` in `+"`thinking`"+` block."}}`),
+		fixtureResp(t, "anthropic_text.sse")))
+	if _, err := antStream(t, a, thinkingHistory()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := antStream(t, a, thinkingHistory()); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.bodies) != 3 || strings.Contains(c.bodies[2], `"signature"`) {
+		t.Fatalf("the later request should go out once, without the refused blocks: %d requests, last %s", len(c.bodies), c.bodies[len(c.bodies)-1])
+	}
+}

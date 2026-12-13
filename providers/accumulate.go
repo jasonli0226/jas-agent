@@ -4,10 +4,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 )
+
+type orderItem struct {
+	text     *strings.Builder
+	thinking *ContentBlock
+	call     int // tool call index, when text and thinking are nil
+}
 
 type pendingCall struct {
 	id, name string
@@ -16,7 +21,12 @@ type pendingCall struct {
 
 // Accumulator folds StreamEvents into a complete assistant Message.
 type Accumulator struct {
-	thinking []ContentBlock
+	// order records text runs, thinking blocks and first sight of each tool
+	// call as they arrive. It is used only when the message has thinking:
+	// the API checks a thinking turn against what it sent, so its blocks
+	// keep their order. Other messages keep the text-then-tools layout.
+	order    []orderItem
+	thinking bool
 	text     strings.Builder
 	calls    map[int]*pendingCall
 	finish   string
@@ -25,8 +35,16 @@ type Accumulator struct {
 // Add folds one event into the accumulator.
 func (a *Accumulator) Add(ev StreamEvent) {
 	a.text.WriteString(ev.Text)
+	if ev.Text != "" {
+		if n := len(a.order); n == 0 || a.order[n-1].text == nil {
+			a.order = append(a.order, orderItem{text: &strings.Builder{}})
+		}
+		a.order[len(a.order)-1].text.WriteString(ev.Text)
+	}
 	if ev.Thinking != nil {
-		a.thinking = append(a.thinking, *ev.Thinking)
+		b := *ev.Thinking
+		a.thinking = true
+		a.order = append(a.order, orderItem{thinking: &b})
 	}
 	if ev.FinishReason != "" {
 		a.finish = ev.FinishReason
@@ -42,6 +60,7 @@ func (a *Accumulator) Add(ev StreamEvent) {
 	if c == nil {
 		c = &pendingCall{}
 		a.calls[d.Index] = c
+		a.order = append(a.order, orderItem{call: d.Index})
 	}
 	if c.id == "" {
 		c.id = d.ID
@@ -58,8 +77,8 @@ func (a *Accumulator) FinishReason() string { return a.finish }
 // Done returns the assistant message and its tool_use blocks (in index order).
 // It errors if a tool call never received a name or an id.
 func (a *Accumulator) Done() (Message, []ContentBlock, error) {
-	msg := Message{Role: RoleAssistant, Content: slices.Clone(a.thinking)}
-	if a.text.Len() > 0 {
+	msg := Message{Role: RoleAssistant}
+	if a.text.Len() > 0 && !a.thinking {
 		msg.Content = append(msg.Content, ContentBlock{Type: BlockText, Text: a.text.String()})
 	}
 
@@ -70,6 +89,7 @@ func (a *Accumulator) Done() (Message, []ContentBlock, error) {
 	sort.Ints(idx)
 
 	var uses []ContentBlock
+	byIndex := map[int]ContentBlock{}
 	for _, i := range idx {
 		c := a.calls[i]
 		if c.name == "" {
@@ -82,14 +102,29 @@ func (a *Accumulator) Done() (Message, []ContentBlock, error) {
 		if strings.TrimSpace(args) == "" {
 			args = "{}"
 		}
-		uses = append(uses, ContentBlock{
+		u := ContentBlock{
 			Type:      BlockToolUse,
 			ToolUseID: c.id,
 			Name:      c.name,
 			Input:     json.RawMessage(args),
-		})
+		}
+		uses = append(uses, u)
+		byIndex[i] = u
 	}
-	msg.Content = append(msg.Content, uses...)
+	if !a.thinking {
+		msg.Content = append(msg.Content, uses...)
+		return msg, uses, nil
+	}
+	for _, it := range a.order {
+		switch {
+		case it.thinking != nil:
+			msg.Content = append(msg.Content, *it.thinking)
+		case it.text != nil:
+			msg.Content = append(msg.Content, ContentBlock{Type: BlockText, Text: it.text.String()})
+		default:
+			msg.Content = append(msg.Content, byIndex[it.call])
+		}
+	}
 	return msg, uses, nil
 }
 
