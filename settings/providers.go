@@ -2,7 +2,6 @@ package settings
 
 import (
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 )
@@ -19,14 +18,25 @@ func SplitModelRef(ref string, known func(string) bool) (provider, model string,
 	return name, rest, true
 }
 
-// KnownProvider reports whether name is addressable: a preset, a stored
-// providers.<name> entry, or the legacy custom/unset default.
-func (f File) KnownProvider(name string) bool {
-	if name == ProviderOpenRouter || name == ProviderOllama || name == ProviderCustom {
+// Addressable reports whether name works as the <name>/ part of a model
+// ref: a legacy preset, a stored providers.<name> entry, or a newer preset
+// that is the default provider. A newer preset is never addressable on its
+// own because its name is also an OpenRouter vendor segment ("openai/…"),
+// and a key or env variable must not reroute those refs.
+func (f File) Addressable(name, defaultProvider string) bool {
+	if _, ok := f.Providers[name]; ok {
 		return true
 	}
-	_, ok := f.Providers[name]
-	return ok
+	p, ok := presets[name]
+	return ok && (p.Legacy || name == defaultProvider)
+}
+
+// knownProvider reports whether name is a preset or a stored entry: a valid
+// default provider.
+func (f File) knownProvider(name string) bool {
+	_, entry := f.Providers[name]
+	_, preset := presets[name]
+	return entry || preset
 }
 
 // ProviderURL is the base URL for a named provider: its stored
@@ -39,14 +49,19 @@ func (f File) ProviderURL(name string) string {
 	return presets[name].BaseURL
 }
 
-// ProviderNames lists every addressable provider name sorted: the presets,
-// the legacy custom, and every stored entry.
-func (f File) ProviderNames() []string {
-	set := map[string]bool{ProviderOpenRouter: true, ProviderOllama: true, ProviderCustom: true}
-	for n := range f.Providers {
-		set[n] = true
+// ProviderNames lists every addressable provider name, sorted.
+func (f File) ProviderNames(defaultProvider string) []string {
+	var names []string
+	for n, p := range presets {
+		if p.Legacy || n == defaultProvider {
+			names = append(names, n)
+		}
 	}
-	return slices.Sorted(maps.Keys(set))
+	for n := range f.Providers {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // openRouterVendors is the set of vendor segments in the embedded OpenRouter
@@ -70,7 +85,7 @@ func (f File) VendorShadowWarning(ref, defaultProvider string) string {
 	if defaultProvider != ProviderOpenRouter {
 		return ""
 	}
-	p, m, ok := SplitModelRef(ref, f.KnownProvider)
+	p, m, ok := SplitModelRef(ref, func(n string) bool { return f.Addressable(n, defaultProvider) })
 	if !ok || p == ProviderOpenRouter || !openRouterVendors[p] {
 		return ""
 	}
@@ -85,7 +100,7 @@ func (f File) VendorShadowWarning(ref, defaultProvider string) string {
 // providers.<name>.base_url and the preset.
 func (f File) ResolveModel(ref, cfgProvider, cfgBaseURL string) (provider, baseURL, model string, err error) {
 	provider, model = cfgProvider, ref
-	if p, m, ok := SplitModelRef(ref, f.KnownProvider); ok {
+	if p, m, ok := SplitModelRef(ref, func(n string) bool { return f.Addressable(n, cfgProvider) }); ok {
 		provider, model = p, m
 	}
 	if provider == "" {

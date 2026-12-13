@@ -241,7 +241,7 @@ func configList(layers settings.Layers) {
 		fmt.Printf("models.%s.context_window  %d  (%s)\n", n, w, src)
 	}
 	merged := layers.Merged()
-	for _, n := range merged.ProviderNames() {
+	for _, n := range merged.ProviderNames("") { // stored entries only: presets are skipped below
 		if n == settings.ProviderOpenRouter || n == settings.ProviderOllama || n == settings.ProviderCustom {
 			continue // presets without a stored entry
 		}

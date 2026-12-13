@@ -67,7 +67,7 @@ func TestConfig_ValidatesAllKeys(t *testing.T) {
 		{"cache_write_weight", "1", true}, {"cache_write_weight", "2", true},
 		{"keep_tool_results", "-1", false}, {"keep_tool_results", "0", true},
 		{"max_tool_output", "0", false}, {"max_tool_output", "100", true},
-		{"provider", "bogus", false}, {"provider", "openrouter", true},
+		{"provider", "a/b", false}, {"provider", "my-vllm", true}, {"provider", "openrouter", true},
 		{"base_url", "not a url", false}, {"base_url", "http://localhost:1/v1", true},
 		{"redact_skip_paths", "a/b,c", true},
 	}

@@ -54,7 +54,7 @@ func providerKey(key string) (name, field string, ok bool) {
 	for _, suffix := range []string{baseURLSuffix, apiSuffix} {
 		if strings.HasSuffix(key, suffix) {
 			name = strings.TrimSuffix(strings.TrimPrefix(key, providersPrefix), suffix)
-			if validProviderName(name) != nil {
+			if ValidProviderName(name) != nil {
 				return "", "", false
 			}
 			return name, suffix[1:], true
@@ -78,7 +78,7 @@ func providerEntryKeys(name string, p ProviderEntry) []string {
 
 // validProviderName rejects names that cannot be addressed as <name>/model:
 // empty, or containing the key or ref separators.
-func validProviderName(name string) error {
+func ValidProviderName(name string) error {
 	if name == "" {
 		return errors.New("provider name must not be empty")
 	}

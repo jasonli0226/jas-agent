@@ -32,7 +32,8 @@ func (b *chatBackend) Models() []string {
 // qualified prefixes model with its provider unless it already names one.
 // The legacy custom default is left bare: "custom/…" names no endpoint.
 func (b *chatBackend) qualified(model string) string {
-	if _, _, ok := settings.SplitModelRef(model, b.e.layers.Merged().KnownProvider); ok {
+	merged := b.e.layers.Merged()
+	if _, _, ok := settings.SplitModelRef(model, func(n string) bool { return merged.Addressable(n, b.e.cfg.Provider) }); ok {
 		return model
 	}
 	if b.e.cfg.Provider != "" && b.e.cfg.Provider != settings.ProviderCustom {

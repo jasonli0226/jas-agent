@@ -3,6 +3,7 @@ package settings
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -17,6 +18,7 @@ var (
 // Run is the typed view of Effective that `jas run` consumes.
 type Run struct {
 	Provider          string // never empty: "custom" when unset
+	API               string // the provider's wire protocol
 	Model, BaseURL    string
 	Approve           string
 	MaxTurns          int
@@ -78,6 +80,9 @@ func (e Effective) Build() (Run, error) {
 	r.BaseURL = e["base_url"].Raw
 	var rerr error
 	pf := e.providersFile()
+	if !pf.knownProvider(r.Provider) {
+		return r, fmt.Errorf("unknown provider %q: use a preset (%s) or add it with `jas config set providers.%s.base_url <url>`", r.Provider, strings.Join(PresetNames(), ", "), r.Provider)
+	}
 	if w := pf.VendorShadowWarning(r.Model, r.Provider); w != "" {
 		r.Warnings = append(r.Warnings, w)
 	}
@@ -85,6 +90,7 @@ func (e Effective) Build() (Run, error) {
 	if rerr != nil {
 		return r, rerr
 	}
+	r.API = pf.ProviderAPI(r.Provider)
 	r.MaxTurns, _ = strconv.Atoi(e["max_turns"].Raw)
 	r.MaxToolOutput, _ = strconv.Atoi(e["max_tool_output"].Raw)
 	r.KeepToolResults, _ = strconv.Atoi(e["keep_tool_results"].Raw)

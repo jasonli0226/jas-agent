@@ -54,7 +54,7 @@ func (k KeySpec) EnvName() string {
 // handled by File.Set.
 var Keys = []KeySpec{
 	{Name: "profile", Default: DefaultProfile, Validate: ValidProfileName, Flag: true},
-	{Name: "provider", Options: []string{"openrouter", "ollama", "custom"}, Validate: oneOf("openrouter", "ollama", "custom"), Flag: true},
+	{Name: "provider", Options: PresetNames(), Validate: ValidProviderName, Flag: true},
 	{Name: "model", Validate: nonEmpty, Flag: true},
 	{Name: "base_url", Validate: validURL, Flag: true},
 	{Name: "approve", Default: DefaultApprove, Options: []string{"never", "shell", "mutating"}, Validate: oneOf("never", "shell", "mutating"), Flag: true},
