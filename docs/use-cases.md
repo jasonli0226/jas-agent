@@ -6,10 +6,10 @@ behind it. Each section names who it's for, the job to be done, and what
 "done" looks like.
 
 Owner day-to-day use (updated 2026-11-03 Asia/Tokyo): **interactive pair
-programming**, **starting a project from instructions / a future scenario or
-spec**, and **studying an existing repo to draft a scenario**. CI/`--json`
-stays a first-class strength: `jas run` is the door a script, CI or another
-agent uses. The farm was removed (#290).
+programming**, **starting a project from instructions**, and **studying an
+existing repo to draft a scenario**. CI/`--json` stays a first-class
+strength: `jas run` is the door a script, CI or another agent uses. The farm
+was removed (#290).
 
 ## 1. Interactive pair programming (`jas` chat — v1)
 
@@ -79,7 +79,7 @@ instead of blowing the window on a 20-turn task. The core approval gate and the
 CI exit-code contract are also built in. Cold start is a hygiene bonus, not the
 reason: the LLM round-trip dominates. Full comparison: design §14.
 
-## 2a. Init a project from instructions (shipped chat; `jas spec` proposed)
+## 2a. Init a project from instructions (shipped)
 
 **Who:** someone starting a greenfield app or a new package. **Job:** get a
 working skeleton and conventions in place without a separate scaffolding CLI.
@@ -93,11 +93,10 @@ dropped scaffold-from-preset blueprints on purpose.
 jas    # pair: "scaffold a Go module with cmd/, internal/, Makefile, AGENTS.md"
 ```
 
-**Proposed (not shipped):**
-
-- `jas spec spec.md` grill-me interview → approved spec, then
-  `jas run --spec spec.md --phase scaffold` (or `/spec` / `/spec scaffold` in
-  chat) — see [spec-driven flow](design/2026-11-02-spec-driven-flow.md).
+Add a `check:` to `.jas/scenario.yaml` (or let `jas bootstrap` draft one once
+there is code) and `jas run` proves the skeleton builds: it runs the check at
+the end, gives the model one fix round, and exits 6 if it still fails. A
+dedicated `jas spec` interview command is not planned (#157).
 
 **Done when (shipped):** the repo has the skeleton you asked for, an event log
 of how it got there, and `AGENTS.md` (or equivalent) so the next chat session
@@ -262,37 +261,7 @@ that delegates a bounded job instead of a pipeline: run
 **Done when:** the secrets fixture test from design §11 passes under `--json`
 in CI — zero secret values in the transcript and event log.
 
-## 5. Spec-driven work (proposed)
-
-**Who:** anyone starting a new app or a sizeable feature. **Job:** turn a
-vague idea into a checked spec, then build it section by section with one
-agent.
-
-```sh
-jas spec spec.md                                    # grill-me interview → approved spec
-jas spec --check spec.md                            # CI: exit 0, or 2 with open questions
-jas run --spec spec.md --phase scaffold             # skeleton; jas runs `check`
-jas run --spec spec.md --section F-todos            # one feature, single agent
-```
-
-In chat the same steps are `/spec`, `/spec scaffold` and `/spec section <id>`.
-
-| Story | Front end | Outcome |
-|---|---|---|
-| As a solo dev, I want jas to grill me one question at a time, so that my spec is concrete enough to build and test. | chat | approved spec, hash logged |
-| As a CI maintainer, I want incomplete specs to fail without model calls, so that I don't pay for vague work. | CLI | exit 2 + open-question list |
-| As a repo owner, I want hard caps on PR-triggered section runs, so that a runaway agent stops before overspending. | CLI | exit 7 |
-
-Fourteen step-by-step walkthroughs (commands, what jas shows, events, exit
-codes) are in the spec-driven-flow spec's
-[User stories & scenarios](design/2026-11-02-spec-driven-flow.md#user-stories--scenarios).
-Walkthroughs there that use the farm predate its removal (#290).
-
-**Done when:** a spec-driven `--section` run ends with every acceptance
-criterion listed as met (with evidence) or explicitly
-unmet, and `check` run by jas passes.
-
-## 6. Research (opt-in web tools — shipped)
+## 5. Research (opt-in web tools — shipped)
 
 **Who:** a dev writing docs or evaluating a dependency. **Job:** pull real
 answers from the web into a task, scrubbed like any other tool output.
@@ -317,7 +286,7 @@ tools are on, the default approve level rises to `shell` unless you set
 **Done when:** the answer cites fetched URLs, and redaction (§9) has applied
 to every fetched page before it entered the transcript.
 
-## 7. Learning: turn a session into a skill (partly shipped)
+## 6. Learning: turn a session into a skill (partly shipped)
 
 **Who:** the dev who solved something fiddly once. **Job:** turn that
 research session into a reusable skill.
@@ -338,7 +307,7 @@ instead of installed.
 overwrites an existing skill without asking, and nothing web-derived is
 advertised before you approve it.
 
-## 8. Per-project operating rules (scenarios — shipped)
+## 7. Per-project operating rules (scenarios — shipped)
 
 **Who:** a repo owner. **Job:** version the agent's behavior with the code.
 
@@ -380,7 +349,7 @@ file from the repo (use case 2b).
   a replacement for a general chat client.
 - **Not a file-tree cookie-cutter.** Blueprints / `jas new` were dropped
   (design §8). Init today is chat + `AGENTS.md` / skills; reusable *agent*
-  policy is scenarios (`jas bootstrap` drafts one) and, proposed, `jas spec` scaffold.
+  policy is scenarios (`jas bootstrap` drafts one).
 - **Not autonomous infra.** Shell is YOLO-mode in v1 (documented; containerize
   if you care). jas doesn't manage servers, deploy, or hold production keys.
 - **Not a secret store.** Secrets never enter the transcript (§9), but jas is

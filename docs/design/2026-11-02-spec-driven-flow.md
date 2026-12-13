@@ -1,6 +1,10 @@
 # Spec-driven flow — design
 
-Date: 2026-11-02 (Asia/Tokyo). Status: **proposed**, owner review pending.
+Date: 2026-11-02 (Asia/Tokyo). Status: **superseded, not planned** (owner,
+2026-12-13, #157). Scenarios (#286: a `check` that `jas run` runs, a fix
+round, exit 6, `check_ran` in the receipt) and `jas bootstrap` (#360, #382)
+cover the build → check → evidence slice, and most of this design served the
+farm planner removed in #290. Kept for reference only.
 Scope: core loop (chat + `jas run`). Works **without farm**; farm's planner
 consumes the same spec (the farm spec, "Spec-driven planning"; the farm was
 removed in #290). Calls marked **(author's call)** may be overturned.

@@ -6,7 +6,7 @@
 **Reference:** user-visible behavior (flags, keys, settings, exit codes, events) lives in [manual.md](manual.md); this document keeps the architecture, the contracts behind it, and the roadmap.
 **Design review:** findings filed as [#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13); decisions below encode the accepted comments.
 **Removed:** the farm, `jas attach` and their specs (#290); jas is the chat and `jas run`. The farm spec and research stay in git history.
-**Specs:** session awareness — [design/2026-11-02-session-awareness.md](design/2026-11-02-session-awareness.md) (session records and `jas sessions` shipped in #91; overlap warnings proposed) · spec-driven flow — [design/2026-11-02-spec-driven-flow.md](design/2026-11-02-spec-driven-flow.md) (proposed; `jas spec` interview, scaffold phase, section runs) · scenarios & `jas bootstrap` — [design/2026-11-26-scenarios-design.md](design/2026-11-26-scenarios-design.md) (shipped: scenarios #286, bootstrap #382) · skill write grants — [design/2026-11-29-skill-write-grants-design.md](design/2026-11-29-skill-write-grants-design.md) (shipped in #280) · memory & dreaming — §12.3 (memory store #188 and a reviewed `jas dream` shipped) · event log — [event-log.md](event-log.md) (v1 contract).
+**Specs:** session awareness — [design/2026-11-02-session-awareness.md](design/2026-11-02-session-awareness.md) (session records and `jas sessions` shipped in #91; overlap warnings proposed) · spec-driven flow — [design/2026-11-02-spec-driven-flow.md](design/2026-11-02-spec-driven-flow.md) (superseded, not planned: #157) · scenarios & `jas bootstrap` — [design/2026-11-26-scenarios-design.md](design/2026-11-26-scenarios-design.md) (shipped: scenarios #286, bootstrap #382) · skill write grants — [design/2026-11-29-skill-write-grants-design.md](design/2026-11-29-skill-write-grants-design.md) (shipped in #280) · memory & dreaming — §12.3 (memory store #188 and a reviewed `jas dream` shipped) · event log — [event-log.md](event-log.md) (v1 contract).
 
 ---
 
@@ -25,8 +25,7 @@ jas bets on: **small core, pluggable everything, visible by default.**
 The model is the brain; jas is the nervous system.
 
 **Owner usage (2026-11-03):** day-to-day jas is **inline chat for pair
-programming**, **starting projects from instructions** (and later scenarios /
-`jas spec` scaffold), and **studying an existing repo to draft a scenario**
+programming**, **starting projects from instructions** (with a scenario `check`), and **studying an existing repo to draft a scenario**
 (`jas bootstrap`, §8.3). The JSONL event log, exit codes, and `jas run --json`
 are the CI-grade receipt that chat and one-shot share: chat when you drive,
 `jas run` when a script, CI or another agent does.
@@ -352,7 +351,6 @@ isolate user-level instructions and skills.
 
 - Session awareness (item below). Prefer this before or with the memory store
   so overlapping sessions also warn on writes in the memory dir.
-- Spec-driven flow (`jas spec`).
 
 **Track C — memory, after the event-log spec is stable:**
 
@@ -381,12 +379,6 @@ isolate user-level instructions and skills.
 resume (`jas --continue`, `/resume`); `web_fetch` / `web_search` (§12.1;
 `git_clone` deferred); steering and follow-up queues. Behavior: the manual.
 
-- [ ] **Spec-driven flow** (proposed; core loop) —
-      `jas spec` grill-me interview → approved spec (hash in the event log);
-      `jas spec --check` / `jas run --spec` fail headless with open questions
-      (exit 2); bounded `--phase scaffold`; single-agent `--section` runs that
-      cite acceptance criteria. Spec:
-      [design/2026-11-02-spec-driven-flow.md](design/2026-11-02-spec-driven-flow.md)
 - [ ] **Session awareness** (core loop) — records in
       `<repo>/.jas/sessions/` (title, branch, touched files, heartbeat) and
       `jas sessions` shipped (#91). Still proposed: the read-only peers note
