@@ -44,7 +44,7 @@ func staleWorktreeDenies(ctx context.Context, root string) []string {
 		if live[resolved] {
 			continue
 		}
-		denies = append(denies, filepath.ToSlash(resolved)+"/**")
+		denies = append(denies, filepath.ToSlash(resolved), filepath.ToSlash(resolved)+"/**")
 	}
 	return denies
 }

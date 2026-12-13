@@ -103,6 +103,30 @@ func TestCLI_FileToolsAllowLiveWorktrees(t *testing.T) {
 	assert.Eq(t, denied, true)
 }
 
+// A stale worktree stays out of the shell filter too: the manual documents
+// "hidden from the file tools and the shell filter", and the filter denies
+// the directory itself as well as everything under it.
+func TestCLI_ShellDeniesStaleWorktrees(t *testing.T) {
+	dir := t.TempDir()
+	worktreesTestRepo(t, dir)
+	wt := filepath.Join(dir, ".jas", "worktrees", "f1")
+	assert.NoErr(t, os.MkdirAll(filepath.Join(wt, "a"), 0o700))
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{
+		{Calls: []fake.Call{{Name: "shell", Args: `{"command":"cat .jas/worktrees/f1/a/x.go"}`}}},
+		{Text: "done"},
+	})
+	env := []string{"JAS_MODEL=m", "JAS_BASE_URL=" + url, "JAS_API_KEY=test", "GIT_CEILING_DIRECTORIES=" + filepath.Dir(dir)}
+	out, _, code := runJasIn(t, dir, env, "run", "--json", "task")
+	assert.Eq(t, code, 0)
+	var result string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, `"type":"tool_result"`) {
+			result = l
+		}
+	}
+	assert.Contains(t, result, "denied")
+}
+
 // The trust bundle does not change when a stale worktree appears: the stale
 // deny is session-scoped, not part of the hashed bundle.
 func TestTrust_StaleWorktreesOutOfBundle(t *testing.T) {

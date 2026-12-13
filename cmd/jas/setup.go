@@ -82,18 +82,22 @@ func prepareTrust(ctx context.Context, flags map[string]string, trust, headless 
 	if err := syncManualSkills(); err != nil {
 		early = append(early, "manual skills: "+err.Error())
 	}
-	projectSkills, pw := skills.Discover(skills.ProjectSources(root), core.ExecPolicy{Root: root, Deny: denyPatterns(home)}.Denied)
+	// Project skills join the trust decision with the session denies: a
+	// stale worktree's project skill must not be discovered, but the stale
+	// set never joins the hashed bundle (sessionDenyPatterns' contract).
+	stale := staleWorktreeDenies(ctx, root)
+	projectSkills, pw := skills.Discover(skills.ProjectSources(root), core.ExecPolicy{Root: root, Deny: sessionDenyPatterns(home, stale)}.Denied)
 	early = append(early, pw...)
 	in := newSetupInput(ctx, home, root, files, early)
 	if headless {
 		in.interactive = false
 	}
+	in.staleDenies = stale
 	pt, err := decideProjectTrust(root, home, projectSkills, in.interactive, trust, in.ask)
 	if err != nil {
 		return nil, err
 	}
 	in.trusted = pt.trusted
-	in.staleDenies = staleWorktreeDenies(ctx, root)
 	var userSkills, chainSkills []skills.Skill
 	in.afterProfile = func(policy core.ExecPolicy, prof profileState) []string {
 		found, chain, uw := discoverUserSkills(policy, home, prof)

@@ -30,8 +30,9 @@ func TestStaleWorktreeDenies(t *testing.T) {
 		root := gitTemp(t)
 		mkdir(t, filepath.Join(root, ".jas", "worktrees", "f1", "a"))
 		got := staleWorktreeDenies(context.Background(), root)
-		assert.Eq(t, len(got), 1)
+		assert.Eq(t, len(got), 2)
 		assert.Contains(t, got[0], filepath.Join(".jas", "worktrees", "f1"))
+		assert.Contains(t, got[1], filepath.Join(".jas", "worktrees", "f1"))
 	})
 	t.Run("live not denied", func(t *testing.T) {
 		root := gitTemp(t)
@@ -43,7 +44,7 @@ func TestStaleWorktreeDenies(t *testing.T) {
 		run(t, root, "worktree", "add", "--no-track", filepath.Join(".jas", "worktrees", "wt"), "-b", "wt2")
 		mkdir(t, filepath.Join(root, ".jas", "worktrees", "f1"))
 		got := staleWorktreeDenies(context.Background(), root)
-		assert.Eq(t, len(got), 1)
+		assert.Eq(t, len(got), 2)
 		assert.Contains(t, got[0], filepath.Join(".jas", "worktrees", "f1"))
 	})
 	t.Run("git failure denies all", func(t *testing.T) {
@@ -61,10 +62,10 @@ func TestStaleWorktreeDenies(t *testing.T) {
 		assert.NoErr(t, os.Symlink(root, link))
 		mkdir(t, filepath.Join(root, ".jas", "worktrees", "f1"))
 		got := staleWorktreeDenies(context.Background(), link)
-		assert.Eq(t, len(got), 1)
+		assert.Eq(t, len(got), 2)
 		resolved, err := filepath.EvalSymlinks(filepath.Join(root, ".jas", "worktrees", "f1"))
 		assert.NoErr(t, err)
-		eqStrings(t, got, []string{filepath.ToSlash(resolved) + "/**"})
+		eqStrings(t, got, []string{filepath.ToSlash(resolved), filepath.ToSlash(resolved) + "/**"})
 	})
 }
 
