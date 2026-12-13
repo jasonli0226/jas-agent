@@ -32,6 +32,7 @@ type env struct {
 	key             string
 	auth            map[string]settings.AuthEntry // every stored key, for any provider
 	root, home      string
+	start           string // the folder jas started in; project skills are found from it up to root
 	red             *core.Redactor
 	policy          core.ExecPolicy
 	staleDenies     []string // stale .jas/worktrees dirs, computed at session start
@@ -86,14 +87,14 @@ func prepareTrust(ctx context.Context, flags map[string]string, trust, headless 
 	// stale worktree's project skill must not be discovered, but the stale
 	// set never joins the hashed bundle (sessionDenyPatterns' contract).
 	stale := staleWorktreeDenies(ctx, root)
-	projectSkills, pw := skills.Discover(skills.ProjectSources(root), core.ExecPolicy{Root: root, Deny: sessionDenyPatterns(home, stale)}.Denied)
+	projectSkills, pw := skills.Discover(skills.ProjectSources(root, cwd), core.ExecPolicy{Root: root, Deny: sessionDenyPatterns(home, stale)}.Denied)
 	early = append(early, pw...)
 	in := newSetupInput(ctx, home, root, files, early)
 	if headless {
 		in.interactive = false
 	}
 	in.staleDenies = stale
-	pt, err := decideProjectTrust(root, home, projectSkills, in.interactive, trust, in.ask)
+	pt, err := decideProjectTrust(root, cwd, home, projectSkills, in.interactive, trust, in.ask)
 	if err != nil {
 		return nil, err
 	}
@@ -109,7 +110,7 @@ func prepareTrust(ctx context.Context, flags map[string]string, trust, headless 
 	if err != nil {
 		return nil, err
 	}
-	e.trust = trust
+	e.trust, e.start = trust, cwd
 	e.scenario, e.scenarioErr = resolveScenario(pt)
 	e.policy.Protect = protectRules(e.scenario)
 	pc := buildProjectContext(pt, projectSkills, userSkills, e.prof, e.red.Redact, e.warn)

@@ -235,7 +235,7 @@ skill of a name wins):
 
 | Scope | Directories |
 |---|---|
-| project | `<root>/.agents/skills/`, `<root>/.claude/skills/` |
+| project | `.agents/skills/`, `.claude/skills/` from the start folder up to `<root>`, nearest first |
 | user | `~/.jas/profiles/<name>/skills/` (the active profile), then each parent it `extends` up to the root, then the built-in skills under `<UserCacheDir>/jas/manual/` |
 
 Only each skill's name, description and path go in the system prompt; the

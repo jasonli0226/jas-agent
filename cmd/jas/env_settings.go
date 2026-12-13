@@ -95,13 +95,14 @@ func sessionDenyPatterns(home string, stale []string) []string {
 // project or local file is part of the trust bundle, so when the project's
 // trust was remembered it is re-recorded for the new bytes: the owner's own
 // edit does not ask again, while anyone else's edit still does.
-func saveSettingsFile(root, home string, scope settings.Scope, path string, f settings.File) error {
+func saveSettingsFile(root, start, home string, scope settings.Scope, path string, f settings.File) error {
 	if scope == settings.ScopeGlobal {
 		return f.Save(path)
 	}
 	store := trustStore(home)
 	denied := core.ExecPolicy{Root: root, Deny: denyPatterns(home)}.Denied
-	remembered, err := store.Check(root, currentTrustBundle(root, denied))
+	dir, bundle := currentTrust(root, start, denied)
+	remembered, err := store.Check(dir, bundle)
 	if err != nil {
 		return err
 	}
@@ -111,7 +112,17 @@ func saveSettingsFile(root, home string, scope settings.Scope, path string, f se
 	if !remembered {
 		return nil
 	}
-	return store.Trust(root, currentTrustBundle(root, denied))
+	dir, bundle = currentTrust(root, start, denied)
+	return store.Trust(dir, bundle)
+}
+
+// startDir is the folder the session started in; a session with no
+// project (jas dream) starts at its root.
+func (e *env) startDir() string {
+	if e.start == "" {
+		return e.root
+	}
+	return e.start
 }
 
 // projectWritable refuses a mid-session write to the project or local file

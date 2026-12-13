@@ -122,10 +122,75 @@ func TestDiscover_KeepsContentForTrust(t *testing.T) {
 
 func TestSources_ProjectConfined(t *testing.T) {
 	root := realDir(t)
-	got := ProjectSources(root)
+	got := ProjectSources(root, root)
 	assert.Eq(t, len(got), 2)
 	assert.Eq(t, got[0], Source{Dir: filepath.Join(root, ".agents", "skills"), Scope: Project, Confine: root})
 	assert.Eq(t, got[1], Source{Dir: filepath.Join(root, ".claude", "skills"), Scope: Project, Confine: root})
+}
+
+func TestSources_ProjectFromSubfolderNearestFirst(t *testing.T) {
+	root := realDir(t)
+	start := filepath.Join(root, "app", "web")
+	assert.NoErr(t, os.MkdirAll(start, 0o755))
+	got := ProjectSources(root, start)
+	var dirs []string
+	for _, s := range got {
+		assert.Eq(t, s.Confine, root)
+		dirs = append(dirs, s.Dir)
+	}
+	want := []string{
+		filepath.Join(start, ".agents", "skills"), filepath.Join(start, ".claude", "skills"),
+		filepath.Join(root, "app", ".agents", "skills"), filepath.Join(root, "app", ".claude", "skills"),
+		filepath.Join(root, ".agents", "skills"), filepath.Join(root, ".claude", "skills"),
+	}
+	assert.Eq(t, strings.Join(dirs, "\n"), strings.Join(want, "\n"))
+}
+
+func TestSources_ProjectStartOutsideRootUsesRoot(t *testing.T) {
+	root, other := realDir(t), realDir(t)
+	got := ProjectSources(root, other)
+	assert.Eq(t, len(got), 2)
+	assert.Eq(t, got[0].Dir, filepath.Join(root, ".agents", "skills"))
+}
+
+func TestSources_ProjectSymlinkedStart(t *testing.T) {
+	root := realDir(t)
+	sub := filepath.Join(root, "app")
+	assert.NoErr(t, os.MkdirAll(sub, 0o755))
+	link := filepath.Join(realDir(t), "link")
+	assert.NoErr(t, os.Symlink(sub, link))
+	got := ProjectSources(root, link)
+	assert.Eq(t, len(got), 4)
+	assert.Eq(t, got[0].Dir, filepath.Join(sub, ".agents", "skills"))
+}
+
+func TestDiscover_SubfolderSkillWinsClash(t *testing.T) {
+	root := realDir(t)
+	app := filepath.Join(root, "app")
+	skillFile(t, filepath.Join(root, ".agents", "skills"), "lint", "name: lint\ndescription: root\n")
+	skillFile(t, filepath.Join(app, ".agents", "skills"), "lint", "name: lint\ndescription: app\n")
+	got, warns := Discover(ProjectSources(root, app), noDeny)
+	assert.Eq(t, len(got), 1)
+	assert.Eq(t, got[0].Description, "app")
+	assert.Contains(t, strings.Join(warns, "\n"), "shadowed")
+}
+
+func TestTrustDir(t *testing.T) {
+	root := realDir(t)
+	app := filepath.Join(root, "app")
+	deep := filepath.Join(app, "web", "src")
+	assert.NoErr(t, os.MkdirAll(deep, 0o755))
+	none, _ := Discover(ProjectSources(root, deep), noDeny)
+	assert.Eq(t, TrustDir(root, deep, none), root)
+
+	skillFile(t, filepath.Join(root, ".agents", "skills"), "top", "name: top\ndescription: d\n")
+	found, _ := Discover(ProjectSources(root, deep), noDeny)
+	assert.Eq(t, TrustDir(root, deep, found), root)
+
+	skillFile(t, filepath.Join(app, ".claude", "skills", "group"), "web", "name: web\ndescription: d\n")
+	found, _ = Discover(ProjectSources(root, deep), noDeny)
+	assert.Eq(t, TrustDir(root, deep, found), app)
+	assert.Eq(t, TrustDir(root, root, found), root)
 }
 
 func TestDiscover_NestedFolders(t *testing.T) {

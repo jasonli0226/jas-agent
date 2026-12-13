@@ -45,3 +45,9 @@ func loadCtx(t *testing.T, root, home string, interactive, flagTrust bool, input
 	assert.NoErr(t, err)
 	return pc
 }
+
+// trustBundleAt is currentTrust's bundle for a session started at root.
+func trustBundleAt(root string, denied func(string) bool) []byte {
+	_, b := currentTrust(root, root, denied)
+	return b
+}

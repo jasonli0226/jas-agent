@@ -219,7 +219,7 @@ func (b *chatBackend) changeSetting(scope settings.Scope, change func(settings.F
 	if scope == settings.ScopeProfile {
 		err = next.Save(path)
 	} else {
-		err = saveSettingsFile(e.root, e.home, scope, path, next)
+		err = saveSettingsFile(e.root, e.startDir(), e.home, scope, path, next)
 	}
 	if err != nil {
 		return err

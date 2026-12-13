@@ -50,13 +50,13 @@ func (e *env) reloadProfile(prof profileState, early []string, ask func(string) 
 	}
 	warnings = append(warnings, early...)
 	policy := profilePolicy(e.policy, e.home, prof)
-	projectSkills, pw := skills.Discover(skills.ProjectSources(e.root), policy.Denied)
+	projectSkills, pw := skills.Discover(skills.ProjectSources(e.root, e.startDir()), policy.Denied)
 	userSkills, chainSkills, uw := discoverUserSkills(policy, e.home, prof)
 	for _, w := range slices.Concat(pw, uw) {
 		warn(w)
 	}
 	interactive := ask != nil
-	pt, err := decideProjectTrust(e.root, e.home, projectSkills, interactive, e.trust, ask)
+	pt, err := decideProjectTrust(e.root, e.startDir(), e.home, projectSkills, interactive, e.trust, ask)
 	if err != nil {
 		return nil, nil, err
 	}

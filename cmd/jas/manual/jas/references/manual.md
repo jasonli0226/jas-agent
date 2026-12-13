@@ -1013,7 +1013,7 @@ Scanned in this order; on a name clash the first wins:
 
 | scope | directories |
 |---|---|
-| project (needs trust) | `<root>/.agents/skills/`, `<root>/.claude/skills/` |
+| project (needs trust) | `.agents/skills/`, `.claude/skills/` in the folder jas started in and each parent up to `<root>`, nearest first |
 | user | `~/.jas/profiles/<name>/skills/` (the active profile), then each parent it `extends` up to the root ([Profiles](#profiles)), then the built-in manual under `<UserCacheDir>/jas/manual/` (`~/.cache/jas/manual/` on Linux) |
 
 Skills may sit in nested folders: a folder holding a `SKILL.md` is a skill and
@@ -1029,7 +1029,13 @@ task matches. Home paths in the prompt, here and in the memory index
 headings, are written `~/…`: the file tools expand them, as they do `~\…` on
 Windows, and the prompt tells the model to pass `~/` paths through as
 written. Skills past the cap are not listed, with a warning naming them.
-Project skills are looked for at the project root (the git top level) only.
+Project skills are looked for from the folder jas started in up to the
+project root (the git top level), so a skill in a subfolder's
+`.agents/skills` loads when jas starts in that subfolder or below it, and a
+subfolder skill wins a name clash with a root one. When a subfolder holds
+project skills, the trust decision is recorded for the deepest such folder,
+so a session started there or below shares it, and one started at the root
+keeps its own.
 `/skill:<name>` runs one directly; in the chat, a read of a `SKILL.md` shows
 as a `◆ skill <name>` row. `disable-model-invocation: true` hides a skill
 from the model (it stays runnable as `/skill:<name>`).

@@ -130,7 +130,7 @@ type projectTrust struct {
 // prepare splits the two so project settings can follow the decision.
 func loadProjectContext(root, home string, project, user []skills.Skill, prof profileState, interactive, flagTrust bool,
 	ask func(string) string, redact func(string) string, warn func(string)) (projectContext, error) {
-	pt, err := decideProjectTrust(root, home, project, interactive, flagTrust, ask)
+	pt, err := decideProjectTrust(root, root, home, project, interactive, flagTrust, ask)
 	if err != nil {
 		return projectContext{}, err
 	}
@@ -141,7 +141,7 @@ func loadProjectContext(root, home string, project, user []skills.Skill, prof pr
 // file, every project skill, .jas/scenario.yaml and the project settings
 // files, since each puts project-authored instructions,
 // code or settings in a run.
-func decideProjectTrust(root, home string, project []skills.Skill, interactive, flagTrust bool, ask func(string) string) (projectTrust, error) {
+func decideProjectTrust(root, start, home string, project []skills.Skill, interactive, flagTrust bool, ask func(string) string) (projectTrust, error) {
 	path, content, hasFile := core.FindContextFile(root)
 	pt := projectTrust{path: path, content: content, hasFile: hasFile, trusted: flagTrust}
 	settingsFiles := readProjectSettings(root)
@@ -157,14 +157,15 @@ func decideProjectTrust(root, home string, project []skills.Skill, interactive, 
 		return pt, nil
 	}
 	store := trustStore(home)
+	dir := skills.TrustDir(root, start, project)
 	bundle := trustBundle(content, project, pt.scenarioRaw, settingsFiles)
 	if !flagTrust && onlyContext {
-		if err := upgradeLegacyTrust(store, root, content, bundle); err != nil {
+		if err := upgradeLegacyTrust(store, dir, content, bundle); err != nil {
 			return projectTrust{}, err
 		}
 	}
 	label := trustLabel(path, project, scenarioTrustLabel(pt.scenarioRaw), settingsFiles)
-	load, err := core.DecideContextFile(label, root, bundle, store, interactive, flagTrust, ask)
+	load, err := core.DecideContextFile(label, dir, bundle, store, interactive, flagTrust, ask)
 	if err != nil {
 		return projectTrust{}, err
 	}
@@ -299,11 +300,12 @@ func trustBundle(content []byte, project []skills.Skill, scenarioRaw []byte, set
 	return b
 }
 
-// currentTrustBundle is what the trust prompt would hash for root now.
-func currentTrustBundle(root string, denied func(string) bool) []byte {
+// currentTrust is where the trust store records the decision for a session
+// started in start, and the bundle the trust prompt would hash there now.
+func currentTrust(root, start string, denied func(string) bool) (dir string, bundle []byte) {
 	_, content, _ := core.FindContextFile(root)
-	project, _ := skills.Discover(skills.ProjectSources(root), denied)
-	return trustBundle(content, project, scenarioBytes(root), readProjectSettings(root))
+	project, _ := skills.Discover(skills.ProjectSources(root, start), denied)
+	return skills.TrustDir(root, start, project), trustBundle(content, project, scenarioBytes(root), readProjectSettings(root))
 }
 
 // catalogHome is the home directory the skill catalog writes as ~/,

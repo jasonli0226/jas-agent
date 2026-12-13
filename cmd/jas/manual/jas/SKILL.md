@@ -173,8 +173,9 @@ replacing the parent's; see `jas profile show --resolved`).
 ## Skills
 
 A skill is a directory holding a `SKILL.md` whose frontmatter has a `name`
-and `description`. Scanned, in order: project `<root>/.agents/skills` and
-`<root>/.claude/skills` (behind the project trust prompt), then user: the
+and `description`. Scanned, in order: project `.agents/skills` and `.claude/skills` in the
+start folder and each parent up to `<root>`, nearest first (behind the
+project trust prompt), then user: the
 active profile's `~/.jas/profiles/<name>/skills`, then each parent it
 `extends`, then jas's built-in skills under `<UserCacheDir>/jas/manual` (this
 manual and `skill-creator`). `~/.agents/skills`, `~/.claude/skills` and `~/.config/jas/skills`

@@ -62,12 +62,12 @@ func configCmd(args []string) error {
 		if len(rest) != 2 {
 			return usageErr("usage: jas config set [--global|--in-profile|--project|--local] <key> <value>")
 		}
-		return configWrite(home, root, layers, scope, rest[0], rest[1], false)
+		return configWrite(home, root, cwd, layers, scope, rest[0], rest[1], false)
 	case "unset":
 		if len(rest) != 1 {
 			return usageErr("usage: jas config unset [--global|--in-profile|--project|--local] <key>")
 		}
-		return configWrite(home, root, layers, scope, rest[0], "", true)
+		return configWrite(home, root, cwd, layers, scope, rest[0], "", true)
 	case "get":
 		if len(rest) != 1 {
 			return usageErr("usage: jas config get [--global|--in-profile|--project|--local] <key>")
@@ -143,7 +143,7 @@ func takeConfigScope(args []string, defaultGlobal bool) (settings.Scope, []strin
 }
 
 // configWrite sets or unsets key in the chosen scope and saves that file.
-func configWrite(home, root string, layers settings.Layers, scope settings.Scope, key, value string, unset bool) error {
+func configWrite(home, root, start string, layers settings.Layers, scope settings.Scope, key, value string, unset bool) error {
 	if !unset { // unset stays allowed, to clean an endpoint out of a project file
 		if err := settings.CheckWriteScope(key, scope); err != nil {
 			return usageErr("%v", err)
@@ -178,7 +178,7 @@ func configWrite(home, root string, layers settings.Layers, scope settings.Scope
 		}
 		return nil
 	}
-	return saveSettingsFile(root, home, scope, path, next)
+	return saveSettingsFile(root, start, home, scope, path, next)
 }
 
 // configGet prints the effective value, or the value stored in scope when

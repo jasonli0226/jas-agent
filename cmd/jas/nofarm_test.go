@@ -28,11 +28,11 @@ func TestTrust_FarmYAMLIgnored(t *testing.T) {
 	root, home := t.TempDir(), t.TempDir()
 	assert.NoErr(t, os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("rules\n"), 0o644))
 	never := func(string) bool { return false }
-	before := currentTrustBundle(root, never)
+	before := trustBundleAt(root, never)
 	assert.NoErr(t, trustStore(home).Trust(root, before))
 	assert.NoErr(t, os.MkdirAll(filepath.Join(root, ".jas"), 0o755))
 	assert.NoErr(t, os.WriteFile(filepath.Join(root, ".jas", "farm.yaml"), []byte("check: make\n"), 0o644))
-	assert.Eq(t, string(currentTrustBundle(root, never)), string(before))
+	assert.Eq(t, string(trustBundleAt(root, never)), string(before))
 	assert.Eq(t, loadCtx(t, root, home, false, false, "").trusted, true)
 }
 
@@ -133,9 +133,9 @@ func TestTrust_StaleWorktreesOutOfBundle(t *testing.T) {
 	root := t.TempDir()
 	assert.NoErr(t, os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("rules\n"), 0o644))
 	never := func(string) bool { return false }
-	before := currentTrustBundle(root, never)
+	before := trustBundleAt(root, never)
 	assert.NoErr(t, os.MkdirAll(filepath.Join(root, ".jas", "worktrees", "f1"), 0o755))
-	assert.Eq(t, string(currentTrustBundle(root, never)), string(before))
+	assert.Eq(t, string(trustBundleAt(root, never)), string(before))
 }
 
 // worktreesTestRepo makes root a git repo with one commit, so a worktree can

@@ -32,15 +32,15 @@ func noDeny(string) bool { return false }
 func TestTrustBundle_IncludesScenario(t *testing.T) {
 	root := t.TempDir()
 	writeAgents(t, root, "rules\n")
-	without := string(currentTrustBundle(root, noDeny))
+	without := string(trustBundleAt(root, noDeny))
 	writeScenario(t, root, "check: npm test\n")
-	with := string(currentTrustBundle(root, noDeny))
+	with := string(trustBundleAt(root, noDeny))
 	if with == without {
 		t.Fatal("the scenario does not change the trust bundle")
 	}
 	assert.Contains(t, with, "\x00scenario.yaml 16:check: npm test\n")
 	writeScenario(t, root, "check: npm tesT\n")
-	if string(currentTrustBundle(root, noDeny)) == with {
+	if string(trustBundleAt(root, noDeny)) == with {
 		t.Fatal("a one-byte scenario change keeps the bundle")
 	}
 	assert.Eq(t, string(trustBundle([]byte("rules\n"), nil, nil, nil)), "context 6:rules\n") // no scenario: as before
@@ -135,7 +135,7 @@ func TestResolveScenario_TrustedValid(t *testing.T) {
 // (trusted) or a non-interactive refusal.
 func scenarioTrust(t *testing.T, root string, trusted bool) projectTrust {
 	t.Helper()
-	pt, err := decideProjectTrust(root, t.TempDir(), nil, false, trusted, nil)
+	pt, err := decideProjectTrust(root, root, t.TempDir(), nil, false, trusted, nil)
 	assert.NoErr(t, err)
 	return pt
 }

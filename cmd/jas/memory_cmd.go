@@ -36,7 +36,7 @@ func memoryCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	prof, layers, err := memoryLayers(home, root, name)
+	prof, layers, err := memoryLayers(home, root, cwd, name)
 	if err != nil {
 		return err
 	}
@@ -52,10 +52,10 @@ func memoryCmd(args []string) error {
 	return nil
 }
 
-// memoryLayers is the settings a session started in root under profile name
+// memoryLayers is the settings a session started in start under profile name
 // would resolve memory from: project and local config apply only when the
 // project's stored trust decision still holds.
-func memoryLayers(home, root, name string) (profileState, settings.Layers, error) {
+func memoryLayers(home, root, start, name string) (profileState, settings.Layers, error) {
 	files, err := settings.LoadLayers(home, root)
 	if err != nil {
 		return profileState{}, settings.Layers{}, err
@@ -64,16 +64,17 @@ func memoryLayers(home, root, name string) (profileState, settings.Layers, error
 	if err != nil {
 		return profileState{}, settings.Layers{}, err
 	}
-	layers, _ := files.WithProfileChain(prof.name, prof.layer, prof.parentFiles()).ForProject(memoryProjectTrusted(root, home))
+	layers, _ := files.WithProfileChain(prof.name, prof.layer, prof.parentFiles()).ForProject(memoryProjectTrusted(root, start, home))
 	return prof, layers, nil
 }
 
 // memoryProjectTrusted is the project's stored trust decision, read the way
 // a session reads it but never asking and never warning. No stored decision
 // means untrusted.
-func memoryProjectTrusted(root, home string) bool {
+func memoryProjectTrusted(root, start, home string) bool {
 	deny := core.ExecPolicy{Root: root, Deny: denyPatterns(home)}.Denied
-	ok, err := trustStore(home).Check(root, currentTrustBundle(root, deny))
+	dir, bundle := currentTrust(root, start, deny)
+	ok, err := trustStore(home).Check(dir, bundle)
 	return err == nil && ok
 }
 
