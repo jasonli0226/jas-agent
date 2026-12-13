@@ -17,7 +17,8 @@ const authUsage = `usage:
   jas auth list
   jas auth rm <provider>
   jas auth rotate <provider>
-providers: openrouter, ollama, custom`
+<provider> is a preset (openrouter, openai, anthropic, ...; full list in
+the manual) or the name of any providers.<name> entry`
 
 func authCmd(args []string) error {
 	if len(args) == 0 {
@@ -67,10 +68,8 @@ func parseAuthArgs(args []string) (provider, envName string, err error) {
 	if envName != "" && args[0] != "add" {
 		return "", "", usageErr("--env is only valid for `jas auth add`")
 	}
-	switch provider {
-	case settings.ProviderOpenRouter, settings.ProviderOllama, settings.ProviderCustom:
-	default:
-		return "", "", usageErr("unknown provider %q: want openrouter|ollama|custom", provider)
+	if err := settings.ValidProviderName(provider); err != nil {
+		return "", "", usageErr("%v", err)
 	}
 	return provider, envName, nil
 }

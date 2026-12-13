@@ -125,8 +125,28 @@ func TestCLI_AuthCommands(t *testing.T) {
 	assert.Eq(t, code, 1)
 	_, _, code = runJas(t, env, "auth", "rm", "openrouter")
 	assert.Eq(t, code, 0)
-	_, _, code = runJas(t, env, "auth", "add", "bogus", "--env", "X")
+	_, _, code = runJas(t, env, "auth", "add", "a/b", "--env", "X")
 	assert.Eq(t, code, 2)
+}
+
+func TestCLI_AuthAnyProvider(t *testing.T) {
+	home := t.TempDir()
+	env := []string{"JAS_HOME=" + home}
+	for _, name := range []string{"my-vllm", "deepseek"} {
+		_, errOut, code := runJas(t, env, "auth", "add", name, "--env", "SOME_KEY")
+		if code != 0 {
+			t.Fatalf("auth add %s: exit %d: %s", name, code, errOut)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(home, "auth.json"))
+	assert.NoErr(t, err)
+	assert.Contains(t, string(b), `"my-vllm"`)
+	assert.Contains(t, string(b), `"deepseek"`)
+	_, errOut, code := runJas(t, env, "auth", "add", "a/b", "--env", "SOME_KEY")
+	assert.Eq(t, code, 2)
+	assert.Contains(t, errOut, "must not contain")
+	_, errOut, _ = runJas(t, env, "auth")
+	assert.NotContains(t, errOut, "providers: openrouter, ollama, custom")
 }
 
 func TestCLI_KeylessCustomRunSendsNoAuthorization(t *testing.T) {
