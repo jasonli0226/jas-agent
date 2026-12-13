@@ -22,7 +22,7 @@ flags, keys, defaults, exit codes and event fields, read
 | `jas sessions` | list this repo's sessions, across worktrees |
 | `jas config get/set/unset/list`, `jas config init` | settings in `~/.jas/config.json` (`--in-profile`: the active profile's `config.json`) |
 | `jas profile list/use/new/show` | profiles: skills, `AGENTS.md`, settings under `~/.jas/profiles/<name>/` |
-| `jas auth add <provider>` | store a key in `~/.jas/auth.json` (0600) |
+| `jas auth add <provider>` | store a key in `~/.jas/auth.json` (0600); any preset or `providers.<name>` name |
 | `jas skill install\|remove\|list` | install the bundled `jas-run` skill (how another agent invokes `jas run`) into other agents' skill dirs |
 | `jas memory [--path]` | memory report: mode, profile and project memory dirs, index size, note counts |
 | `jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project] [--max-tokens N] [--timeout D]` | draft `.jas/scenario.yaml` from a read-only scan of the repo, refined by a short read-only model study when a model is configured (`--no-llm` and `--dry-run` skip it; `--json` does not, so CI passes `--no-llm`; `--dry-run` writes nothing, not even a session log); the study may draft `AGENTS.md`, written only after a `y`; an existing scenario is never touched (the draft goes to `.jas/scenario.draft.yaml` with a diff); nothing applies until the project is trusted |
@@ -97,9 +97,17 @@ global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
 task's result reaches the agent while the chat is idle — parked `y/N/view`
 prompt (`v` shows the results in your editor first), automatic turn, or held for the next message), per-model
 `models.<name>.context_window` and named endpoints
-`providers.<name>.base_url`. Project (`<root>/.jas/config.json`) and local
+`providers.<name>.base_url` and `providers.<name>.api` (`openai-completions`;
+`anthropic-messages` is not supported yet). Presets: `openrouter`, `ollama`,
+`custom`, `openai`, `anthropic`, `deepseek`, `groq`, `cerebras`, `together`,
+`fireworks`, `xai`, `mistral`, `moonshotai`, `kimi-coding`, `zai`, `nvidia`,
+`huggingface`, `minimax`; each reads its vendor's key variable
+(`OPENAI_API_KEY`, …). A newer preset (not openrouter/ollama/custom) takes
+`<name>/…` refs only while it is the default provider or has a
+`providers.<name>` entry. Key order: the `auth.json` entry, the preset's key
+variable, then `JAS_API_KEY`. Project (`<root>/.jas/config.json`) and local
 (`config.local.json`) files apply only in a trusted project; endpoint keys
-(`base_url`, `search_base_url`, `providers.<name>.base_url`) are global-only
+(`base_url`, `search_base_url`, every `providers.<name>` key) are global-only
 and are never read from them.
 
 Profiles: `--profile <name>` / `JAS_PROFILE` / the `profile` key pick

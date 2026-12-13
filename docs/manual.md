@@ -146,8 +146,12 @@ jas auth rotate <provider>             # replace a stored key
 |---|---|
 | `--env NAME` | store a reference to the env var `NAME` instead of the key |
 
-Keys live in `~/.jas/auth.json` (mode 0600). With `JAS_NO_PLAINTEXT_KEYS=1`,
-jas refuses to store a literal key; only `--env` references are accepted.
+`<provider>` is any provider name: a preset ([Providers and
+models](#providers-and-models)) or a `providers.<name>` entry. Keys live in
+`~/.jas/auth.json` (mode 0600). With `JAS_NO_PLAINTEXT_KEYS=1`, jas refuses
+to store a literal key; only `--env` references are accepted. `list` also
+shows each preset whose key variable is set and that has no stored entry
+(`openrouter  env $OPENROUTER_API_KEY (preset)`).
 
 ### `jas skill`
 
@@ -619,7 +623,7 @@ or `--local` shows the file as written.
 | key | default | values / notes |
 |---|---|---|
 | `profile` | `default` | active profile: `~/.jas/profiles/<name>/`; see [Profiles](#profiles) |
-| `provider` | (custom) | `openrouter` \| `ollama` \| `custom`: the default provider |
+| `provider` | (custom) | the default provider: a preset name ([Providers and models](#providers-and-models)) or a `providers.<name>` entry; an unknown name is a usage error when a session starts |
 | `model` | — | model id, plain or `provider/model` |
 | `base_url` | provider preset | endpoint of the default provider |
 | `approve` | `never` | `never` \| `shell` \| `mutating` |
@@ -647,6 +651,7 @@ lift could otherwise be approved into, `off` also refuses writes into the
 profile's `memory/` outright. `JAS_MEMORY` is the base above profile and global; project and local values can only narrow it (project `off` hides project index from the prompt and makes the store read-only; its notes stay readable on request) and apply only once the project is trusted. Not live: takes effect on `/reload`, `/new`, `/resume`, a profile switch or the next session |
 | `models.<name>.context_window` | catalog, else 128000 | context window for a model the catalog does not know |
 | `providers.<name>.base_url` | — | a named provider, addressed as `<name>/<model>` |
+| `providers.<name>.api` | `openai-completions` | the provider's wire protocol: `openai-completions` or `anthropic-messages` (not supported yet: a session on it exits 2). Setting only `api` also creates the entry |
 
 Every key `k` in the table above also has the env var `JAS_<K>` (e.g.
 `JAS_MODEL`); the `models.*` and `providers.*` keys have none. Other
@@ -654,24 +659,59 @@ environment variables:
 
 | variable | does |
 |---|---|
-| `JAS_API_KEY` | API key for this run (CI, containers) |
+| `JAS_API_KEY` | API key of last resort (CI, containers): used only when the provider has no `auth.json` entry and its preset key variable is unset |
+| `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | a preset's key variable (table below) |
 | `JAS_HOME` | move `~/.jas` |
 | `JAS_NO_PLAINTEXT_KEYS=1` | refuse to store literal keys in `auth.json` |
 
 ## Providers and models
 
+Presets (names and key variables follow pi-agent):
+
+| preset | base URL | api | key variable |
+|---|---|---|---|
+| `openrouter` | `https://openrouter.ai/api/v1` | openai-completions | `OPENROUTER_API_KEY` |
+| `ollama` | `http://localhost:11434/v1` | openai-completions | none |
+| `custom` | the `base_url` setting | openai-completions | none |
+| `openai` | `https://api.openai.com/v1` | openai-completions | `OPENAI_API_KEY` |
+| `anthropic` | `https://api.anthropic.com` | anthropic-messages (not supported yet) | `ANTHROPIC_API_KEY` |
+| `deepseek` | `https://api.deepseek.com` | openai-completions | `DEEPSEEK_API_KEY` |
+| `groq` | `https://api.groq.com/openai/v1` | openai-completions | `GROQ_API_KEY` |
+| `cerebras` | `https://api.cerebras.ai/v1` | openai-completions | `CEREBRAS_API_KEY` |
+| `together` | `https://api.together.ai/v1` | openai-completions | `TOGETHER_API_KEY` |
+| `fireworks` | `https://api.fireworks.ai/inference/v1` | openai-completions | `FIREWORKS_API_KEY` |
+| `xai` | `https://api.x.ai/v1` | openai-completions | `XAI_API_KEY` |
+| `mistral` | `https://api.mistral.ai/v1` | openai-completions | `MISTRAL_API_KEY` |
+| `moonshotai` | `https://api.moonshot.ai/v1` | openai-completions | `MOONSHOT_API_KEY` |
+| `kimi-coding` | `https://api.kimi.com/coding/v1` | openai-completions | `KIMI_API_KEY` |
+| `zai` | `https://api.z.ai/api/coding/paas/v4` | openai-completions | `ZAI_API_KEY` |
+| `nvidia` | `https://integrate.api.nvidia.com/v1` | openai-completions | `NVIDIA_API_KEY` |
+| `huggingface` | `https://router.huggingface.co/v1` | openai-completions | `HF_TOKEN` |
+| `minimax` | `https://api.minimax.io/anthropic` | anthropic-messages (not supported yet) | `MINIMAX_API_KEY` |
+
+Every preset except `ollama` and `custom` needs a key. A
+`providers.<name>` entry overrides a preset's `base_url` and `api`.
+
 A model ref is `model` or `provider/model`. The text before the first `/`
-picks the provider when it names one (a preset — `openrouter`, `ollama` — or
-a `providers.<name>` entry); otherwise the whole ref is a model id on the
-default provider, so OpenRouter ids like `z-ai/glm-5.3` work as they are.
-`openrouter/z-ai/glm-5.3` is the explicit form.
+picks the provider when it is addressable: `openrouter`, `ollama` or
+`custom`; any `providers.<name>` entry; or another preset only while it is
+the default provider. Otherwise the whole ref is a model id on the default
+provider, so OpenRouter ids like `z-ai/glm-5.3` and `anthropic/claude-…`
+work as they are, even with `ANTHROPIC_API_KEY` set: a key or env variable
+never makes a preset addressable. `openrouter/z-ai/glm-5.3` is the explicit
+form.
 
 Avoid naming a provider after an OpenRouter vendor (`qwen`, `deepseek`, …):
 with OpenRouter as the default, `qwen/qwen3-coder` would then go to
 `providers.qwen`. jas warns on stderr when that happens.
 
-The API key for a provider comes from its `auth.json` entry (literal key or
-`$ENV` reference), else `JAS_API_KEY`. Setup per provider (OpenRouter,
+The API key for a provider comes from, in order: its `auth.json` entry (the
+`$ENV` reference, then the literal key; a reference to an unset variable is
+an error), the preset's key variable, then `JAS_API_KEY`. A provider's own
+key therefore beats `JAS_API_KEY`: a stored key wins over a `JAS_API_KEY`
+set for one run, and a preset variable such as `OPENROUTER_API_KEY` left in a
+CI environment wins over `JAS_API_KEY`. A provider with no key of its own
+still falls back to `JAS_API_KEY`, which may belong to another vendor. Setup per provider (OpenRouter,
 ollama, vLLM and other local servers, OpenAI, Microsoft Foundry):
 [providers.md](providers.md).
 
@@ -1379,7 +1419,7 @@ one bumps `v`.
 
 | type | payload |
 |---|---|
-| `session_started` | profile, model, provider, base_url, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain` |
+| `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain` |
 | `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`) |
 | `user_message` | content; `steer: true` for steering text |
 | `turn_started` | — |
@@ -1391,7 +1431,7 @@ one bumps `v`.
 | `loop_note` | kind (`repeat` \| `denied` \| `poll`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, gets 3 denials in a row, or only polls background tasks 3 times in a row; see [Loop stop](#loop-stop) |
 | `elided` | count, tokens_before, tokens_after |
 | `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens, prompt_tokens_last |
-| `model_changed` | model, provider, base_url |
+| `model_changed` | model, provider, base_url, api |
 | `session_titled` | title |
 | `compaction` | summary, first_kept_id, tokens_before, tokens_after, usage |
 | `context_reloaded` | bytes, plus the reloaded context files and skills (`/reload`); `profile_hash`, `profile_chain`; scenario as on `session_started` |

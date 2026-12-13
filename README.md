@@ -46,7 +46,8 @@ them:
 - **lean** — cache-friendly prompts, parallel reads, capped and elided tool
   output
 
-OpenAI-compatible endpoints (OpenRouter, vLLM, ollama); MCP client *(planned
+OpenAI-compatible endpoints (OpenRouter, OpenAI, DeepSeek, Groq and other
+presets, vLLM, ollama); MCP client *(planned
 v2)*. The model is the brain; jas is the nervous system.
 
 jas and pi do different jobs: pi goes deep on interactive coding product
@@ -163,12 +164,14 @@ check, edit checks) lives in the checked-in `.jas/scenario.yaml`
 
 Precedence: flag > `JAS_*` env var > local > project > profile > global >
 built-in default. Every plain key `k` has a `JAS_<K>` env var (the `models.*` and
-`providers.*` keys have none); `JAS_API_KEY` supplies the key
-(use these in CI and containers, where there is no `~/.jas/`). `jas config list`
+`providers.*` keys have none). The key comes from the provider's
+`auth.json` entry, then its vendor variable (`OPENROUTER_API_KEY`,
+`OPENAI_API_KEY`, …), then `JAS_API_KEY` (use these in CI and containers,
+where there is no `~/.jas/`). `jas config list`
 and chat `/settings` (picker or typed) show each effective value and its source.
 Project and local files live in the repository, so they apply only once the
 project is trusted (the same prompt as `AGENTS.md`), and endpoints (`base_url`,
-`search_base_url`, `providers.<name>.base_url`) come only from the global file,
+`search_base_url`, every `providers.<name>` key) come only from the global file,
 flags or env: a cloned repo cannot point your API key at another server.
 
 ```sh
@@ -208,7 +211,7 @@ stored there, or `JAS_API_KEY`. `jas auth list` shows names and sources,
 never values.
 
 Which providers work, and how to set each up (OpenRouter, ollama, local
-servers, OpenAI, Microsoft Foundry), is in [docs/providers.md](docs/providers.md).
+servers, OpenAI and the other presets, Microsoft Foundry), is in [docs/providers.md](docs/providers.md).
 
 A local model through ollama needs no key:
 

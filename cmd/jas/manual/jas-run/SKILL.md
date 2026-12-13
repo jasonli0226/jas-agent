@@ -56,8 +56,13 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   stopping mid-work; `--compact` summarizes old history when the context
   fills.
 - Model and config come from `~/.jas/config.json`; override with
-  `--model <provider/model>`, `--profile <name>`, or `--name T` to title
-  the session.
+  `--model <provider/model>`, `--provider <name>` (a preset such as
+  `openrouter`, `openai` or `deepseek`, or a `providers.<name>` entry),
+  `--profile <name>`, or `--name T` to title the session.
+- The key: the provider's `auth.json` entry, then its preset key variable
+  (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, …), then `JAS_API_KEY`. A
+  provider's own key beats `JAS_API_KEY`, so in CI set the vendor's
+  variable or `jas auth add <provider> --env NAME`.
 
 ## Reading the result
 

@@ -3,25 +3,34 @@
 jas talks to models through one adapter: any endpoint that speaks the
 OpenAI **Chat Completions** API with streaming (`POST <base_url>/chat/completions`,
 server-sent events, OpenAI-style `tools`). Anything that serves that API can
-be used, whether it is listed here or not.
+be used, whether it is listed here or not. A provider's wire protocol is its
+`api` (`providers.<name>.api`): `openai-completions` (the default) or
+`anthropic-messages`, which is not supported yet (a session on it exits 2).
 
 ## How a provider is chosen
 
 Three settings decide where requests go. Each one takes a flag, a `JAS_*`
 env var or a `jas config set` value (see [manual → Settings](manual.md#settings)).
-A fourth, `providers.<name>.base_url`, adds a named endpoint addressed as
+`providers.<name>.base_url` (and `.api`) adds a named endpoint addressed as
 `<name>/<model>` (below).
 
 | Setting | What it does |
 |---|---|
-| `provider` | `openrouter`, `ollama` or `custom` (the default when unset). Picks the preset `base_url` and the name the API key is stored under. |
+| `provider` | A preset (table in [manual → Providers and models](manual.md#providers-and-models)) or a `providers.<name>` entry; `custom` when unset. Picks the base URL, the protocol and the name the API key is stored under. |
 | `base_url` | The API root; jas appends `/chat/completions`. Overrides the preset. |
 | `model` | Sent as-is in the request's `model` field. |
 
-The key comes from `JAS_API_KEY`, or from `jas auth add <provider>` (stored
-in `~/.jas/auth.json`, or as a `$ENV_NAME` reference with `--env`). jas sends
-it as `Authorization: Bearer <key>`. Only `openrouter` requires a key; the
-others run without one when none is set.
+The key comes from, in order: `jas auth add <provider>` (stored in
+`~/.jas/auth.json`, or as a `$ENV_NAME` reference with `--env`), the
+preset's key variable (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, …), then
+`JAS_API_KEY`. jas sends it as `Authorization: Bearer <key>`. Every preset
+except `ollama` and `custom` requires a key; named endpoints run without one
+when none is set.
+
+A preset other than `openrouter`, `ollama` and `custom` takes `<name>/<model>`
+refs only while it is the default provider or has a `providers.<name>` entry.
+Its name is also an OpenRouter vendor segment, so with OpenRouter as the
+default, `openai/gpt-5` and `anthropic/claude-…` stay OpenRouter ids.
 
 jas sizes its context from a built-in catalog of model ids. A model it does
 not know gets 128000 tokens and a warning; set the real window with
@@ -40,9 +49,10 @@ repo checks it yet.
 | vLLM | `providers.<name>` or `custom` | `http://localhost:8000/v1` | optional | Should work |
 | LM Studio | `providers.<name>` or `custom` | `http://localhost:1234/v1` | none | Should work |
 | llama.cpp server | `providers.<name>` or `custom` | `http://localhost:8080/v1` | optional | Should work |
-| OpenAI | `providers.<name>` or `custom` | `https://api.openai.com/v1` | required | Should work |
+| OpenAI | `provider openai` | preset `https://api.openai.com/v1` | required | Should work |
+| DeepSeek, Groq, Cerebras, Together, Fireworks, xAI, Mistral, Moonshot, Kimi Coding, Z.ai, NVIDIA, Hugging Face | their preset (manual) | preset | required | Should work |
 | Microsoft Foundry / Azure OpenAI | `custom` | `https://<resource>.openai.azure.com/openai/v1` | required | Should work, with known gaps (below) |
-| Anthropic API (native) | — | — | — | Not supported; use Claude through OpenRouter |
+| Anthropic API (native), MiniMax | `provider anthropic` / `minimax` | preset | required | Not supported yet (`anthropic-messages`); use Claude through OpenRouter |
 
 The local servers' URLs are their usual defaults; use whatever host and port
 yours listens on.
@@ -110,9 +120,27 @@ write `openrouter/qwen/qwen3-coder` to stay on OpenRouter.
 ### OpenAI
 
 ```sh
-jas config set providers.openai.base_url https://api.openai.com/v1
-jas auth add openai                     # or: --env OPENAI_API_KEY
+jas config set provider openai
+jas auth add openai                     # or just export OPENAI_API_KEY
+jas config set model <model id>
+```
+
+To keep OpenRouter as the default and still reach OpenAI as `openai/<model>`,
+opt the preset in with an entry instead:
+
+```sh
+jas config set providers.openai.api openai-completions
 jas config set model openai/<model id>
+```
+
+The other OpenAI-compatible presets work the same way (`provider deepseek`,
+`provider groq`, …). Endpoints without a preset (a `-cn` mirror, Gemini's
+OpenAI endpoint, LiteLLM) are named entries:
+
+```sh
+jas config set providers.gemini.base_url https://generativelanguage.googleapis.com/v1beta/openai
+jas auth add gemini --env GEMINI_API_KEY
+jas config set model gemini/<model id>
 ```
 
 The older flat form still works and stays the default provider (reserved

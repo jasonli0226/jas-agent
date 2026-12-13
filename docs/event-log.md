@@ -151,7 +151,9 @@ an existing file logs added lines only. An `edit` logs no diff.
 - Required: `model`, `profile`, `provider`, `base_url`, `approve`, `root`,
   `context_files` (list of context file), `skills` (list of skill),
   `context_window` (int), `window_known` (bool), `web_tools`.
-- Optional: `title` (`jas run --name`), `record_path`, `memory`, `dream`
+- Optional: `api` (the provider's wire protocol, `openai-completions` or
+  `anthropic-messages`; logs from before #378 lack it), `title`
+  (`jas run --name`), `record_path`, `memory`, `dream`
   and `scenario` (below), `profile_hash` and `profile_chain` (below).
 - Logs from before profiles shipped lack `profile`. Readers treat it as
   missing, not as an error.
@@ -219,7 +221,8 @@ crash.
 **`session_titled`** — `title` (one line, at most 80 runes; `""` clears it).
 The latest wins over `session_started.title`.
 
-**`model_changed`** — `model` (bare id); optional `provider`, `base_url`.
+**`model_changed`** — `model` (bare id); optional `provider`, `base_url`,
+`api`.
 Never carries a key.
 
 **`profile_changed`** — `from`, `to`, `context_files`, `skills`, `deferred`
