@@ -78,9 +78,17 @@ func chainSkillFolders(policy core.ExecPolicy, home string, ps profileState) ([]
 	return folders, warns
 }
 
-// denyPatterns are the paths no tool or skill discovery may read.
+// denyPatterns are the static paths no tool or skill discovery may read:
+// the trust bundle hashes only these, so session-scoped denies (stale
+// worktrees) must never join it.
 func denyPatterns(home string) []string {
-	return []string{homeDenyPattern(home), sessionsDenyPattern, leftoverWorktreesDenyPattern}
+	return []string{homeDenyPattern(home), sessionsDenyPattern}
+}
+
+// sessionDenyPatterns adds the stale-worktree denies computed at session
+// start; only the session's tool policy uses this.
+func sessionDenyPatterns(home string, stale []string) []string {
+	return append(denyPatterns(home), stale...)
 }
 
 // saveSettingsFile writes a settings file the owner changed through jas. A

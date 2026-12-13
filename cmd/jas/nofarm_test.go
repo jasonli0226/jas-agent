@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -43,10 +44,11 @@ func TestTrust_BundleStableWithoutFarm(t *testing.T) {
 	assert.Eq(t, core.ContentHash(b), "26e26057a0331914aa7277a1d63b82cdce89ef1bd8e51f8f1f48d1955f3274a3")
 }
 
-// Worktrees a removed farm left in the repo stay out of the file tools, so
+// A worktree directory git does not register stays out of the file tools, so
 // the agent never reads or edits a stale copy of the code.
-func TestCLI_FileToolsDenyLeftoverWorktrees(t *testing.T) {
+func TestCLI_FileToolsDenyStaleWorktrees(t *testing.T) {
 	dir := t.TempDir()
+	worktreesTestRepo(t, dir)
 	wt := filepath.Join(dir, ".jas", "worktrees", "f1", "a")
 	assert.NoErr(t, os.MkdirAll(wt, 0o700))
 	assert.NoErr(t, os.WriteFile(filepath.Join(wt, "x.go"), []byte("package a"), 0o600))
@@ -64,6 +66,69 @@ func TestCLI_FileToolsDenyLeftoverWorktrees(t *testing.T) {
 		}
 	}
 	assert.Contains(t, result, "denied")
+}
+
+// A live worktree under .jas/worktrees/ is readable: the deny applies only to
+// stale directories. A secret inside it is still denied by the floor.
+func TestCLI_FileToolsAllowLiveWorktrees(t *testing.T) {
+	dir := t.TempDir()
+	worktreesTestRepo(t, dir)
+	runGit(t, dir, "worktree", "add", "--no-track", filepath.Join(".jas", "worktrees", "wt"), "-b", "wtbranch")
+	live := filepath.Join(dir, ".jas", "worktrees", "wt")
+	assert.NoErr(t, os.WriteFile(filepath.Join(live, "a.go"), []byte("package wt"), 0o600))
+	assert.NoErr(t, os.WriteFile(filepath.Join(live, ".env"), []byte("K=V"), 0o600))
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{
+		{Calls: []fake.Call{
+			{Name: "read", Args: `{"path":".jas/worktrees/wt/a.go"}`},
+			{Name: "read", Args: `{"path":".jas/worktrees/wt/.env"}`},
+		}},
+		{Text: "done"},
+	})
+	env := []string{"JAS_MODEL=m", "JAS_BASE_URL=" + url, "JAS_API_KEY=test", "GIT_CEILING_DIRECTORIES=" + filepath.Dir(dir)}
+	out, _, code := runJasIn(t, dir, env, "run", "--json", "task")
+	assert.Eq(t, code, 0)
+	var denied, allowed bool
+	for _, l := range strings.Split(out, "\n") {
+		if !strings.Contains(l, `"type":"tool_result"`) {
+			continue
+		}
+		if strings.Contains(l, "denied") {
+			denied = true
+		}
+		if strings.Contains(l, "package wt") {
+			allowed = true
+		}
+	}
+	assert.Eq(t, allowed, true)
+	assert.Eq(t, denied, true)
+}
+
+// The trust bundle does not change when a stale worktree appears: the stale
+// deny is session-scoped, not part of the hashed bundle.
+func TestTrust_StaleWorktreesOutOfBundle(t *testing.T) {
+	root := t.TempDir()
+	assert.NoErr(t, os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte("rules\n"), 0o644))
+	never := func(string) bool { return false }
+	before := currentTrustBundle(root, never)
+	assert.NoErr(t, os.MkdirAll(filepath.Join(root, ".jas", "worktrees", "f1"), 0o755))
+	assert.Eq(t, string(currentTrustBundle(root, never)), string(before))
+}
+
+// worktreesTestRepo makes root a git repo with one commit, so a worktree can
+// be added in tests.
+func worktreesTestRepo(t *testing.T, dir string) {
+	t.Helper()
+	runGit(t, dir, "init", "-q")
+	runGit(t, dir, "commit", "--allow-empty", "-m", "base")
+}
+
+func runGit(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v: %s", args, err, out)
+	}
 }
 
 // Records an older jas wrote for farm workers still list.

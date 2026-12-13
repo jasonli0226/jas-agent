@@ -34,6 +34,7 @@ type env struct {
 	root, home      string
 	red             *core.Redactor
 	policy          core.ExecPolicy
+	staleDenies     []string // stale .jas/worktrees dirs, computed at session start
 	pc              projectContext
 	skillList       []skillMeta
 	stdin           *bufio.Reader // shared by the trust prompt and jas run's approver
@@ -92,6 +93,7 @@ func prepareTrust(ctx context.Context, flags map[string]string, trust, headless 
 		return nil, err
 	}
 	in.trusted = pt.trusted
+	in.staleDenies = staleWorktreeDenies(ctx, root)
 	var userSkills, chainSkills []skills.Skill
 	in.afterProfile = func(policy core.ExecPolicy, prof profileState) []string {
 		found, chain, uw := discoverUserSkills(policy, home, prof)
@@ -185,6 +187,7 @@ type setupInput struct {
 	// afterProfile, when set, runs once the profile is loaded, before the
 	// settings are built; its warnings print with the others.
 	afterProfile func(policy core.ExecPolicy, prof profileState) []string
+	staleDenies  []string // stale .jas/worktrees denies for the session policy
 }
 
 func newSetupInput(ctx context.Context, home, root string, files settings.Layers, early []string) setupInput {
@@ -212,7 +215,7 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 	files = files.WithProfileChain(prof.name, prof.layer, prof.parentFiles())
 	layers, lw := files.ForProject(in.trusted)
 	early = append(early, lw...)
-	policy := profilePolicy(core.ExecPolicy{Root: in.root, Deny: denyPatterns(home)}, home, prof)
+	policy := profilePolicy(core.ExecPolicy{Root: in.root, Deny: sessionDenyPatterns(home, in.staleDenies)}, home, prof)
 	if in.afterProfile != nil {
 		early = append(early, in.afterProfile(policy, prof)...)
 	}
