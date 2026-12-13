@@ -654,7 +654,7 @@ lift could otherwise be approved into, `off` also refuses writes into the
 profile's `memory/` outright. `JAS_MEMORY` is the base above profile and global; project and local values can only narrow it (project `off` hides project index from the prompt and makes the store read-only; its notes stay readable on request) and apply only once the project is trusted. Not live: takes effect on `/reload`, `/new`, `/resume`, a profile switch or the next session |
 | `models.<name>.context_window` | catalog, else 128000 | context window for a model the catalog does not know |
 | `providers.<name>.base_url` | — | a named provider, addressed as `<name>/<model>` |
-| `providers.<name>.api` | `openai-completions` | the provider's wire protocol: `openai-completions` or `anthropic-messages` (not supported yet: a session on it exits 2). Setting only `api` also creates the entry |
+| `providers.<name>.api` | `openai-completions` | the provider's wire protocol: `openai-completions` or `anthropic-messages` (native Anthropic Messages; experimental, tested only against recorded streams, see `docs/providers.md`). Setting only `api` also creates the entry |
 
 Every key `k` in the table above also has the env var `JAS_<K>` (e.g.
 `JAS_MODEL`); the `models.*` and `providers.*` keys have none. Other
@@ -677,7 +677,7 @@ Presets (names and key variables follow pi-agent):
 | `ollama` | `http://localhost:11434/v1` | openai-completions | none |
 | `custom` | the `base_url` setting | openai-completions | none |
 | `openai` | `https://api.openai.com/v1` | openai-completions | `OPENAI_API_KEY` |
-| `anthropic` | `https://api.anthropic.com` | anthropic-messages (not supported yet) | `ANTHROPIC_API_KEY` |
+| `anthropic` | `https://api.anthropic.com` | anthropic-messages (experimental) | `ANTHROPIC_API_KEY` |
 | `deepseek` | `https://api.deepseek.com` | openai-completions | `DEEPSEEK_API_KEY` |
 | `groq` | `https://api.groq.com/openai/v1` | openai-completions | `GROQ_API_KEY` |
 | `cerebras` | `https://api.cerebras.ai/v1` | openai-completions | `CEREBRAS_API_KEY` |
@@ -690,7 +690,7 @@ Presets (names and key variables follow pi-agent):
 | `zai` | `https://api.z.ai/api/coding/paas/v4` | openai-completions | `ZAI_API_KEY` |
 | `nvidia` | `https://integrate.api.nvidia.com/v1` | openai-completions | `NVIDIA_API_KEY` |
 | `huggingface` | `https://router.huggingface.co/v1` | openai-completions | `HF_TOKEN` |
-| `minimax` | `https://api.minimax.io/anthropic` | anthropic-messages (not supported yet) | `MINIMAX_API_KEY` |
+| `minimax` | `https://api.minimax.io/anthropic` | anthropic-messages (experimental) | `MINIMAX_API_KEY` |
 
 Every preset except `ollama` and `custom` needs a key. A
 `providers.<name>` entry overrides a preset's `base_url` and `api`.
@@ -1426,7 +1426,7 @@ one bumps `v`.
 | `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`) |
 | `user_message` | content; `steer: true` for steering text |
 | `turn_started` | — |
-| `assistant_message` | text, content, final, finish_reason |
+| `assistant_message` | text, content (may carry `thinking` blocks from an `anthropic-messages` model), final, finish_reason |
 | `usage` | prompt_tokens, completion_tokens, cached_tokens; cache_write_tokens (part of prompt_tokens) and reasoning_tokens (hidden thinking, part of completion_tokens) only when the provider reports them |
 | `tool_started` | tool, call_id, args, mutating |
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); `stage: "result"` when it answers a fetched page or search result rather than a call; only when someone was asked, not for calls the approve level or a standing grant lets through |

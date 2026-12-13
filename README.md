@@ -47,7 +47,7 @@ them:
   output
 
 OpenAI-compatible endpoints (OpenRouter, OpenAI, DeepSeek, Groq and other
-presets, vLLM, ollama); MCP client *(planned
+presets, vLLM, ollama) and native Anthropic Messages (experimental); MCP client *(planned
 v2)*. The model is the brain; jas is the nervous system.
 
 jas and pi do different jobs: pi goes deep on interactive coding product

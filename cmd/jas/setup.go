@@ -253,10 +253,7 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 		profile: prof.name, profileSrc: profileSrc, prof: prof, mem: memoryState{mode: memory.ModeOff},
 	}
 	if e.provider, err = newProvider(home, cfg.API, cfg.BaseURL, key, providers.CacheMode(cfg.PromptCache), red.Redact, e.warn); err != nil {
-		if !in.keyless {
-			return nil, err
-		}
-		e.provider = failingProvider{err} // a command that calls no model still runs
+		return nil, err
 	}
 	if !in.quiet {
 		for _, w := range append(early, cfg.Warnings...) {
@@ -297,15 +294,4 @@ func authKeys(auth map[string]settings.AuthEntry, env func(string) string) []str
 // can put in a request.
 func sessionRedactor(key string, auth map[string]settings.AuthEntry) *core.Redactor {
 	return newRedactor(append([]string{key}, authKeys(auth, os.Getenv)...)...)
-}
-
-// failingProvider fails every request with err.
-type failingProvider struct{ err error }
-
-func (f failingProvider) Stream(context.Context, providers.Request) (<-chan providers.StreamEvent, <-chan error) {
-	out, errc := make(chan providers.StreamEvent), make(chan error, 1)
-	close(out)
-	errc <- f.err
-	close(errc)
-	return out, errc
 }

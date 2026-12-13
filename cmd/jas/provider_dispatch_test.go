@@ -4,6 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -24,12 +29,63 @@ func TestNewProvider_Dispatch(t *testing.T) {
 	if _, ok := p.(*providers.OpenAI); !ok {
 		t.Fatalf("openai-completions built %T", p)
 	}
-	_, err = newProvider(home, settings.APIAnthropicMessages, "https://api.anthropic.com", "", providers.CacheAuto, func(s string) string { return s }, nil)
+
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write(antFixture(t))
+	}))
+	defer srv.Close()
+	assert.NoErr(t, recordReject(home, providers.RejectEffort, srv.URL, "m", "low", "no effort", time.Now()))
+	p, err = newProvider(home, settings.APIAnthropicMessages, srv.URL, "k", providers.CacheAuto, func(s string) string { return s }, nil)
+	assert.NoErr(t, err)
+	if _, ok := p.(*providers.Anthropic); !ok {
+		t.Fatalf("anthropic-messages built %T", p)
+	}
+	out, errc := p.Stream(context.Background(), providers.Request{Model: "m", ReasoningEffort: "low",
+		Messages: []providers.Message{{Role: providers.RoleUser, Content: []providers.ContentBlock{{Type: providers.BlockText, Text: "hi"}}}}})
+	for range out {
+	}
+	assert.NoErr(t, <-errc)
+	if strings.Contains(body, "output_config") {
+		t.Fatalf("a remembered effort refusal was not applied: %s", body)
+	}
+
+	_, err = newProvider(home, "grpc", "http://h", "", providers.CacheAuto, func(s string) string { return s }, nil)
 	var ee *core.ExitError
 	if !errors.As(err, &ee) || ee.Code != core.ExitUsage {
-		t.Fatalf("anthropic-messages err = %v, want exit 2", err)
+		t.Fatalf("unknown api err = %v, want exit 2", err)
 	}
-	assert.Contains(t, ee.Reason, "anthropic-messages, which this jas does not support yet")
+}
+
+func antFixture(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "..", "providers", "testdata", "anthropic_text.sse"))
+	assert.NoErr(t, err)
+	return b
+}
+
+func TestCLI_AnthropicRunAgainstFixture(t *testing.T) {
+	var path, key string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, key = r.URL.Path, r.Header.Get("x-api-key")
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Write(antFixture(t))
+	}))
+	defer srv.Close()
+	home := testutil.TempHome(t)
+	assert.NoErr(t, os.WriteFile(filepath.Join(home, "config.json"),
+		[]byte(`{"model":"ant/claude-opus-5-5","providers":{"ant":{"base_url":"`+srv.URL+`","api":"anthropic-messages"}}}`), 0o600))
+	out, errOut, code := runJas(t, []string{"JAS_HOME=" + home, "JAS_API_KEY=k"}, "run", "--json", "say hi")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	assert.Eq(t, path, "/v1/messages")
+	assert.Eq(t, key, "k")
+	assert.Contains(t, out, `"api":"anthropic-messages"`)
+	assert.Contains(t, out, "Hello world")
 }
 
 // streamOnly is a Provider with no Models method.
@@ -73,15 +129,4 @@ func TestRun_SessionStartedHasAPI(t *testing.T) {
 		}
 	}
 	t.Fatal("no session_started event")
-}
-
-func TestPrepareKeyless_UnsupportedAPIDefersError(t *testing.T) {
-	t.Setenv("JAS_HOME", testutil.TempHome(t))
-	e, err := prepareNoProject(context.Background(), map[string]string{"provider": "anthropic", "model": "claude-opus-5-5"}, t.TempDir(), true)
-	assert.NoErr(t, err)
-	_, errc := e.provider.Stream(context.Background(), providers.Request{Model: "claude-opus-5-5"})
-	var ee *core.ExitError
-	if serr := <-errc; !errors.As(serr, &ee) || ee.Code != core.ExitUsage {
-		t.Fatalf("Stream err = %v, want the deferred exit-2 error", serr)
-	}
 }

@@ -127,6 +127,8 @@ func newProvider(home, api, baseURL, key string, cache providers.CacheMode, reda
 	switch api {
 	case settings.APIOpenAICompletions, "":
 		p = &providers.OpenAI{BaseURL: baseURL, APIKey: key, IdleTimeout: sseIdleTimeout, PromptCache: cache}
+	case settings.APIAnthropicMessages:
+		p = &providers.Anthropic{BaseURL: baseURL, APIKey: key, IdleTimeout: sseIdleTimeout, PromptCache: cache}
 	default:
 		return nil, usageErr("provider at %s uses api %s, which this jas does not support yet", baseURL, api)
 	}

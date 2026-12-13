@@ -121,13 +121,21 @@ These rules are the contract. Everything else in this file can grow.
 
 | field | type | when |
 |---|---|---|
-| `type` | string | always: `text`, `tool_use`, `tool_result` |
+| `type` | string | always: `text`, `tool_use`, `tool_result`, `thinking` |
 | `text` | string | text blocks; result text |
 | `tool_use_id` | string | `tool_use`, `tool_result` |
 | `name` | string | `tool_use` |
 | `input` | object | `tool_use` with valid JSON arguments |
 | `input_raw` | string | `tool_use` whose arguments were not valid JSON, kept verbatim instead of `input` |
 | `is_error` | bool | `tool_result`, when true |
+| `signature` | string | `thinking`: the provider's opaque signature (a redacted block's data when `redacted`) |
+| `redacted` | bool | `thinking`, when the provider sent only encrypted data |
+| `origin` | string | `thinking`: `<api> <model>` that produced it; jas sends the block back only to that model |
+
+A `thinking` block (`anthropic-messages` models) is kept so the next request
+can send it back, as the API expects. `text` is the summarized thinking.
+On replay, a block whose `signature` or `text` the secret redactor altered is
+dropped, because the API refuses an altered block.
 
 Empty fields are omitted.
 

@@ -5,7 +5,8 @@ OpenAI **Chat Completions** API with streaming (`POST <base_url>/chat/completion
 server-sent events, OpenAI-style `tools`). Anything that serves that API can
 be used, whether it is listed here or not. A provider's wire protocol is its
 `api` (`providers.<name>.api`): `openai-completions` (the default) or
-`anthropic-messages`, which is not supported yet (a session on it exits 2).
+`anthropic-messages` (native Anthropic Messages, `POST <base_url>/v1/messages`;
+experimental, see [Anthropic Messages](#anthropic-messages-experimental)).
 
 ## How a provider is chosen
 
@@ -52,7 +53,7 @@ repo checks it yet.
 | OpenAI | `provider openai` | preset `https://api.openai.com/v1` | required | Should work |
 | DeepSeek, Groq, Cerebras, Together, Fireworks, xAI, Mistral, Moonshot, Kimi Coding, Z.ai, NVIDIA, Hugging Face | their preset (manual) | preset | required | Should work |
 | Microsoft Foundry / Azure OpenAI | `custom` | `https://<resource>.openai.azure.com/openai/v1` | required | Should work, with known gaps (below) |
-| Anthropic API (native), MiniMax | `provider anthropic` / `minimax` | preset | required | Not supported yet (`anthropic-messages`); use Claude through OpenRouter |
+| Anthropic API (native), MiniMax | `provider anthropic` / `minimax` | preset | required | Experimental (`anthropic-messages`): tested only against recorded streams |
 
 The local servers' URLs are their usual defaults; use whatever host and port
 yours listens on.
@@ -116,6 +117,40 @@ avoid naming a provider after an OpenRouter vendor (`qwen`, `deepseek`, …):
 with OpenRouter as the default, `qwen/qwen3-coder` would then go to
 `providers.qwen`, not OpenRouter. jas warns on stderr when that happens;
 write `openrouter/qwen/qwen3-coder` to stay on OpenRouter.
+
+### Anthropic Messages (experimental)
+
+```sh
+jas config set provider anthropic
+jas auth add anthropic                  # or just export ANTHROPIC_API_KEY
+jas config set model claude-opus-5-5
+jas config set models.claude-opus-5-5.context_window 1000000
+```
+
+`minimax` works the same way. Other Anthropic-compatible endpoints are named
+entries (take the URL from the vendor's docs; Moonshot's is shown):
+
+```sh
+jas config set providers.kimi.base_url https://api.moonshot.ai/anthropic
+jas config set providers.kimi.api anthropic-messages
+jas auth add kimi --env MOONSHOT_API_KEY
+jas config set model kimi/<model id>
+```
+
+The adapter sends `x-api-key` and `anthropic-version: 2023-06-01`, and
+`max_tokens` 32000 when `max_output_tokens` is 0. `reasoning_effort`
+`low`/`medium`/`high` becomes `output_config.effort` with adaptive thinking
+shown as reasoning; `off` sends effort `low`, because current Claude models
+cannot turn thinking off. Thinking blocks are kept in history and sent back
+to the model that made them, with the `thinking-binding-controls-2026-08-01`
+beta set to drop a block when jas's elision or compaction has changed the
+conversation since. With `prompt_cache` `auto` or `on`, the system prompt
+and the last two messages carry `cache_control` markers.
+
+Experimental: the repo has no live Anthropic key, so the adapter is checked
+only against hand-written streams shaped on Anthropic's documented format.
+Live behaviour still to confirm: the exact event stream, the thinking-block
+round trip, and cache hits.
 
 ### OpenAI
 

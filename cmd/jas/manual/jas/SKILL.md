@@ -97,8 +97,8 @@ global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
 task's result reaches the agent while the chat is idle — parked `y/N/view`
 prompt (`v` shows the results in your editor first), automatic turn, or held for the next message), per-model
 `models.<name>.context_window` and named endpoints
-`providers.<name>.base_url` and `providers.<name>.api` (`openai-completions`;
-`anthropic-messages` is not supported yet). Presets: `openrouter`, `ollama`,
+`providers.<name>.base_url` and `providers.<name>.api` (`openai-completions`,
+or `anthropic-messages` for the native Anthropic Messages API, experimental). Presets: `openrouter`, `ollama`,
 `custom`, `openai`, `anthropic`, `deepseek`, `groq`, `cerebras`, `together`,
 `fireworks`, `xai`, `mistral`, `moonshotai`, `kimi-coding`, `zai`, `nvidia`,
 `huggingface`, `minimax`; each reads its vendor's key variable
