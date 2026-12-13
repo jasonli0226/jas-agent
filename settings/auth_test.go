@@ -36,8 +36,8 @@ func TestAuth_ResolveOrder(t *testing.T) {
 	}
 	k, src, err := ResolveKey("openrouter", envOf(map[string]string{"JAS_API_KEY": "envkey"}), auth)
 	assert.NoErr(t, err)
-	assert.Eq(t, k, "envkey")
-	assert.Eq(t, src, Source("env JAS_API_KEY"))
+	assert.Eq(t, k, "stored")
+	assert.Eq(t, src, Source("auth.json"))
 
 	k, _, err = ResolveKey("custom", envOf(map[string]string{"MY_KEY": "viaref"}), auth)
 	assert.NoErr(t, err)
@@ -64,7 +64,7 @@ func TestAuth_ListNeverPrintsValues(t *testing.T) {
 	assert.NoErr(t, AuthAdd(p, "custom", AuthEntry{Env: "FOO_KEY"}, envOf(nil)))
 	m, err := LoadAuth(p)
 	assert.NoErr(t, err)
-	out := strings.Join(AuthList(m), "\n")
+	out := strings.Join(AuthList(m, envOf(nil)), "\n")
 	assert.NotContains(t, out, "sk-super-secret")
 	assert.Contains(t, out, "openrouter")
 	assert.Contains(t, out, "FOO_KEY")
@@ -114,4 +114,61 @@ func TestAuth_EnvNameValidated(t *testing.T) {
 	assert.NotContains(t, err.Error(), secret)
 	assert.NoErr(t, ValidEnvName("OPENROUTER_API_KEY"))
 	assert.NoErr(t, ValidEnvName("$OPENROUTER_API_KEY"))
+}
+
+func TestResolveKey_Precedence(t *testing.T) {
+	cases := []struct {
+		name, provider string
+		auth           map[string]AuthEntry
+		env            map[string]string
+		key            string
+		src            Source
+		errHas         []string
+	}{
+		{name: "auth literal beats JAS_API_KEY", provider: "openai",
+			auth: map[string]AuthEntry{"openai": {Key: "lit"}}, env: map[string]string{"JAS_API_KEY": "jas"},
+			key: "lit", src: "auth.json"},
+		{name: "auth env ref beats preset var and JAS_API_KEY", provider: "openai",
+			auth: map[string]AuthEntry{"openai": {Env: "MY_KEY"}}, env: map[string]string{"MY_KEY": "ref", "OPENAI_API_KEY": "pre", "JAS_API_KEY": "jas"},
+			key: "ref", src: "auth.json $MY_KEY"},
+		{name: "unset auth env ref fails, no fall-through", provider: "openai",
+			auth: map[string]AuthEntry{"openai": {Env: "MY_KEY"}}, env: map[string]string{"OPENAI_API_KEY": "pre", "JAS_API_KEY": "jas"},
+			errHas: []string{"refers to $MY_KEY, which is not set"}},
+		{name: "preset var beats JAS_API_KEY", provider: "openai",
+			env: map[string]string{"OPENAI_API_KEY": "pre", "JAS_API_KEY": "jas"},
+			key: "pre", src: "env OPENAI_API_KEY"},
+		{name: "JAS_API_KEY for a named endpoint", provider: "my-vllm",
+			env: map[string]string{"JAS_API_KEY": "jas"}, key: "jas", src: "env JAS_API_KEY"},
+		{name: "required key missing names every source", provider: "anthropic",
+			errHas: []string{"jas auth add anthropic", "ANTHROPIC_API_KEY", "JAS_API_KEY"}},
+		{name: "keyless preset", provider: "ollama", key: "", src: "none"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			k, src, err := ResolveKey(c.provider, envOf(c.env), c.auth)
+			if c.errHas != nil {
+				if err == nil {
+					t.Fatalf("want error, got key %q", k)
+				}
+				for _, s := range c.errHas {
+					assert.Contains(t, err.Error(), s)
+				}
+				return
+			}
+			assert.NoErr(t, err)
+			assert.Eq(t, k, c.key)
+			assert.Eq(t, src, c.src)
+		})
+	}
+}
+
+func TestAuthList_ShowsPresetEnv(t *testing.T) {
+	got := AuthList(nil, envOf(map[string]string{"OPENROUTER_API_KEY": "sk-or-secret"}))
+	if len(got) != 1 || got[0] != "openrouter  env $OPENROUTER_API_KEY (preset)" {
+		t.Fatalf("AuthList = %q", got)
+	}
+	got = AuthList(map[string]AuthEntry{"openrouter": {Key: "k"}}, envOf(map[string]string{"OPENROUTER_API_KEY": "x"}))
+	if len(got) != 1 || got[0] != "openrouter  auth.json (stored key)" {
+		t.Fatalf("a stored entry hides the preset line: %q", got)
+	}
 }

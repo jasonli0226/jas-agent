@@ -34,7 +34,7 @@ func authCmd(args []string) error {
 		if err != nil {
 			return err
 		}
-		for _, l := range settings.AuthList(m) {
+		for _, l := range settings.AuthList(m, os.Getenv) {
 			fmt.Println(l)
 		}
 		return nil

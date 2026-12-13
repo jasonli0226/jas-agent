@@ -18,7 +18,8 @@ const (
 	ProviderOllama     = "ollama"
 	ProviderCustom     = "custom"
 
-	// EnvAPIKey beats every stored key.
+	// EnvAPIKey is the key of last resort: used only when the provider has
+	// no auth.json entry and its preset key variable is unset.
 	EnvAPIKey = "JAS_API_KEY"
 	// EnvNoPlaintext set to 1 refuses literal keys in auth.json.
 	EnvNoPlaintext = "JAS_NO_PLAINTEXT_KEYS"
@@ -65,12 +66,11 @@ func SaveAuth(path string, m map[string]AuthEntry) error {
 	return writeAtomic(path, append(b, '\n'))
 }
 
-// ResolveKey finds the API key: JAS_API_KEY, then the provider's env
-// reference, then its literal key. ollama needs none.
+// ResolveKey finds the API key for provider: its auth.json entry (the $ENV
+// reference, then the literal key), then the preset's key variable, then
+// JAS_API_KEY. A provider's own key comes first so a JAS_API_KEY meant for
+// one vendor is never sent to another that has its own. ollama needs none.
 func ResolveKey(provider string, env func(string) string, auth map[string]AuthEntry) (key string, source Source, err error) {
-	if k := env(EnvAPIKey); k != "" {
-		return k, envSource(EnvAPIKey), nil
-	}
 	e := auth[provider]
 	if name := strings.TrimPrefix(e.Env, "$"); name != "" {
 		if k := env(name); k != "" {
@@ -83,8 +83,16 @@ func ResolveKey(provider string, env func(string) string, auth map[string]AuthEn
 	if e.Key != "" {
 		return e.Key, "auth.json", nil
 	}
+	if name := presets[provider].KeyEnv; name != "" {
+		if k := env(name); k != "" {
+			return k, envSource(name), nil
+		}
+	}
+	if k := env(EnvAPIKey); k != "" {
+		return k, envSource(EnvAPIKey), nil
+	}
 	if KeyRequired(provider) {
-		return "", "", fmt.Errorf("no API key for %s: run `jas auth add %s` or set %s", provider, provider, EnvAPIKey)
+		return "", "", fmt.Errorf("no API key for %s: run `jas auth add %s`, or set %s or %s", provider, provider, presets[provider].KeyEnv, EnvAPIKey)
 	}
 	return "", "none", nil
 }
@@ -162,8 +170,9 @@ func AuthRemove(path, provider string) error {
 	return SaveAuth(path, m)
 }
 
-// AuthList returns "name  source" lines, never key values.
-func AuthList(m map[string]AuthEntry) []string {
+// AuthList returns "name  source" lines, never key values: stored entries,
+// then each preset whose key variable is set and that has no entry.
+func AuthList(m map[string]AuthEntry, env func(string) string) []string {
 	var names []string
 	for n := range m {
 		names = append(names, n)
@@ -172,10 +181,18 @@ func AuthList(m map[string]AuthEntry) []string {
 	lines := make([]string, 0, len(names))
 	for _, n := range names {
 		src := "auth.json (stored key)"
-		if env := strings.TrimPrefix(m[n].Env, "$"); env != "" {
-			src = "env $" + env
+		if v := strings.TrimPrefix(m[n].Env, "$"); v != "" {
+			src = "env $" + v
 		}
 		lines = append(lines, n+"  "+src)
+	}
+	for _, n := range PresetNames() {
+		if _, stored := m[n]; stored {
+			continue
+		}
+		if v := presets[n].KeyEnv; v != "" && env(v) != "" {
+			lines = append(lines, n+"  env $"+v+" (preset)")
+		}
 	}
 	return lines
 }
