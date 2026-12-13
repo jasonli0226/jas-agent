@@ -190,3 +190,19 @@ func TestResume_PendingTaskCarriedByFirstMessage(t *testing.T) {
 	assert.Eq(t, strings.HasPrefix(got, "[background task #1 finished: shell `echo hi`"), true)
 	assert.Eq(t, strings.HasSuffix(got, "\n\nhello"), true)
 }
+
+// Ctrl+T toggles a live-region panel listing the background tasks, one
+// /tasks status row each (#392).
+func TestChat_CtrlTTogglesTaskPanel(t *testing.T) {
+	b := newTestBackend(t)
+	b.tasks = true
+	c := newTestChat(t, b)
+	c.key("ctrl+t")
+	assert.Contains(t, c.view(), "no background tasks  (Ctrl+T collapse)")
+	runTask(t, c.m.live.Tasks, "echo hi")
+	assert.Contains(t, c.view(), "▸ background tasks (1)")
+	assert.Contains(t, c.view(), "echo hi")
+	c.key("ctrl+t")
+	assert.NotContains(t, c.view(), "background tasks")
+	assert.NoErr(t, c.shutdown())
+}

@@ -416,6 +416,7 @@ tool row.
 | Up / Down | recall earlier input (from the first or last line of the input) |
 | Ctrl+L | clear the screen and reprint the banner; the session and the terminal scrollback are kept |
 | Ctrl+O | expand or collapse the latest tool output (Up/Down scroll it) |
+| Ctrl+T | show or hide the background tasks: one `/tasks` row each, the newest 8, updated live |
 | Ctrl+C | clear the input; on an empty input, stop a running `!` command; otherwise twice quits |
 | `/` | open the command menu (Up/Down move, Tab or Enter complete, Esc hide) |
 

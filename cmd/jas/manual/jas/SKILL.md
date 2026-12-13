@@ -42,7 +42,8 @@ Keys: Enter sends (typing while a reply runs steers it), Ctrl+Q while a reply
 runs queues a follow-up sent only after the run ends ok, Alt+Up pulls queued
 messages back into the input (one-time `tip:` hints teach these; setting
 `hints=false` hides them), Esc stops the run,
-Ctrl-L clears the screen (keeps the session), Ctrl-C clears the input (on an
+Ctrl-L clears the screen (keeps the session), Ctrl-O expands the latest tool
+output, Ctrl-T shows the background tasks, Ctrl-C clears the input (on an
 empty box it stops a running `!` command, else twice quits), `!cmd` runs a
 shell command whose output goes to the agent with the next message (`!!cmd`
 keeps it local; no approval, output redacted), Alt/Shift+Enter or Ctrl+J is a newline (native

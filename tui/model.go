@@ -96,6 +96,7 @@ type Model struct {
 	lastTool      ToolOutput // most recent tool_result, for Ctrl+O
 	toolExpand    bool       // live-region full-output panel open
 	toolExpandOff int        // scroll offset into lastTool.Output
+	taskPanel     bool       // Ctrl+T background-task panel open
 	height        int        // terminal rows; used to cap the expand panel
 
 	printed  []string // every block handed to tea.Println, in order

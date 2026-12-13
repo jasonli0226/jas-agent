@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -97,7 +98,8 @@ func (p *picker) view(width int) string {
 }
 
 // rows renders up to pickerRows matching items, scrolled so the cursor stays
-// in sight, with descriptions aligned in a dim column.
+// in sight, with descriptions aligned in a dim column and a footer counting
+// the items scrolled out.
 func (p *picker) rows(width int) string {
 	vis := p.visible()
 	pad := 0
@@ -117,8 +119,25 @@ func (p *picker) rows(width int) string {
 		}
 		lines = append(lines, ansi.Truncate(row, width, "…"))
 	}
+	if f := pickerFooter(start, len(vis)-min(start+pickerRows, len(vis))); f != "" {
+		lines = append(lines, dimStyle.Render(f))
+	}
 	if p.hint && p.cursor < len(vis) && vis[p.cursor].desc != "" {
 		lines = append(lines, dimStyle.Render("  "+vis[p.cursor].desc))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// pickerFooter counts the items out of sight above and below the visible
+// rows, in the tool previews' "… +N lines" style; "" when all show.
+func pickerFooter(above, below int) string {
+	switch {
+	case above > 0 && below > 0:
+		return fmt.Sprintf("  … %d above, +%d more", above, below)
+	case above > 0:
+		return fmt.Sprintf("  … %d above", above)
+	case below > 0:
+		return fmt.Sprintf("  … +%d more", below)
+	}
+	return ""
 }

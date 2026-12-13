@@ -47,6 +47,11 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.toggleToolExpand()
 		return nil
 	}
+	if k == "ctrl+t" {
+		m.hint = ""
+		m.taskPanel = !m.taskPanel
+		return nil
+	}
 	if m.picker != nil && m.approval == nil { // an approval prompt comes first
 		return m.onPickerKey(msg)
 	}

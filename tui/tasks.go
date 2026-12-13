@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"strconv"
 	"strings"
 	"time"
@@ -151,6 +152,39 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 	}
 	blocks = append(blocks, outputPreview("shell", strings.Join(lines, "\n"), m.tr.Width)...)
 	return m.print(blocks...)
+}
+
+// taskPanelRows caps the tasks the Ctrl+T panel lists; the newest show.
+const taskPanelRows = 8
+
+// taskPanelView is the live-region panel Ctrl+T opens: one /tasks status
+// row per background task, newest last, re-read on every frame.
+func (m *Model) taskPanelView() string {
+	if !m.taskPanel {
+		return ""
+	}
+	var list []tasks.Task
+	if t := m.liveTasks(); t != nil {
+		list = t.List()
+	}
+	if len(list) == 0 {
+		return dimStyle.Render("no background tasks  (Ctrl+T collapse)")
+	}
+	lines := []string{fmt.Sprintf("▸ background tasks (%d)  (Ctrl+T collapse)", len(list))}
+	if more := len(list) - taskPanelRows; more > 0 {
+		lines = append(lines, fmt.Sprintf("  … %d earlier", more))
+		list = list[more:]
+	}
+	for _, t := range list {
+		lines = append(lines, "  "+m.clean(tasks.StatusLine(t)))
+	}
+	for i, l := range lines {
+		if m.width > 0 {
+			l = ansi.Truncate(l, m.width, "…")
+		}
+		lines[i] = dimStyle.Render(l)
+	}
+	return strings.Join(lines, "\n")
 }
 
 // runningTasks counts this session's running background tasks.

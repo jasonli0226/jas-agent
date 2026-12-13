@@ -204,6 +204,9 @@ func (m *Model) View() tea.View {
 	below := lineCount(chrome)
 	var parts []string
 	panel := m.toolExpandView(m.expandRows(below))
+	if tp := m.taskPanelView(); tp != "" {
+		panel = strings.TrimPrefix(panel+"\n"+tp, "\n")
+	}
 	if panel != "" {
 		below += lineCount(panel)
 	}
@@ -226,17 +229,15 @@ func (m *Model) View() tea.View {
 }
 
 // chromeView is the frame below the live region and expand panel: queued
-// rows, prompts, the input between its rules, and the status line.
+// rows, prompts, the input, a rule and the status line.
 func (m *Model) chromeView() string {
 	// A blank line keeps the input apart from the agent text above it.
 	parts := []string{""}
 	for _, q := range m.queued {
-		line := "↳ " + strings.Join(strings.Fields(q), " ")
-		parts = append(parts, dimStyle.Render(ansi.Truncate(line, m.width, "…")))
+		parts = append(parts, m.queuedRow("↳ ", q))
 	}
 	for _, q := range m.followUps {
-		line := "↳ after run: " + strings.Join(strings.Fields(q), " ")
-		parts = append(parts, dimStyle.Render(ansi.Truncate(line, m.width, "…")))
+		parts = append(parts, m.queuedRow("↳ after run: ", q))
 	}
 	if l := m.bangLine(); l != "" {
 		parts = append(parts, l)
@@ -250,7 +251,6 @@ func (m *Model) chromeView() string {
 	if p := m.prompt(); p != "" {
 		parts = append(parts, p)
 	}
-	parts = append(parts, m.rule())
 	if m.picker != nil {
 		parts = append(parts, m.picker.view(m.width))
 	} else {
@@ -259,7 +259,10 @@ func (m *Model) chromeView() string {
 			parts = append(parts, menu.rows(m.width))
 		}
 	}
-	parts = append(parts, m.rule(), m.statusLine())
+	if m.height <= 0 || m.height >= ruleMinHeight {
+		parts = append(parts, m.rule())
+	}
+	parts = append(parts, m.statusLine())
 	return strings.Join(parts, "\n")
 }
 
@@ -275,6 +278,32 @@ func (m *Model) liveView(below int) string {
 	lines := strings.Split(live, "\n")
 	keep := min(len(lines), max(m.height-below, 0))
 	return strings.Join(lines[len(lines)-keep:], "\n")
+}
+
+// queuedRowLines caps the rows one queued message wraps to, so a long
+// paste cannot push the input off screen.
+const queuedRowLines = 3
+
+// queuedRow is a queued message on one line, word-wrapped to the width
+// under a hanging indent and cut to queuedRowLines with an ellipsis.
+func (m *Model) queuedRow(lead, text string) string {
+	line := lead + strings.Join(strings.Fields(text), " ")
+	if m.width <= 0 {
+		return dimStyle.Render(line)
+	}
+	const indent = "  "
+	lines := wrapWords(line, m.width)
+	if len(lines) > 1 {
+		lines = append(lines[:1], wrapWords(strings.Join(lines[1:], " "), m.width-len(indent))...)
+	}
+	if len(lines) > queuedRowLines {
+		lines = lines[:queuedRowLines]
+		lines[queuedRowLines-1] = ansi.Truncate(lines[queuedRowLines-1]+" …", m.width-len(indent), "…")
+	}
+	for i := 1; i < len(lines); i++ {
+		lines[i] = indent + lines[i]
+	}
+	return perLine(dimStyle, strings.Join(lines, "\n"))
 }
 
 func lineCount(s string) int { return strings.Count(s, "\n") + 1 }
@@ -309,7 +338,11 @@ func (m *Model) prompt() string {
 	return m.askPrompt()
 }
 
-// rule is the dim horizontal line framing the input above and below.
+// ruleMinHeight is the shortest terminal that still gets the rule between
+// the input and the status line; below it every row goes to content.
+const ruleMinHeight = 20
+
+// rule is the dim horizontal line between the input and the status line.
 func (m *Model) rule() string {
 	return dimStyle.Render(strings.Repeat("─", m.width))
 }

@@ -103,7 +103,13 @@ func TestPicker_ViewShowsTenRowsAroundCursor(t *testing.T) {
 		pickKey(p, "down")
 	}
 	lines := strings.Split(ansi.Strip(p.view(80)), "\n")
-	assert.Eq(t, len(lines), 11) // title + 10 rows
-	assert.Contains(t, lines[len(lines)-1], "› item 12")
+	assert.Eq(t, len(lines), 12) // title + 10 rows + footer
+	assert.Contains(t, lines[len(lines)-2], "› item 12")
+	assert.Eq(t, lines[len(lines)-1], "  … 3 above, +2 more")
 	assert.NotContains(t, strings.Join(lines, "\n"), "item 02")
+
+	p = &picker{title: "pick", items: items}
+	assert.Contains(t, ansi.Strip(p.view(80)), "  … +5 more")
+	p = &picker{title: "pick", items: items[:10]}
+	assert.NotContains(t, ansi.Strip(p.view(80)), "more")
 }

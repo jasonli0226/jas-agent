@@ -44,6 +44,7 @@ keys
   Ctrl-Q while a reply runs: queue a follow-up, sent when the run ends
   Alt-Up pull queued messages back into the input
   Ctrl-O expand or collapse the latest tool output
+  Ctrl-T show or hide the background tasks
   Ctrl-C clear the input; on an empty box stop a running ! command, else twice quits
   !cmd run a shell command; its output goes with your next message · !!cmd keeps it local
   in the / menu: Up/Down move · Tab or Enter complete · Esc hide

@@ -184,6 +184,8 @@ func (c *testChat) key(k string) {
 		msg = tea.KeyPressMsg{Code: 'l', Mod: tea.ModCtrl}
 	case "ctrl+o":
 		msg = tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl}
+	case "ctrl+t":
+		msg = tea.KeyPressMsg{Code: 't', Mod: tea.ModCtrl}
 	case "ctrl+q":
 		msg = tea.KeyPressMsg{Code: 'q', Mod: tea.ModCtrl}
 	case "alt+up":
@@ -228,13 +230,12 @@ func TestChat_BlankLineAboveInput(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t, fake.Turn{Text: "partial", Block: true}))
 	lines := strings.Split(c.view(), "\n")
 	assert.Eq(t, lines[0], "")
-	assert.Eq(t, strings.HasPrefix(lines[1], "─"), true)
-	assert.Eq(t, strings.HasPrefix(lines[2], "›"), true)
+	assert.Eq(t, strings.HasPrefix(lines[1], "›"), true)
 
 	c.submit("hi")
 	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(textMsg); return ok })
 	// The loader line belongs to the input area, under the blank line.
-	assert.Contains(t, c.view(), "● partial\n\n⠋ working… 0s\n"+strings.Repeat("─", defaultWidth)+"\n›")
+	assert.Contains(t, c.view(), "● partial\n\n⠋ working… 0s\n›")
 }
 
 func TestChat_SendStreamsAndPrints(t *testing.T) {
@@ -797,14 +798,23 @@ func TestChat_StreamingNoBlankFlash(t *testing.T) {
 	assert.NotContains(t, c.view(), "World")
 }
 
-func TestChat_InputFramedByRules(t *testing.T) {
+// One rule sits between the input and the status line; a terminal under
+// ruleMinHeight rows drops it (#399).
+func TestChat_InputRuleAboveStatus(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
 	lines := strings.Split(c.view(), "\n")
 	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "› ") })
 	rule := strings.Repeat("─", defaultWidth)
-	assert.Eq(t, strings.TrimRight(lines[i-1], " "), rule)
+	assert.Eq(t, lines[i-1], "")
 	assert.Eq(t, strings.TrimRight(lines[i+1], " "), rule)
-	assert.Contains(t, lines[i+2], "· ") // status line under the bottom rule
+	assert.Contains(t, lines[i+2], "· ") // status line under the rule
+	assert.Eq(t, strings.Count(c.view(), rule), 1)
+
+	c.update(tea.WindowSizeMsg{Width: defaultWidth, Height: ruleMinHeight - 1})
+	lines = strings.Split(c.view(), "\n")
+	i = slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "› ") })
+	assert.NotContains(t, c.view(), rule)
+	assert.Contains(t, lines[i+1], "· ")
 }
 
 func TestChat_SlashMenuInsideRules(t *testing.T) {
@@ -1171,4 +1181,20 @@ func TestChat_NewStartsWhenReloadFails(t *testing.T) {
 	assert.Eq(t, c.m.live.ID != oldID, true)
 	assert.Contains(t, c.printedText(), "reload: profile \"x\" no longer exists")
 	assert.Eq(t, strings.Count(c.printedText(), "v1.0.0"), 2)
+}
+
+// A long queued message wraps under a hanging indent instead of being cut
+// at the width, up to queuedRowLines rows (#400).
+func TestChat_QueuedRowWraps(t *testing.T) {
+	c := newTestChat(t, newTestBackend(t))
+	c.update(tea.WindowSizeMsg{Width: 30, Height: 24})
+	got := ansi.Strip(c.m.queuedRow("↳ ", "please also check the parser tests"))
+	assert.Eq(t, got, "↳ please also check the parser\n  tests")
+	got = ansi.Strip(c.m.queuedRow("↳ ", strings.Repeat("word ", 40)))
+	lines := strings.Split(got, "\n")
+	assert.Eq(t, len(lines), queuedRowLines)
+	assert.Eq(t, strings.HasSuffix(lines[len(lines)-1], "…"), true)
+	for _, l := range lines {
+		assert.Eq(t, ansi.StringWidth(l) <= 30, true)
+	}
 }
