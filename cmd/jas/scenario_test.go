@@ -353,7 +353,7 @@ func TestReload_PicksUpScenarioChange(t *testing.T) {
 	if _, ok := x.Reg.Get(scenario.ToolName); !ok {
 		t.Fatal("reload did not add the project tool")
 	}
-	if x.PostWrite == nil {
+	if x.PostWrite == nil || x.PostWriteMatch == nil {
 		t.Fatal("reload did not wire the edit checks")
 	}
 	evs := testutil.ReadEvents(t, live.Path)
@@ -373,6 +373,7 @@ func TestReload_PicksUpScenarioChange(t *testing.T) {
 		t.Fatal("reload kept a removed project tool")
 	}
 	assert.Eq(t, s.Executor().PostWrite == nil, true)
+	assert.Eq(t, s.Executor().PostWriteMatch == nil, true)
 }
 
 func TestReload_InvalidScenarioNotice(t *testing.T) {

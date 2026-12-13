@@ -1,7 +1,9 @@
 package main
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -179,17 +181,48 @@ func TestRunCheck_NoCheckFlagNotASetting(t *testing.T) {
 }
 
 func TestGitStatusSnapshot(t *testing.T) {
-	if _, ok := gitStatusSnapshot(t.TempDir()); ok {
+	if _, ok := gitTreeSnapshot(t.TempDir()); ok {
 		t.Fatal("ok outside git")
 	}
 	proj := checkProject(t, true)
-	before, ok := gitStatusSnapshot(proj)
+	before, ok := gitTreeSnapshot(proj)
 	assert.Eq(t, ok, true)
 	writeScenario(t, proj, "check: true\n")
 	assert.NoErr(t, exec.Command("touch", proj+"/new").Run())
-	after, ok := gitStatusSnapshot(proj)
+	after, ok := gitTreeSnapshot(proj)
 	assert.Eq(t, ok, true)
 	assert.Eq(t, before != after, true)
+}
+
+func TestGitTreeSnapshot_EditToDirtyTrackedFile(t *testing.T) {
+	proj := gitRepo(t)
+	path := filepath.Join(proj, "core", "a.go")
+	assert.NoErr(t, os.WriteFile(path, []byte("package core // one\n"), 0o644))
+	before, ok := gitTreeSnapshot(proj)
+	assert.Eq(t, ok, true)
+	assert.NoErr(t, os.WriteFile(path, []byte("package core // two\n"), 0o644))
+	after, _ := gitTreeSnapshot(proj)
+	assert.Eq(t, before != after, true)
+}
+
+func TestGitTreeSnapshot_EditToUntrackedFile(t *testing.T) {
+	proj := gitRepo(t)
+	path := filepath.Join(proj, "notes.txt")
+	assert.NoErr(t, os.WriteFile(path, []byte("one\n"), 0o644))
+	before, ok := gitTreeSnapshot(proj)
+	assert.Eq(t, ok, true)
+	assert.NoErr(t, os.WriteFile(path, []byte("one, then more\n"), 0o644))
+	after, _ := gitTreeSnapshot(proj)
+	assert.Eq(t, before != after, true)
+}
+
+func TestGitTreeSnapshot_StableWithoutChanges(t *testing.T) {
+	proj := gitRepo(t)
+	assert.NoErr(t, os.WriteFile(filepath.Join(proj, "core", "a.go"), []byte("package core // dirty\n"), 0o644))
+	assert.NoErr(t, os.WriteFile(filepath.Join(proj, "notes.txt"), []byte("x\n"), 0o644))
+	before, _ := gitTreeSnapshot(proj)
+	after, _ := gitTreeSnapshot(proj)
+	assert.Eq(t, before, after)
 }
 
 func TestCheckFailedNotice_Status(t *testing.T) {

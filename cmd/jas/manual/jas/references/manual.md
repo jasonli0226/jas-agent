@@ -74,7 +74,7 @@ and `ps`. Use `jas auth add` or `JAS_API_KEY`.
 | `--timeout D` | stop with exit 7 after wall-clock duration D (e.g. `30m`) |
 | `--compact` | summarize older history when the context fills, as the chat does |
 | `--wrap-up` | at the turn cap (`max_turns`) or `--max-tokens`, send one last request asking for the final answer, instead of stopping without one; an answer exits 0. That request keeps the tools and leaves `tool_choice` unset, so it reuses the prompt cache; if the reply calls tools anyway, jas discards it and sends the request once more with `tool_choice: none` (`wrap_up` with `forced`). Tool calls that still come back are not run, and the run exits 4 or 7 at the cap as it would have. The token wrap-up starts early, when the room left after the next request would drop below one output cap (`max_output_tokens`, or 32000 when none is set), so the answer gets a full output cap; it needs room for 1000 output tokens, else exit 7 as usual. With `--timeout`, the run also sends the wrap-up once the time left drops below its time reserve (10% of `--timeout`, at least 30s), so the deadline cuts off the answer itself, not work the answer depends on; a wrap-up reply that overruns is still cut off, exiting 7 (reason `timeout`). A token wrap-up reply cut off at its output cap exits 7 (reason `tokens`), not 9 |
-| `--no-check` | skip the end-of-run `check` from a trusted `.jas/scenario.yaml`. Without it, a run that changed files (a `write` or `edit`, or in a git repo a changed `git status`) runs `check` after the final answer; a failure goes back to the model for one fix round in the same session (within the turns, tokens and time left), with `jas: check failed: <cmd> (exit N); one fix round if turns remain` on stderr, and a second failure exits 6 |
+| `--no-check` | skip the end-of-run `check` from a trusted `.jas/scenario.yaml`. Without it, a run that changed files (a `write` or `edit`, or in a git repo any change to the work tree: status, diff or an untracked file) runs `check` after the final answer; a failure goes back to the model for one fix round in the same session (within the turns, tokens and time left), with `jas: check failed: <cmd> (exit N); one fix round if turns remain` on stderr, and a second failure exits 6 |
 
 `jas run` prints diffs only on a terminal.
 
@@ -922,9 +922,11 @@ scenario a session used.
   the files; they are governed by approvals, not by `protect`. Logs
   `protect_denied`.
 - `edit_check`: after a `write` or `edit` lands, each matching command runs.
-  If one fails, the file is restored (a new file is removed) and the output
-  comes back as the tool error, so the model fixes its edit. These commands
-  do not prompt. Logs `edit_check_ran`.
+  If one fails, the file is restored (a new file is removed, with any
+  directories the write created) and the output comes back as the tool
+  error, so the model fixes its edit. A matching file whose current content
+  cannot be read is not written, since it could not be restored. These
+  commands do not prompt. Logs `edit_check_ran`.
 - `check`: `jas run` runs it after the final answer when the run changed
   files, sends a failure back for one fix round and exits 6 if it fails
   again (`--no-check` skips it). The chat has `/check` and the

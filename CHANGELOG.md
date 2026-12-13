@@ -11,6 +11,9 @@ All notable changes to this project are documented in this file. The format is b
 - `jas bootstrap` (and `jas bootstrap --json`) now runs a model study when a model is configured. Pass `--no-llm`, or `--dry-run`, to keep the scan-only behavior.
 - `jas bootstrap --dry-run` writes no session log (it used to write one).
 - `jas run`'s wrap-up request keeps `tool_choice` unset, so it reuses the prompt cache; when the reply calls tools anyway, it is discarded and the wrap-up is sent once more with `tool_choice: none` (`wrap_up` event with `forced: true`).
+### Fixed
+- `jas run` runs the scenario `check` when the run only changed a file that was already modified or untracked; it used to compare `git status` alone and skip the check.
+- A failing `edit_check` also removes directories the rejected write created, and a restore keeps setuid, setgid and sticky bits. A write an `edit_check` applies to is refused when the file's current content cannot be read, instead of skipping the check.
 
 ## [1.5.0] — 2026-12-11
 Renumbers the 2.0.0 release: Go could not install 2.0.0, because a v2

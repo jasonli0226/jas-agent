@@ -240,9 +240,11 @@ They are logged as events.
   With `--json` the `check_ran` events show each round; the printed
   final answer is the fix round's when there was one.
 - **"Changed anything"** (author's call): a `write` or `edit` succeeded
-  (the executor's existing touched tracking), or, in a git repo, `git
-  status --porcelain` differs from its snapshot at the start of the run
-  (catches changes made through `shell` or `project`). Outside git, only
+  (the executor's existing touched tracking), or, in a git repo, the work
+  tree differs from its snapshot at the start of the run: `git status
+  --porcelain`, a hash of the unstaged and staged diffs, and each untracked
+  file's size and mtime (catches changes made through `shell` or `project`,
+  including an edit to a file that was already dirty; #379). Outside git, only
   `write`/`edit` count. The git snapshot is `jas run` only: in the chat,
   "a turn that changed files" means the executor's touched tracking alone,
   since the owner edits files while the session runs and a git diff would

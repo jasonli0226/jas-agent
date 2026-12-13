@@ -42,16 +42,8 @@ func (c *EditChecker) Hook() func(ctx context.Context, p core.ExecPolicy, resolv
 			// an edit check never sees such a path; skip rather than fail.
 			return nil
 		}
-		match := rel
-		if c.FoldCase {
-			match = strings.ToLower(rel)
-		}
 		for _, ec := range c.Checks {
-			glob := ec.Glob
-			if c.FoldCase {
-				glob = strings.ToLower(glob)
-			}
-			if hit, _ := doublestar.Match(glob, match); !hit {
+			if !c.match(ec.Glob, rel) {
 				continue
 			}
 			if err := c.check(ctx, p.Root, rel, ec); err != nil {
@@ -60,6 +52,29 @@ func (c *EditChecker) Hook() func(ctx context.Context, p core.ExecPolicy, resolv
 		}
 		return nil
 	}
+}
+
+// Matches reports whether any check applies to resolved; it is
+// core.Executor.PostWriteMatch.
+func (c *EditChecker) Matches(p core.ExecPolicy, resolved string) bool {
+	rel, ok := p.RelPath(resolved)
+	if !ok {
+		return false
+	}
+	for _, ec := range c.Checks {
+		if c.match(ec.Glob, rel) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *EditChecker) match(glob, rel string) bool {
+	if c.FoldCase {
+		glob, rel = strings.ToLower(glob), strings.ToLower(rel)
+	}
+	hit, _ := doublestar.Match(glob, rel)
+	return hit
 }
 
 // check runs one edit_check on rel and logs edit_check_ran.

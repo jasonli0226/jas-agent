@@ -171,3 +171,95 @@ func TestPostWrite_CancelledKeepsRollbackFailure(t *testing.T) {
 		t.Fatalf("output = %q, want cancelled with the rollback failure", res.Text)
 	}
 }
+
+func TestPostWrite_FailRemovesCreatedDirs(t *testing.T) {
+	root := t.TempDir()
+	postWriteRun(t, root, "write", `{"path":"a/b/new.txt","content":"x"}`, failHook)
+	_, err := os.Stat(filepath.Join(root, "a"))
+	assert.Eq(t, os.IsNotExist(err), true)
+}
+
+func TestPostWrite_RollbackKeepsCreatedDirWithOtherFiles(t *testing.T) {
+	root := t.TempDir()
+	hook := func(_ context.Context, _ core.ExecPolicy, resolved string) error {
+		assert.NoErr(t, os.WriteFile(filepath.Join(filepath.Dir(resolved), "other.txt"), nil, 0o644))
+		return errors.New("lint: bad")
+	}
+	postWriteRun(t, root, "write", `{"path":"a/new.txt","content":"x"}`, hook)
+	_, err := os.Stat(filepath.Join(root, "a", "new.txt"))
+	assert.Eq(t, os.IsNotExist(err), true)
+	_, err = os.Stat(filepath.Join(root, "a", "other.txt"))
+	assert.NoErr(t, err)
+}
+
+func TestPostWrite_KeepsSetuidOnRestore(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no setuid bit on windows")
+	}
+	root := t.TempDir()
+	path := filepath.Join(root, "run.sh")
+	assert.NoErr(t, os.WriteFile(path, []byte("echo old\n"), 0o755))
+	assert.NoErr(t, os.Chmod(path, 0o755|os.ModeSetuid))
+	postWriteRun(t, root, "write", `{"path":"run.sh","content":"echo new\n"}`, failHook)
+	fi, err := os.Stat(path)
+	assert.NoErr(t, err)
+	assert.Eq(t, fi.Mode()&(os.ModePerm|os.ModeSetuid), 0o755|os.ModeSetuid)
+}
+
+// writeOnlyFile creates root/a.txt holding "old" that the test process
+// cannot read back.
+func writeOnlyFile(t *testing.T, root string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a file the process cannot read")
+	}
+	path := filepath.Join(root, "a.txt")
+	assert.NoErr(t, os.WriteFile(path, []byte("old"), 0o644))
+	assert.NoErr(t, os.Chmod(path, 0o200))
+	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	return path
+}
+
+func TestPostWrite_UnreadablePreImageRefusesWrite(t *testing.T) {
+	root := t.TempDir()
+	path := writeOnlyFile(t, root)
+	called := 0
+	hook := func(context.Context, core.ExecPolicy, string) error { called++; return nil }
+	res, status, touched := postWriteRun(t, root, "write", `{"path":"a.txt","content":"new"}`, hook)
+	assert.Eq(t, res.IsError, true)
+	if !strings.Contains(res.Text, "edit_check") {
+		t.Fatalf("output = %q, want it to name the edit_check", res.Text)
+	}
+	assert.Eq(t, status, "error")
+	assert.Eq(t, called, 0)
+	assert.Eq(t, touched, 0)
+	assert.NoErr(t, os.Chmod(path, 0o644))
+	got, _ := os.ReadFile(path)
+	assert.Eq(t, string(got), "old")
+}
+
+func TestPostWrite_UnmatchedWriteSkipsSnapshotAndHook(t *testing.T) {
+	root := t.TempDir()
+	path := writeOnlyFile(t, root)
+	logPath := filepath.Join(t.TempDir(), "e.jsonl")
+	log, err := core.OpenEventLog(logPath, nil, nil)
+	assert.NoErr(t, err)
+	called := 0
+	ex := &core.Executor{
+		Reg:    core.NewRegistry(append(tools.ReadOnly(), tools.Mutating()...)...),
+		Policy: core.ExecPolicy{Root: root}, Gate: core.AllowAll{}, Log: log,
+		PostWrite:      func(context.Context, core.ExecPolicy, string) error { called++; return nil },
+		PostWriteMatch: func(core.ExecPolicy, string) bool { return false },
+	}
+	res, err := ex.Run(context.Background(), []providers.ContentBlock{{
+		Type: providers.BlockToolUse, ToolUseID: "1", Name: "write",
+		Input: json.RawMessage(`{"path":"a.txt","content":"new"}`),
+	}})
+	assert.NoErr(t, err)
+	assert.NoErr(t, log.Close())
+	assert.Eq(t, res[0].IsError, false)
+	assert.Eq(t, called, 0)
+	assert.NoErr(t, os.Chmod(path, 0o644))
+	got, _ := os.ReadFile(path)
+	assert.Eq(t, string(got), "new")
+}

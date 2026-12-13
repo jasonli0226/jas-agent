@@ -10,13 +10,18 @@ import (
 )
 
 // preImage is a write target's state before the call: its content and mode,
-// or existed false for a file the call creates.
+// or existed false for a file the call creates. made lists the directories
+// the call would create for it, deepest first.
 type preImage struct {
 	path    string
 	content []byte
 	mode    fs.FileMode
 	existed bool
+	made    []string
 }
+
+// keptModeBits are the mode bits a rollback restores.
+const keptModeBits = fs.ModePerm | fs.ModeSetuid | fs.ModeSetgid | fs.ModeSticky
 
 // writeTarget returns the resolved path of a write or edit call, or false
 // for any other call or a path that does not resolve.
@@ -114,31 +119,51 @@ func (r *run) refuseMemoryWrite(ctx context.Context, s *slot) bool {
 	return false
 }
 
-// snapshot reads the pre-image of a write or edit when Executor.PostWrite is
-// set. It reports false when there is nothing to check or the old file could
-// not be read (no rollback is possible, so the check is skipped).
-func (r *run) snapshot(s *slot) (preImage, bool) {
+// snapshot reads the pre-image of a write or edit that Executor.PostWrite
+// applies to. It reports false when there is nothing to check, and an error
+// when the old file cannot be read: the call must not run, since a failing
+// check could not roll it back.
+func (r *run) snapshot(s *slot) (preImage, bool, error) {
 	if r.e.PostWrite == nil {
-		return preImage{}, false
+		return preImage{}, false, nil
 	}
 	full, ok := r.writeTarget(s)
-	if !ok {
-		return preImage{}, false
+	if !ok || (r.e.PostWriteMatch != nil && !r.e.PostWriteMatch(r.e.Policy, full)) {
+		return preImage{}, false, nil
 	}
 	pre := preImage{path: full}
 	fi, err := os.Stat(full)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return pre, true
-	case err != nil || !fi.Mode().IsRegular():
-		return preImage{}, false
+		pre.made = missingDirs(filepath.Dir(full))
+		return pre, true, nil
+	case err != nil:
+		return preImage{}, false, err
+	case !fi.Mode().IsRegular():
+		return preImage{}, false, errors.New("not a regular file")
 	}
 	b, err := os.ReadFile(full)
 	if err != nil {
-		return preImage{}, false
+		return preImage{}, false, err
 	}
-	pre.content, pre.mode, pre.existed = b, fi.Mode().Perm(), true
-	return pre, true
+	pre.content, pre.mode, pre.existed = b, fi.Mode()&keptModeBits, true
+	return pre, true, nil
+}
+
+// missingDirs lists dir and its ancestors that do not exist, deepest first.
+func missingDirs(dir string) []string {
+	var made []string
+	for {
+		if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+			return made
+		}
+		made = append(made, dir)
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return made
+		}
+		dir = parent
+	}
 }
 
 // postWrite runs Executor.PostWrite on a write that landed. On failure it
@@ -160,11 +185,23 @@ func (r *run) postWrite(ctx context.Context, s *slot, pre preImage) bool {
 }
 
 // restore puts the pre-image back: the old content and mode through a temp
-// file renamed over the target, or removal of a file the call created.
-// (tools' atomicWrite cannot be reused: tools imports core.)
+// file renamed over the target, or removal of a file the call created and
+// of the directories it made. (tools' atomicWrite cannot be reused: tools
+// imports core.)
 func (p preImage) restore() error {
 	if !p.existed {
-		return os.Remove(p.path)
+		if err := os.Remove(p.path); err != nil {
+			return err
+		}
+		synced := filepath.Dir(p.path)
+		for _, dir := range p.made {
+			// A directory that gained other files since the write is kept.
+			if os.Remove(dir) != nil {
+				break
+			}
+			synced = filepath.Dir(dir)
+		}
+		return syncDir(synced)
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(p.path), ".jas-*.tmp")
 	if err != nil {
@@ -184,5 +221,8 @@ func (p preImage) restore() error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), p.path)
+	if err := os.Rename(tmp.Name(), p.path); err != nil {
+		return err
+	}
+	return syncDir(filepath.Dir(p.path))
 }

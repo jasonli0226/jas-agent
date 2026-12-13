@@ -164,7 +164,7 @@ func (e *env) projectTool(canAsk bool) core.Tool {
 // wireScenario sets x's post-write hook to the scenario's edit checks,
 // logging to log; nil (no hook) without a scenario or edit checks.
 func (e *env) wireScenario(x *core.Executor, log core.EventLog) {
-	x.PostWrite = nil
+	x.PostWrite, x.PostWriteMatch = nil, nil
 	if e.scenario == nil {
 		return
 	}
@@ -174,7 +174,7 @@ func (e *env) wireScenario(x *core.Executor, log core.EventLog) {
 		FoldCase: core.FoldsCase(runtime.GOOS),
 	}
 	if h := c.Hook(); h != nil {
-		x.PostWrite = h
+		x.PostWrite, x.PostWriteMatch = h, c.Matches
 	}
 }
 

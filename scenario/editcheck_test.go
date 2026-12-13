@@ -109,6 +109,25 @@ func TestEditChecker_NoMatchNoRun(t *testing.T) {
 	}
 }
 
+func TestEditChecker_Matches(t *testing.T) {
+	root := realRoot(t)
+	p := core.ExecPolicy{Root: root}
+	c := &EditChecker{Checks: []EditCheck{{Glob: "**/*.ts", Run: "fmt {file}"}}, FoldCase: true}
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{filepath.Join(root, "src", "a.ts"), true},
+		{filepath.Join(root, "src", "A.TS"), true},
+		{filepath.Join(root, "README.md"), false},
+		{filepath.Join(filepath.Dir(root), "out.ts"), false},
+	} {
+		if got := c.Matches(p, tc.path); got != tc.want {
+			t.Errorf("Matches(%s) = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+}
+
 func TestEditChecker_FirstFailureStops(t *testing.T) {
 	root := realRoot(t)
 	fake := &scriptedRun{codes: []int{1}, output: []string{"bad format\n"}}

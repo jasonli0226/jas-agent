@@ -55,9 +55,14 @@ type Executor struct {
 	GuardAllWrites bool
 	// PostWrite, when set, runs after a successful write or edit with the
 	// resolved target (scenario edit_check). A non-nil error restores the
-	// file's previous content, or removes a file the call created, and
-	// replaces the result with an error whose output is err.Error().
+	// file's previous content, or removes a file the call created and the
+	// directories it made, and replaces the result with an error whose
+	// output is err.Error(). A write whose previous content cannot be read
+	// is refused, since it could not be rolled back.
 	PostWrite func(ctx context.Context, p ExecPolicy, resolved string) error
+	// PostWriteMatch, when set, reports whether PostWrite applies to a
+	// target; false skips reading its previous content. nil matches all.
+	PostWriteMatch func(p ExecPolicy, resolved string) bool
 	// Done, when set, is asked once after each whole tool batch has run, never
 	// mid-batch; true ends the run ok with no further model request. nil
 	// means never.
@@ -334,7 +339,12 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		r.emitResult(s)
 		return
 	}
-	pre, snapped := r.snapshot(s)
+	pre, snapped, err := r.snapshot(s)
+	if err != nil {
+		s.settle(Result{Output: "not written: an edit_check applies, but the file's current content could not be read for rollback: " + err.Error(), IsError: true}, statusError)
+		r.emitResult(s)
+		return
+	}
 	ok := r.execute(ctx, s)
 	if ok && snapped {
 		ok = r.postWrite(ctx, s, pre)

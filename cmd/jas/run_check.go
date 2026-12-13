@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -13,8 +17,8 @@ import (
 	"github.com/jasonli0226/jas-agent/tools"
 )
 
-// gitStatusTimeout bounds each git status snapshot.
-const gitStatusTimeout = 30 * time.Second
+// gitSnapshotTimeout bounds each git tree snapshot.
+const gitSnapshotTimeout = 30 * time.Second
 
 // scenarioCheck is the scenario's check command, "" without one.
 func scenarioCheck(e *env) string {
@@ -26,8 +30,8 @@ func scenarioCheck(e *env) string {
 
 // trackChanges reports whether the run changed anything: a write or edit
 // succeeded (x's Touched hook, composed with any hook already set; a shell
-// call does not count), or, in a git repo, git status --porcelain differs
-// from its snapshot taken now. Outside git, or when a snapshot fails, only
+// call does not count), or, in a git repo, the tree differs from its
+// snapshot taken now (gitTreeSnapshot). Outside git, or when a snapshot fails, only
 // write/edit count.
 func trackChanges(x *core.Executor, root string) func() bool {
 	var wrote atomic.Bool
@@ -40,7 +44,7 @@ func trackChanges(x *core.Executor, root string) func() bool {
 			prev(tool, path)
 		}
 	}
-	before, inGit := gitStatusSnapshot(root)
+	before, inGit := gitTreeSnapshot(root)
 	return func() bool {
 		if wrote.Load() {
 			return true
@@ -48,21 +52,63 @@ func trackChanges(x *core.Executor, root string) func() bool {
 		if !inGit {
 			return false
 		}
-		after, ok := gitStatusSnapshot(root)
+		after, ok := gitTreeSnapshot(root)
 		return ok && after != before
 	}
 }
 
-// gitStatusSnapshot is root's git status --porcelain (untracked files
-// included); ok is false outside git or when git fails.
-func gitStatusSnapshot(root string) (string, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), gitStatusTimeout)
+// gitTreeSnapshot fingerprints the work tree of root's repository: git
+// status (untracked files included), a hash of the unstaged and staged
+// diffs, and each untracked file's size and mtime. The diff hash catches an
+// edit to a file that was already modified, which leaves status unchanged.
+// ok is false outside git or when git fails.
+func gitTreeSnapshot(root string) (string, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), gitSnapshotTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", root, "status", "--porcelain", "--untracked-files=all").Output()
+	top, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return "", false
 	}
-	return string(out), true
+	dir := strings.TrimSpace(string(top))
+	status, err := exec.CommandContext(ctx, "git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all").Output()
+	if err != nil {
+		return "", false
+	}
+	h := sha256.New()
+	h.Write(status)
+	// --cached works on an unborn branch, where git diff HEAD fails.
+	for _, args := range [][]string{{"diff", "--binary"}, {"diff", "--cached", "--binary"}} {
+		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+		cmd.Stdout = h
+		if cmd.Run() != nil {
+			return "", false
+		}
+	}
+	for _, rel := range untrackedPaths(status) {
+		if fi, err := os.Lstat(filepath.Join(dir, rel)); err == nil {
+			fmt.Fprintf(h, "%s\x00%d\x00%d\x00", rel, fi.Size(), fi.ModTime().UnixNano())
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)), true
+}
+
+// untrackedPaths are the untracked entries of git status --porcelain -z.
+func untrackedPaths(status []byte) []string {
+	var paths []string
+	fields := strings.Split(string(status), "\x00")
+	for i := 0; i < len(fields); i++ {
+		f := fields[i]
+		if len(f) < 4 {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(f, "?? "):
+			paths = append(paths, f[3:])
+		case f[0] == 'R' || f[0] == 'C':
+			i++ // a rename or copy is followed by its source path
+		}
+	}
+	return paths
 }
 
 // runCheckHook is jas run's RunConfig.Check: round 1 runs the scenario's
