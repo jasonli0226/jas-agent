@@ -606,16 +606,26 @@ func TestManager_ResultKeepsWhitespace(t *testing.T) {
 	assert.NotContains(t, res, "\x1b")
 }
 
-// probeLog records Running() at the moment task_finished is appended.
+// probeLog records Running() and Held() at the moment task_finished is
+// appended; a non-nil gate blocks that append until it closes, as the
+// chat's event loop can.
 type probeLog struct {
 	memLog
 	m       *Manager
 	running []int
+	held    [][]core.PendingTask
+	gate    chan struct{}
 }
 
 func (l *probeLog) Append(typ string, data any) error {
 	if typ == core.EvTaskFinished {
+		l.mu.Lock()
 		l.running = append(l.running, l.m.Running())
+		l.held = append(l.held, l.m.Held())
+		l.mu.Unlock()
+		if l.gate != nil {
+			<-l.gate
+		}
 	}
 	return l.memLog.Append(typ, data)
 }
@@ -641,6 +651,44 @@ func TestManager_StateSetBeforeFinishedEvent(t *testing.T) {
 	}
 	assert.Eq(t, len(log.running), 1)
 	assert.Eq(t, log.running[0], 0)
+}
+
+// The chat arms delivery from Held as soon as task_finished reaches it, so
+// the result is held by then; a Deliver racing that append still logs
+// task_delivered after task_finished.
+func TestManager_HeldBeforeFinishedEvent(t *testing.T) {
+	log := &probeLog{gate: make(chan struct{})}
+	m := New(Config{
+		Dir:    filepath.Join(t.TempDir(), "tasks"),
+		Policy: core.ExecPolicy{Root: t.TempDir()},
+		Log:    log,
+		NextID: 1,
+	})
+	log.m = m
+	t.Cleanup(m.StopAll)
+	_, err := m.StartShell("true", 0, "agent")
+	assert.NoErr(t, err)
+	deadline := time.Now().Add(5 * time.Second)
+	for len(m.Held()) == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("result never held")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	delivered := make(chan []int)
+	go func() { _, ids := m.Deliver("message"); delivered <- ids }()
+	time.Sleep(50 * time.Millisecond) // let Deliver reach the logged wait
+	close(log.gate)
+	assert.Eq(t, len(<-delivered), 1)
+	log.mu.Lock()
+	assert.Eq(t, len(log.held), 1)
+	assert.Eq(t, len(log.held[0]), 1)
+	log.mu.Unlock()
+	var types []string
+	for _, e := range log.all() {
+		types = append(types, e.typ)
+	}
+	assert.Eq(t, strings.Join(types, ","), strings.Join([]string{core.EvTaskStarted, core.EvTaskFinished, core.EvTaskDelivered}, ","))
 }
 
 func TestManager_Output(t *testing.T) {

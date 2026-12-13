@@ -112,7 +112,25 @@ type Manager struct {
 	mu     sync.Mutex
 	nextID int
 	jobs   map[int]*job
-	held   []core.PendingTask
+	held   []heldResult
+}
+
+// heldResult is a finished result not yet delivered; logged closes once
+// its task_finished is in the log.
+type heldResult struct {
+	core.PendingTask
+	logged <-chan struct{}
+}
+
+// alreadyLogged is the logged channel of a result replayed from the log.
+var alreadyLogged = func() chan struct{} { c := make(chan struct{}); close(c); return c }()
+
+func replayHeld(pending []core.PendingTask) []heldResult {
+	held := make([]heldResult, len(pending))
+	for i, p := range pending {
+		held[i] = heldResult{PendingTask: p, logged: alreadyLogged}
+	}
+	return held
 }
 
 // New returns a Manager; c.Pending start out held for Deliver and c.Known
@@ -127,7 +145,7 @@ func New(c Config) *Manager {
 		research: c.Research,
 		nextID:   max(c.NextID, 1),
 		jobs:     map[int]*job{},
-		held:     append([]core.PendingTask(nil), c.Pending...),
+		held:     replayHeld(c.Pending),
 	}
 	m.replayKnown(c.Known)
 	if m.now == nil {
@@ -284,19 +302,26 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 	j.State, j.ExitCode, j.Ended = t.State, t.ExitCode, t.Ended
 	j.StopReason, j.Outcome = t.StopReason, t.Outcome
 	m.mu.Unlock()
-	// Best effort, like the other background appends: there is no caller to
-	// report to, and the result is still held and delivered.
-	_ = m.log.Append(core.EvTaskFinished, core.TaskFinished{
+	m.finish(core.TaskFinished{
 		ID: t.ID, Kind: t.Kind, State: string(t.State), ExitCode: t.ExitCode,
 		StopReason: t.StopReason, Outcome: t.Outcome,
 		DurationMS: t.Ended.Sub(t.Started).Milliseconds(), Result: text,
 	})
+}
 
-	// Held only after the append, so task_delivered never precedes
-	// task_finished in the log.
+// finish holds f's result, then logs task_finished. Held comes first: the
+// log forwards the event to the chat, which arms delivery from Held at
+// once. deliver waits on logged, so task_delivered never precedes
+// task_finished in the log. The append is best effort, like the other
+// background appends: there is no caller to report to, and the result is
+// still held and delivered.
+func (m *Manager) finish(f core.TaskFinished) {
+	logged := make(chan struct{})
 	m.mu.Lock()
-	m.held = append(m.held, core.PendingTask{ID: t.ID, Text: text})
+	m.held = append(m.held, heldResult{PendingTask: core.PendingTask{ID: f.ID, Text: f.Result}, logged: logged})
 	m.mu.Unlock()
+	_ = m.log.Append(core.EvTaskFinished, f)
+	close(logged)
 }
 
 // Task stop reasons: why a task ended with no exit code.

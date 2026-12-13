@@ -157,16 +157,13 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 	j.State, j.Ended = t.State, t.Ended
 	j.StopReason, j.Outcome = t.StopReason, t.Outcome
 	m.mu.Unlock()
-	_ = m.log.Append(core.EvTaskFinished, core.TaskFinished{
+	m.finish(core.TaskFinished{
 		ID: t.ID, Kind: t.Kind, State: string(t.State), Reason: reason,
 		StopReason: t.StopReason, Outcome: t.Outcome,
 		DurationMS: t.Ended.Sub(t.Started).Milliseconds(),
 		InTokens:   res.Usage.PromptTokens, OutTokens: res.Usage.CompletionTokens,
 		Result: text,
 	})
-	m.mu.Lock()
-	m.held = append(m.held, core.PendingTask{ID: t.ID, Text: text})
-	m.mu.Unlock()
 }
 
 // researchState maps a researcher's turn to a task state, failure reason,
