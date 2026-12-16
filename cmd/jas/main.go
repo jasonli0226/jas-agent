@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/sandbox"
 )
 
 // version is set with -ldflags "-X main.version=..." (release builds and
@@ -61,6 +62,7 @@ full reference: docs/manual.md in the jas repo
 example: jas config set model z-ai/glm-5.3`
 
 func main() {
+	sandbox.MaybeRunHelper()
 	ctx, stop := signalContext()
 	// After the first signal, restore default handling so a second Ctrl-C
 	// kills the process even if shutdown is stuck.
