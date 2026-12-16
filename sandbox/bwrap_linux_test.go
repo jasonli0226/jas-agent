@@ -367,3 +367,76 @@ func TestBwrap_ProbeErrorCarriesStderr(t *testing.T) {
 	}
 	assert.Contains(t, err.Error(), "bogus")
 }
+
+func sessionsTree(t *testing.T) bwrapTree {
+	t.Helper()
+	tr := newBwrapTree(t)
+	assert.NoErr(t, os.MkdirAll(filepath.Join(tr.root, ".jas", "sessions"), 0o755))
+	assert.NoErr(t, os.WriteFile(filepath.Join(tr.root, ".jas", "sessions", "x"), []byte(secretBody), 0o600))
+	tr.spec.Patterns = append(tr.spec.Patterns, ".jas/sessions/**")
+	return tr
+}
+
+// Renaming a parent of a hidden folder would move it out of its denied
+// name, and the next command would neither match nor hide it.
+func TestBwrap_RenameParentOfHiddenFails(t *testing.T) {
+	tr := sessionsTree(t)
+	out, err := tr.run(t, "mv .jas .jas2")
+	if err == nil {
+		t.Fatalf("renaming .jas succeeded: %s", out)
+	}
+	_, err = os.Stat(filepath.Join(tr.root, ".jas", "sessions", "x"))
+	assert.NoErr(t, err)
+	out, err = tr.run(t, "echo ok > .jas/new && cat .jas/new")
+	if err != nil {
+		t.Fatalf("write beside the hidden folder: %v %s", err, out)
+	}
+	got, err := os.ReadFile(filepath.Join(tr.root, ".jas", "new"))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(got), "ok\n")
+}
+
+func TestBwrap_RenameParentOfInRootDenyDirFails(t *testing.T) {
+	tr := newBwrapTree(t)
+	jas := filepath.Join(tr.root, "x", ".jas")
+	assert.NoErr(t, os.MkdirAll(jas, 0o755))
+	assert.NoErr(t, os.WriteFile(filepath.Join(jas, "auth"), []byte(secretBody), 0o600))
+	tr.spec.DenyDirs = append(tr.spec.DenyDirs, jas)
+	tr.spec.DenyInRoot = true
+	out, err := tr.run(t, "mv x x2")
+	if err == nil {
+		t.Fatalf("renaming x succeeded: %s", out)
+	}
+	tr.wantHidden(t, "cat x/.jas/auth; cat x2/.jas/auth")
+}
+
+func TestBwrap_PaddingAndRenameCannotForge(t *testing.T) {
+	tr := sessionsTree(t)
+	tr.spec.Patterns = append(tr.spec.Patterns, "**/.env")
+	_, _ = tr.run(t, "mkdir -p '  pad' && cd '  pad' && seq 1 "+strconv.Itoa(walkMaxEntries+1)+" | xargs touch; cd .. && mv .jas .jas2")
+	tr.wantHidden(t, "cat .jas2/sessions/x; cat .jas/sessions/x")
+	_, _ = tr.run(t, "echo forged > .jas2/sessions/x; echo forged > .jas/sessions/x; mv .jas2 .jas")
+	got, err := os.ReadFile(filepath.Join(tr.root, ".jas", "sessions", "x"))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(got), secretBody)
+}
+
+func TestBwrap_BracePatternWithSlashHidden(t *testing.T) {
+	tr := newBwrapTree(t)
+	assert.NoErr(t, os.MkdirAll(filepath.Join(tr.root, "config"), 0o755))
+	assert.NoErr(t, os.WriteFile(filepath.Join(tr.root, "config", "secret.json"), []byte(secretBody), 0o600))
+	tr.spec.Patterns = []string{"{.env,config/secret.json}"}
+	tr.wantHidden(t, "cat .env; cat config/secret.json")
+}
+
+// An invalid pattern matches nothing; running anyway would hide less than
+// the setting asks.
+func TestBwrap_InvalidPatternRefused(t *testing.T) {
+	tr := newBwrapTree(t)
+	spec := tr.spec
+	spec.Patterns = append(spec.Patterns, "{.env,config")
+	_, err := tr.cmd(context.Background(), spec, "true")
+	if err == nil || !strings.Contains(err.Error(), "{.env,config") {
+		t.Fatalf("want an error naming the pattern, got %v", err)
+	}
+}

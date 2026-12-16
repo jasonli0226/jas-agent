@@ -38,17 +38,28 @@ var errWalkCap = errors.New("walk cap reached")
 // one (.env*, secrets/**, .jas/sessions/**) is resolved segment by segment,
 // outside the walk's budget, so a command cannot unhide it by creating
 // entries that sort first. Only the other patterns (**/.env, **/*.pem) rely
-// on the capped walk; partial is true when the cap stopped it.
+// on the capped walk; partial is true when the cap stopped it. Brace groups
+// holding a / are expanded first, so a / never splits a segment.
+// An invalid pattern matches nothing here; Wrap refuses it beforehand
+// (checkBwrapSpec), so it never silently hides less.
 func walkDeny(root string, patterns []string, maxEntries int, maxTime time.Duration) (matches []denyMatch, partial bool) {
 	var walked []string
 	for _, p := range patterns {
-		segs := strings.Split(strings.ToLower(p), "/")
-		if !direct(segs) {
-			walked = append(walked, strings.ToLower(p))
+		p = strings.ToLower(p)
+		alts, ok := expandSlashBraces(p)
+		if !ok {
+			walked = append(walked, p)
 			continue
 		}
-		for _, m := range resolveSegments(root, segs) {
-			matches = appendMatch(matches, m)
+		for _, a := range alts {
+			segs := strings.Split(a, "/")
+			if !direct(segs) {
+				walked = append(walked, a)
+				continue
+			}
+			for _, m := range resolveSegments(root, segs) {
+				matches = appendMatch(matches, m)
+			}
 		}
 	}
 	if len(walked) == 0 {
@@ -88,15 +99,95 @@ func walkDeny(root string, patterns []string, maxEntries int, maxTime time.Durat
 	return matches, errors.Is(err, errWalkCap)
 }
 
-// direct reports whether a pattern can be resolved without a walk: no **
-// segment except the last.
+// direct reports whether a pattern can be resolved without a walk: every
+// segment valid on its own and no ** except a bare last segment.
 func direct(segs []string) bool {
 	for i, s := range segs {
+		if !doublestar.ValidatePattern(s) {
+			return false
+		}
 		if strings.Contains(s, globStar) && (i < len(segs)-1 || s != globStar) {
 			return false
 		}
 	}
 	return segs[0] != globStar
+}
+
+const maxBraceExpansions = 64
+
+// expandSlashBraces expands every brace group holding a / into one pattern
+// per alternative, so each result splits on / into whole segments. ok is
+// false when the pattern cannot be expanded safely (unbalanced braces, an
+// escape, too many alternatives); it then goes to the walk whole.
+func expandSlashBraces(p string) ([]string, bool) {
+	if strings.Contains(p, `\`) {
+		return nil, false
+	}
+	open, end, ok := slashGroup(p)
+	if !ok {
+		return nil, false
+	}
+	if open < 0 {
+		return []string{p}, true
+	}
+	var out []string
+	for _, alt := range splitAlts(p[open+1 : end]) {
+		more, ok := expandSlashBraces(p[:open] + alt + p[end+1:])
+		if !ok || len(out)+len(more) > maxBraceExpansions {
+			return nil, false
+		}
+		out = append(out, more...)
+	}
+	return out, true
+}
+
+// slashGroup finds the first outermost brace group holding a /; open is -1
+// when there is none, and ok false when the braces do not balance.
+func slashGroup(p string) (open, end int, ok bool) {
+	depth, start, slash := 0, -1, false
+	for i := 0; i < len(p); i++ {
+		switch p[i] {
+		case '{':
+			if depth == 0 {
+				start, slash = i, false
+			}
+			depth++
+		case '}':
+			depth--
+			if depth < 0 {
+				return 0, 0, false
+			}
+			if depth == 0 && slash {
+				return start, i, true
+			}
+		case '/':
+			slash = slash || depth > 0
+		}
+	}
+	if depth != 0 {
+		return 0, 0, false
+	}
+	return -1, -1, true
+}
+
+// splitAlts splits a brace group's body on its top-level commas.
+func splitAlts(body string) []string {
+	var alts []string
+	depth, from := 0, 0
+	for i := 0; i < len(body); i++ {
+		switch body[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				alts = append(alts, body[from:i])
+				from = i + 1
+			}
+		}
+	}
+	return append(alts, body[from:])
 }
 
 // resolveSegments lists the entries under dir that match segs, comparing

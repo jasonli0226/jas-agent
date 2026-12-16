@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/bmatcuk/doublestar/v4"
 )
 
 // bwrapSurfaces are the writable mounts bwrap makes on its own; both are
@@ -13,9 +15,10 @@ import (
 var bwrapSurfaces = []string{"/dev (namespace)", "/proc (namespace)"}
 
 // bwrapArgs is the bwrap argv (without the program name) that runs command
-// under spec. Mount order is the security invariant: the deny mounts come
-// after the writable binds, so a deny folder or file inside the root still
-// wins over the root's read-write bind. Writable paths and deny folders
+// under spec. Mount order is the security invariant: writable binds, then
+// the self-binds of the hidden targets' parents in the root, then the deny
+// mounts, so a deny folder or file inside the root still wins over the
+// root's read-write bind. Writable paths and deny folders
 // missing on disk are skipped: bwrap fails on a missing bind source, and a
 // missing folder has nothing to hide.
 func bwrapArgs(spec Spec, matches []denyMatch, command string) []string {
@@ -26,6 +29,9 @@ func bwrapArgs(spec Spec, matches []denyMatch, command string) []string {
 		}
 	}
 	dirs, files := hideTargets(spec.DenyDirs, matches)
+	for _, a := range ancestorsInRoot(spec.Root, slices.Concat(dirs, files)) {
+		args = append(args, "--bind", a, a)
+	}
 	for _, d := range dirs {
 		args = append(args, "--tmpfs", d, "--remount-ro", d)
 	}
@@ -74,6 +80,33 @@ func hideTargets(denyDirs []string, matches []denyMatch) (dirs, files []string) 
 	return dirs, files
 }
 
+// ancestorsInRoot lists, parent first, each folder strictly between root
+// and a target inside it. bwrapArgs binds each onto itself (read-write, so
+// writes beside the target still work) because a mount point cannot be
+// renamed or removed: otherwise one command could rename .jas to .jas2,
+// and the next command's walk would no longer match .jas/sessions/**,
+// leaving the session records readable and forgeable.
+func ancestorsInRoot(root string, targets []string) []string {
+	var out []string
+	rootList := []string{root}
+	for _, t := range targets {
+		if !insideAny(rootList, t) {
+			continue
+		}
+		rel, err := filepath.Rel(root, t)
+		if err != nil {
+			continue
+		}
+		p := root
+		parts := strings.Split(rel, string(filepath.Separator))
+		for _, part := range parts[:len(parts)-1] {
+			p = filepath.Join(p, part)
+			out = appendNew(out, p)
+		}
+	}
+	return out
+}
+
 // insideAny reports whether p sits strictly inside one of dirs. It compares
 // case-sensitively, unlike within: on Linux .SSH is not .ssh, and treating
 // it as hidden would leave it readable.
@@ -90,6 +123,11 @@ func checkBwrapSpec(spec Spec) error {
 	for _, d := range spec.DenyDirs {
 		if within(d, spec.Root) {
 			return fmt.Errorf("bwrap: project root %s is inside deny folder %s", spec.Root, d)
+		}
+	}
+	for _, p := range spec.Patterns {
+		if !doublestar.ValidatePattern(strings.ToLower(p)) {
+			return fmt.Errorf("bwrap: deny pattern %q is not a valid pattern; it would hide nothing", p)
 		}
 	}
 	return nil

@@ -95,3 +95,47 @@ func TestWalkDeny_LiteralPrefixIgnoresCap(t *testing.T) {
 		t.Fatalf("matches:\n got %v\nwant %v", got, want)
 	}
 }
+
+// A / inside braces must not split a segment: the halves are no valid
+// pattern and would hide nothing.
+func TestWalkDeny_BraceWithSlash(t *testing.T) {
+	root := t.TempDir()
+	for i := range 20 {
+		mkTree(t, root, "aaa/"+strconv.Itoa(i))
+	}
+	mkTree(t, root, ".env", "config/secret.json", "config/other.json")
+	want := []denyMatch{
+		{Path: filepath.Join(root, ".env")},
+		{Path: filepath.Join(root, "config", "secret.json")},
+	}
+	for _, max := range []int{walkMaxEntries, 3} {
+		got, _ := walkDeny(root, []string{"{.env,config/secret.json}"}, max, walkMaxTime)
+		slices.SortFunc(got, func(a, b denyMatch) int { return strings.Compare(a.Path, b.Path) })
+		if !slices.Equal(got, want) {
+			t.Fatalf("cap %d:\n got %v\nwant %v", max, got, want)
+		}
+	}
+}
+
+func TestExpandSlashBraces(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want []string
+	}{
+		{"{.env,config/secret.json}", []string{".env", "config/secret.json"}},
+		{"a/{b,c/d}/**", []string{"a/b/**", "a/c/d/**"}},
+		{"*.{pem,key}", []string{"*.{pem,key}"}},
+		{"{a,{b/c,d}}", []string{"a", "b/c", "d"}},
+		{"x{1,2/3}y{4,5/6}", []string{"x1y4", "x1y5/6", "x2/3y4", "x2/3y5/6"}},
+	} {
+		got, ok := expandSlashBraces(c.in)
+		if !ok || !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q %v, want %q", c.in, got, ok, c.want)
+		}
+	}
+	for _, bad := range []string{"{a,b/c", `\{a/b}`} {
+		if _, ok := expandSlashBraces(bad); ok {
+			t.Errorf("%s: want not ok", bad)
+		}
+	}
+}
