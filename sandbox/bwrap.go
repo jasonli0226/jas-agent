@@ -32,7 +32,12 @@ func bwrapArgs(spec Spec, matches []denyMatch, command string) []string {
 	for _, f := range files {
 		args = append(args, "--ro-bind", "/dev/null", f)
 	}
-	return append(args, "--die-with-parent", "--", "sh", "-c", command)
+	// --new-session drops jas's controlling terminal, so the command cannot
+	// push keystrokes into jas with TIOCSTI. That takes the command out of
+	// jas's process group, so --unshare-pid makes the group kill still
+	// reach it: bwrap stays in the group, and when it dies its namespace's
+	// init dies (--die-with-parent) and the kernel kills the whole namespace.
+	return append(args, "--new-session", "--unshare-pid", "--die-with-parent", "--", "sh", "-c", command)
 }
 
 // hideTargets splits the existing deny folders and the walk's matches into

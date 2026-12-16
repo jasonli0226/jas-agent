@@ -17,10 +17,9 @@ import (
 
 const bwrapProbeTimeout = 10 * time.Second
 
-// bwrap confines commands with bubblewrap in a fresh mount namespace.
-// bwrap stays in the caller's process group (no --new-session), so the
-// group kill on cancel reaches every process the command starts, and
-// --die-with-parent ends the command if bwrap itself dies.
+// bwrap confines commands with bubblewrap in fresh mount and PID
+// namespaces. The bwrap process stays in the caller's process group, so the
+// caller's group kill on cancel kills it, and with it the whole namespace.
 type bwrap struct {
 	once sync.Once
 	bin  string

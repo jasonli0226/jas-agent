@@ -35,7 +35,7 @@ func bwrapFixture(t *testing.T) (Spec, []denyMatch) {
 // mounts lists each (flag, operands) mount in args before "--".
 func mounts(t *testing.T, args []string) [][]string {
 	t.Helper()
-	arity := map[string]int{"--ro-bind": 2, "--bind": 2, "--dev": 1, "--proc": 1, "--tmpfs": 1, "--remount-ro": 1, "--die-with-parent": 0}
+	arity := map[string]int{"--ro-bind": 2, "--bind": 2, "--dev": 1, "--proc": 1, "--tmpfs": 1, "--remount-ro": 1, "--new-session": 0, "--unshare-pid": 0, "--die-with-parent": 0}
 	var out [][]string
 	for i := 0; i < len(args); {
 		if args[i] == "--" {
@@ -74,7 +74,10 @@ func TestBwrapArgs_Order(t *testing.T) {
 	if firstDeny <= lastBind {
 		t.Fatalf("a deny mount precedes a writable bind: %q", ms)
 	}
-	assert.Eq(t, ms[len(ms)-1][0], "--die-with-parent")
+	opts := ms[len(ms)-3:]
+	if !slices.Equal(slices.Concat(opts...), []string{"--new-session", "--unshare-pid", "--die-with-parent"}) {
+		t.Fatalf("options: %q", opts)
+	}
 	tail := args[len(args)-4:]
 	if !slices.Equal(tail, []string{"--", "sh", "-c", "echo hi"}) {
 		t.Fatalf("tail: %q", tail)

@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 	"time"
+	"unsafe"
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
 )
@@ -228,29 +229,27 @@ func TestBwrap_PartialWalkIsSticky(t *testing.T) {
 	assert.Eq(t, tr.b.Partial(), true)
 }
 
+// The command runs in its own PID namespace, so the test cannot see its
+// pids; a grandchild's heartbeat file stopping shows the tree is gone.
 func TestBwrap_CancelKillsTree(t *testing.T) {
 	tr := newBwrapTree(t)
-	pidFile := filepath.Join(tr.root, "pid")
+	beat := filepath.Join(tr.root, "beat")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	cmd, err := tr.cmd(ctx, tr.spec, "sleep 60 & echo $! > pid; wait")
+	cmd, err := tr.cmd(ctx, tr.spec, "(i=0; while :; do i=$((i+1)); echo $i > beat; sleep 0.05; done) & wait")
 	assert.NoErr(t, err)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		_ = cmd.Run()
 	}()
-	var pid int
 	deadline := time.Now().Add(10 * time.Second)
-	for pid == 0 && time.Now().Before(deadline) {
-		if b, err := os.ReadFile(pidFile); err == nil && strings.HasSuffix(string(b), "\n") {
-			pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+	for !fileHas(beat, "3\n") {
+		if time.Now().After(deadline) {
+			cancel()
+			t.Fatal("background grandchild never started")
 		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if pid == 0 {
-		cancel()
-		t.Fatal("background child never started")
+		time.Sleep(10 * time.Millisecond)
 	}
 	cancel()
 	select {
@@ -258,26 +257,103 @@ func TestBwrap_CancelKillsTree(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("command did not return after cancel")
 	}
-	deadline = time.Now().Add(5 * time.Second)
-	for alive(pid) {
-		if time.Now().After(deadline) {
-			t.Fatalf("background child %d survived cancel", pid)
-		}
-		time.Sleep(20 * time.Millisecond)
+	time.Sleep(200 * time.Millisecond)
+	before, _ := os.ReadFile(beat)
+	time.Sleep(500 * time.Millisecond)
+	after, _ := os.ReadFile(beat)
+	if string(before) != string(after) {
+		t.Fatalf("grandchild still beating after cancel: %q then %q", before, after)
 	}
 }
 
-// alive reports whether pid runs and is not a zombie awaiting its reaper.
-func alive(pid int) bool {
-	if syscall.Kill(pid, 0) != nil {
-		return false
-	}
-	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+// fileHas reports whether path holds a number at least want's; the
+// heartbeat may have moved past it between polls.
+func fileHas(path, want string) bool {
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return false
 	}
-	_, rest, _ := strings.Cut(string(b), ") ")
-	return !strings.HasPrefix(rest, "Z")
+	got, err1 := strconv.Atoi(strings.TrimSpace(string(b)))
+	w, err2 := strconv.Atoi(strings.TrimSpace(want))
+	return err1 == nil && err2 == nil && got >= w
+}
+
+// Padding that sorts before the deny entries exhausts the walk's budget;
+// literal-prefix patterns must stay hidden anyway.
+func TestBwrap_PaddingDoesNotUnhide(t *testing.T) {
+	tr := newBwrapTree(t)
+	assert.NoErr(t, os.MkdirAll(filepath.Join(tr.root, ".jas", "sessions"), 0o755))
+	assert.NoErr(t, os.WriteFile(filepath.Join(tr.root, ".jas", "sessions", "x"), []byte(secretBody), 0o600))
+	tr.spec.Patterns = append(tr.spec.Patterns, ".jas/sessions/**", "**/.env")
+	out, err := tr.run(t, "mkdir -p '  pad' && cd '  pad' && seq 1 "+strconv.Itoa(walkMaxEntries+1)+" | xargs touch")
+	if err != nil {
+		t.Fatalf("padding: %v %s", err, out)
+	}
+	tr.wantHidden(t, "cat .jas/sessions/x; cat .env; cat secrets/a")
+	assert.Eq(t, tr.b.Partial(), true)
+	_, _ = tr.run(t, "echo forged > .jas/sessions/x")
+	got, err := os.ReadFile(filepath.Join(tr.root, ".jas", "sessions", "x"))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(got), secretBody)
+}
+
+// A controlling terminal would let a sandboxed command push keystrokes
+// into jas's input with TIOCSTI.
+func TestBwrap_NoControllingTerminal(t *testing.T) {
+	tr := newBwrapTree(t)
+	pts := openPTY(t)
+	probe := "if (exec 3</dev/tty) 2>/dev/null; then echo HAVE-TTY; else echo NO-TTY; fi"
+	run := func(cmd *exec.Cmd) string {
+		t.Helper()
+		var out strings.Builder
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = pts, &out, &out
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
+		cmd.Cancel = nil
+		_ = cmd.Run()
+		return out.String()
+	}
+	plain := exec.Command("sh", "-c", probe)
+	plain.Dir = tr.root
+	if out := run(plain); !strings.Contains(out, "HAVE-TTY") {
+		t.Skipf("test setup gives no controlling terminal: %q", out)
+	}
+	cmd, err := tr.cmd(context.Background(), tr.spec, probe)
+	assert.NoErr(t, err)
+	if out := run(cmd); !strings.Contains(out, "NO-TTY") {
+		t.Fatalf("sandboxed command has a controlling terminal: %q", out)
+	}
+}
+
+// openPTY returns the follower side of a new pseudo-terminal.
+func openPTY(t *testing.T) *os.File {
+	t.Helper()
+	ptmx, err := os.OpenFile("/dev/ptmx", os.O_RDWR, 0)
+	if err != nil {
+		t.Skipf("no /dev/ptmx: %v", err)
+	}
+	t.Cleanup(func() { ptmx.Close() })
+	var unlock int32
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, ptmx.Fd(), syscall.TIOCSPTLCK, uintptr(unsafe.Pointer(&unlock))); e != 0 {
+		t.Skipf("unlockpt: %v", e)
+	}
+	var n uint32
+	if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, ptmx.Fd(), syscall.TIOCGPTN, uintptr(unsafe.Pointer(&n))); e != 0 {
+		t.Skipf("ptsname: %v", e)
+	}
+	pts, err := os.OpenFile("/dev/pts/"+strconv.Itoa(int(n)), os.O_RDWR|syscall.O_NOCTTY, 0)
+	if err != nil {
+		t.Skipf("open pts: %v", err)
+	}
+	t.Cleanup(func() { pts.Close() })
+	return pts
+}
+
+func TestBwrap_HostPidsInvisible(t *testing.T) {
+	tr := newBwrapTree(t)
+	host := strconv.Itoa(os.Getpid())
+	out, err := tr.run(t, "if kill -0 "+host+" 2>/dev/null; then echo VISIBLE; else echo HIDDEN; fi")
+	assert.NoErr(t, err)
+	assert.Contains(t, out, "HIDDEN")
 }
 
 func TestBwrap_ProbeErrorCarriesStderr(t *testing.T) {

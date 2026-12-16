@@ -16,6 +16,7 @@ import (
 const (
 	walkMaxEntries = 50_000
 	walkMaxTime    = time.Second
+	globStar       = "**"
 )
 
 // denyMatch is a path under the root a deny pattern hides. Dir decides how
@@ -29,14 +30,33 @@ var errWalkCap = errors.New("walk cap reached")
 
 // walkDeny finds the entries under root the patterns match, matching as
 // core does: lower-cased slash paths relative to root. A matched directory
-// is not descended; .git is skipped. A matched symlink yields its resolved
-// target, because a mount on the link lands on the target anyway; a
-// dangling one hides nothing and is skipped. partial is true when the cap
-// stopped the walk, so later entries went unchecked.
+// is not descended. A matched symlink yields its resolved target, because a
+// mount on the link lands on the target anyway; a dangling one hides
+// nothing and is skipped.
+//
+// Security invariant: a pattern whose segments hold no ** except a trailing
+// one (.env*, secrets/**, .jas/sessions/**) is resolved segment by segment,
+// outside the walk's budget, so a command cannot unhide it by creating
+// entries that sort first. Only the other patterns (**/.env, **/*.pem) rely
+// on the capped walk; partial is true when the cap stopped it.
 func walkDeny(root string, patterns []string, maxEntries int, maxTime time.Duration) (matches []denyMatch, partial bool) {
-	pats := make([]string, len(patterns))
-	for i, p := range patterns {
-		pats[i] = strings.ToLower(p)
+	var walked []string
+	for _, p := range patterns {
+		segs := strings.Split(strings.ToLower(p), "/")
+		if !direct(segs) {
+			walked = append(walked, strings.ToLower(p))
+			continue
+		}
+		for _, m := range resolveSegments(root, segs) {
+			matches = appendMatch(matches, m)
+		}
+	}
+	if len(walked) == 0 {
+		return matches, false
+	}
+	hidden := make(map[string]bool, len(matches))
+	for _, m := range matches {
+		hidden[m.Path] = true
 	}
 	deadline := time.Now().Add(maxTime)
 	seen := 0
@@ -52,19 +72,71 @@ func walkDeny(root string, patterns []string, maxEntries int, maxTime time.Durat
 			// An entry the walk cannot read is unreadable to the command too.
 			return nil
 		}
-		if d.Name() == ".git" {
+		// .git is skipped for cost: it is large and read on every command.
+		if d.Name() == ".git" || hidden[path] {
 			return skipEntry(d)
 		}
 		rel, err := filepath.Rel(root, path)
-		if err != nil || !matchAny(pats, strings.ToLower(filepath.ToSlash(rel))) {
+		if err != nil || !matchAny(walked, strings.ToLower(filepath.ToSlash(rel))) {
 			return nil
 		}
 		if m, ok := matchOf(path, d); ok {
-			matches = append(matches, m)
+			matches = appendMatch(matches, m)
 		}
 		return skipEntry(d)
 	})
 	return matches, errors.Is(err, errWalkCap)
+}
+
+// direct reports whether a pattern can be resolved without a walk: no **
+// segment except the last.
+func direct(segs []string) bool {
+	for i, s := range segs {
+		if strings.Contains(s, globStar) && (i < len(segs)-1 || s != globStar) {
+			return false
+		}
+	}
+	return segs[0] != globStar
+}
+
+// resolveSegments lists the entries under dir that match segs, comparing
+// lower-cased names as core does. A trailing ** matches the folder itself,
+// as doublestar does, so the folder is the match. Symlinked folders are not
+// descended, as the walk does not descend them.
+func resolveSegments(dir string, segs []string) []denyMatch {
+	if len(segs) == 0 || segs[0] == "" {
+		return nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var out []denyMatch
+	for _, e := range entries {
+		if ok, _ := doublestar.Match(segs[0], strings.ToLower(e.Name())); !ok {
+			continue
+		}
+		path := filepath.Join(dir, e.Name())
+		if rest := segs[1:]; len(rest) > 0 && rest[0] != globStar {
+			if e.IsDir() {
+				out = append(out, resolveSegments(path, rest)...)
+			}
+			continue
+		}
+		if m, ok := matchOf(path, e); ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func appendMatch(matches []denyMatch, m denyMatch) []denyMatch {
+	for _, have := range matches {
+		if have == m {
+			return matches
+		}
+	}
+	return append(matches, m)
 }
 
 func matchOf(path string, d fs.DirEntry) (denyMatch, bool) {

@@ -61,10 +61,37 @@ func TestWalkDeny_Cap(t *testing.T) {
 	for i := range 10 {
 		mkTree(t, root, "f"+strconv.Itoa(i))
 	}
-	_, partial := walkDeny(root, []string{".env*"}, 3, walkMaxTime)
+	_, partial := walkDeny(root, []string{"**/.env"}, 3, walkMaxTime)
 	assert.Eq(t, partial, true)
-	_, partial = walkDeny(root, []string{".env*"}, walkMaxEntries, time.Nanosecond)
+	_, partial = walkDeny(root, []string{"**/.env"}, walkMaxEntries, time.Nanosecond)
 	assert.Eq(t, partial, true)
-	_, partial = walkDeny(root, []string{".env*"}, walkMaxEntries, walkMaxTime)
+	_, partial = walkDeny(root, []string{"**/.env"}, walkMaxEntries, walkMaxTime)
 	assert.Eq(t, partial, false)
+	// Only patterns starting with ** need the walk.
+	_, partial = walkDeny(root, []string{".env*", "secrets/**"}, 0, 0)
+	assert.Eq(t, partial, false)
+}
+
+// Padding that sorts before the deny entries must not exhaust the budget
+// for them: patterns with a literal prefix are resolved outside the walk.
+func TestWalkDeny_LiteralPrefixIgnoresCap(t *testing.T) {
+	root := t.TempDir()
+	for i := range 20 {
+		mkTree(t, root, "aaa/"+strconv.Itoa(i))
+	}
+	mkTree(t, root, ".ENV", ".env.local", "Secrets/a", ".jas/sessions/s.jsonl", ".jas/keep", "certs/k.pem", "certs/sub/x.pem", "src/.env")
+	pats := []string{".env*", "secrets/**", ".jas/sessions/**", "certs/*.pem", "**/.env"}
+	got, partial := walkDeny(root, pats, 3, walkMaxTime)
+	assert.Eq(t, partial, true)
+	slices.SortFunc(got, func(a, b denyMatch) int { return strings.Compare(a.Path, b.Path) })
+	want := []denyMatch{
+		{Path: filepath.Join(root, ".ENV")},
+		{Path: filepath.Join(root, ".env.local")},
+		{Path: filepath.Join(root, ".jas", "sessions"), Dir: true},
+		{Path: filepath.Join(root, "Secrets"), Dir: true},
+		{Path: filepath.Join(root, "certs", "k.pem")},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("matches:\n got %v\nwant %v", got, want)
+	}
 }
