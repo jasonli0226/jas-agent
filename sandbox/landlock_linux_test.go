@@ -3,6 +3,8 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,11 +19,59 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
+// dialEnv makes the test binary a UNIX socket client for sandboxed
+// commands: it prints CONNECTED or REFUSED and exits.
+const dialEnv = "JAS_LANDLOCK_TEST_DIAL"
+
 // TestMain lets the test binary act as the __sandbox helper: Wrap
 // re-executes os.Executable(), which here is the test binary.
 func TestMain(m *testing.M) {
 	MaybeRunHelper()
+	if addr := os.Getenv(dialEnv); addr != "" {
+		c, err := net.Dial("unix", addr)
+		if err != nil {
+			fmt.Println("REFUSED:", err)
+			os.Exit(0)
+		}
+		c.Close()
+		fmt.Println("CONNECTED")
+		os.Exit(0)
+	}
 	os.Exit(m.Run())
+}
+
+// listenUnix accepts and drops connections on addr until the test ends.
+func listenUnix(t *testing.T, addr string) {
+	t.Helper()
+	ln, err := net.Listen("unix", addr)
+	assert.NoErr(t, err)
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+}
+
+// dial runs the test binary as a socket client, sandboxed or not.
+func (lr landlockRun) dial(t *testing.T, addr string, sandboxed bool) string {
+	t.Helper()
+	exe, err := os.Executable()
+	assert.NoErr(t, err)
+	command := dialEnv + "='" + addr + "' '" + exe + "'"
+	if !sandboxed {
+		out, _ := exec.Command("sh", "-c", command).CombinedOutput()
+		return string(out)
+	}
+	out, err := lr.run(t, command)
+	if err != nil {
+		t.Fatalf("dial: %v %s", err, out)
+	}
+	return out
 }
 
 type landlockRun struct {
@@ -268,19 +318,65 @@ func TestLandlock_TerminalIoctlDenied(t *testing.T) {
 	assert.Contains(t, out, "WRITE-OK")
 }
 
-func TestLandlock_LimitsEmptyOnCurrentKernel(t *testing.T) {
-	abiAtLeast(t, 6)
+func TestLandlock_LimitsMatchKernel(t *testing.T) {
 	lr := newLandlockRun(t)
-	if got := lr.l.Limits(); len(got) != 0 {
-		t.Fatalf("limits on a current kernel: %v", got)
-	}
+	abi, err := llsys.LandlockGetABIVersion()
+	assert.NoErr(t, err)
+	assert.Eq(t, strings.Join(lr.l.Limits(), "\n"), strings.Join(landlockLimits(abi), "\n"))
 }
 
 func TestLandlockLimits_ByABI(t *testing.T) {
-	assert.Eq(t, len(landlockLimits(8)), 0)
-	assert.Contains(t, strings.Join(landlockLimits(4), "\n"), "kernel lacks Landlock ABI 5; terminal ioctls not restricted")
-	assert.Contains(t, strings.Join(landlockLimits(5), "\n"), "ABI 6")
-	assert.Contains(t, strings.Join(landlockLimits(2), "\n"), "ABI 3")
+	const sockets = "pathname UNIX sockets (D-Bus session bus, ssh-agent) are reachable; a command can reach services outside the sandbox"
+	const ioctls = "device ioctls are denied on every device a command opens by path; GPU, KVM or FUSE tools may fail"
+	limits := func(abi int) string { return strings.Join(landlockLimits(abi), "\n") }
+	assert.Eq(t, limits(9), ioctls)
+	assert.Eq(t, limits(8), sockets+"\n"+ioctls)
+	assert.Contains(t, limits(4), "kernel lacks Landlock ABI 5; terminal ioctls not restricted")
+	if strings.Contains(limits(4), ioctls) {
+		t.Error("ABI 4 claims device ioctls are denied")
+	}
+	assert.Contains(t, limits(5), "ABI 6")
+	assert.Contains(t, limits(2), "ABI 3")
+	assert.Contains(t, limits(1), sockets)
+}
+
+// X11 listens on an abstract socket; reaching it would let a command type
+// into jas's terminal window.
+func TestLandlock_AbstractSocketOutsideUnreachable(t *testing.T) {
+	abiAtLeast(t, 6)
+	lr := newLandlockRun(t)
+	addr := "@jas-landlock-test-" + strconv.Itoa(os.Getpid())
+	listenUnix(t, addr)
+	if out := lr.dial(t, addr, false); !strings.Contains(out, "CONNECTED") {
+		t.Fatalf("unsandboxed control could not connect: %q", out)
+	}
+	if out := lr.dial(t, addr, true); !strings.Contains(out, "REFUSED") {
+		t.Fatalf("sandboxed command reached an outside abstract socket: %q", out)
+	}
+}
+
+// A socket the D-Bus session bus or ssh-agent would hold: outside the root
+// and temp folder, so a command cannot ask that service to act for it.
+func TestLandlock_PathSocketOutsideUnreachable(t *testing.T) {
+	abiAtLeast(t, 9)
+	lr := newLandlockRun(t)
+	addr := filepath.Join(lr.home, "outside", "bus.sock")
+	listenUnix(t, addr)
+	if out := lr.dial(t, addr, false); !strings.Contains(out, "CONNECTED") {
+		t.Fatalf("unsandboxed control could not connect: %q", out)
+	}
+	if out := lr.dial(t, addr, true); !strings.Contains(out, "REFUSED") {
+		t.Fatalf("sandboxed command reached an outside socket: %q", out)
+	}
+}
+
+func TestLandlock_PathSocketInRootReachable(t *testing.T) {
+	lr := newLandlockRun(t)
+	addr := filepath.Join(lr.root, "app.sock")
+	listenUnix(t, addr)
+	if out := lr.dial(t, addr, true); !strings.Contains(out, "CONNECTED") {
+		t.Fatalf("sandboxed command could not reach a socket in the root: %q", out)
+	}
 }
 
 // A helper that cannot confine must fail with 126 and never run the
@@ -293,14 +389,21 @@ func TestLandlock_HelperFailureExits126(t *testing.T) {
 	deny.DenyInRoot = true
 	denyJSON, err := specJSON(deny)
 	assert.NoErr(t, err)
-	for name, env := range map[string][]string{
-		"no spec":      {"PATH=" + os.Getenv("PATH")},
-		"bad spec":     {"PATH=" + os.Getenv("PATH"), specEnv + "={nope"},
-		"deny in root": {"PATH=" + os.Getenv("PATH"), specEnv + "=" + denyJSON},
+	goodJSON, err := specJSON(lr.spec)
+	assert.NoErr(t, err)
+	path := "PATH=" + os.Getenv("PATH")
+	for name, c := range map[string]struct {
+		env  []string
+		prog string
+	}{
+		"no spec":          {[]string{path}, "/bin/sh"},
+		"bad spec":         {[]string{path, specEnv + "={nope"}, "/bin/sh"},
+		"deny in root":     {[]string{path, specEnv + "=" + denyJSON}, "/bin/sh"},
+		"relative program": {[]string{path, specEnv + "=" + goodJSON}, "sh"},
 	} {
-		cmd := exec.Command(exe, helperArg, "--", "sh", "-c", "echo RAN")
+		cmd := exec.Command(exe, helperArg, "--", c.prog, "sh", "-c", "echo RAN")
 		cmd.Dir = lr.root
-		cmd.Env = env
+		cmd.Env = c.env
 		out, err := cmd.CombinedOutput()
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) || ee.ExitCode() != helperFailExit {
@@ -311,4 +414,22 @@ func TestLandlock_HelperFailureExits126(t *testing.T) {
 		}
 		assert.Contains(t, string(out), "jas: sandbox helper: ")
 	}
+}
+
+// The helper checks the object it actually opened, so a path swapped for a
+// symlink to a deny folder after the list was built is refused.
+func TestLandlock_AddRuleRefusesSwappedSymlink(t *testing.T) {
+	abiAtLeast(t, 1)
+	tr := newLandlockTree(t)
+	swapped := filepath.Join(tr.home, "outside-swapped")
+	assert.NoErr(t, os.Symlink(tr.ssh, swapped))
+	fd, _, err := landlockConfig().NewRulesetFD()
+	assert.NoErr(t, err)
+	defer syscall.Close(fd)
+	err = addLandlockRule(fd, swapped, accessRW, []string{tr.ssh})
+	if err == nil || !strings.Contains(err.Error(), tr.ssh) {
+		t.Fatalf("want a refusal naming %s, got %v", tr.ssh, err)
+	}
+	assert.NoErr(t, addLandlockRule(fd, filepath.Join(tr.home, "outside"), accessRW, []string{tr.ssh}))
+	assert.NoErr(t, addLandlockRule(fd, filepath.Join(tr.home, "gone"), accessRW, []string{tr.ssh}))
 }

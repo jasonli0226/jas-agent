@@ -134,3 +134,51 @@ func TestLandlockRules_WritableOverDenyRefused(t *testing.T) {
 		t.Fatal("writable home accepted")
 	}
 }
+
+// A writable path inside another adds nothing, and its parent is writable,
+// so a command could swap it for a symlink to a deny folder before the
+// helper opens it.
+func TestLandlockRules_NestedWritableDropped(t *testing.T) {
+	tr := newLandlockTree(t)
+	inner := filepath.Join(tr.root, "build")
+	assert.NoErr(t, os.MkdirAll(inner, 0o755))
+	tr.spec.Writable = append(tr.spec.Writable, inner, tr.root)
+	r, err := buildLandlockRules(tr.spec)
+	assert.NoErr(t, err)
+	if slices.Contains(allRulePaths(r), inner) {
+		t.Errorf("nested writable %s granted on its own: %v", inner, r.RWDirs)
+	}
+	if got := writableRoots([]string{"/t", "/t/a", "/u", "/t/a/b", "/tx", "/t"}); !slices.Equal(got, []string{"/t", "/u", "/tx"}) {
+		t.Errorf("writableRoots: %v", got)
+	}
+}
+
+// A symlink made on an ancestor after the spec was built must not unhide
+// the deny folder: the helper resolves each folder again.
+func TestLandlockRules_DenyResolvedAgain(t *testing.T) {
+	tr := newLandlockTree(t)
+	alias := filepath.Join(filepath.Dir(tr.home), "home-alias")
+	assert.NoErr(t, os.Symlink(tr.home, alias))
+	tr.spec.DenyDirs = []string{filepath.Join(alias, ".ssh")}
+	r, err := buildLandlockRules(tr.spec)
+	assert.NoErr(t, err)
+	for _, p := range allRulePaths(r) {
+		if within(p, tr.ssh) || within(tr.ssh, p) {
+			t.Errorf("rule %s overlaps %s", p, tr.ssh)
+		}
+	}
+}
+
+func TestLandlockRules_UnixOnlyRootAndTemp(t *testing.T) {
+	tr := newLandlockTree(t)
+	temp := filepath.Join(tr.home, "tmp")
+	extra := filepath.Join(tr.home, "outside")
+	assert.NoErr(t, os.MkdirAll(temp, 0o755))
+	tr.spec.TempDir = temp
+	tr.spec.Writable = append(tr.spec.Writable, temp, extra)
+	r, err := buildLandlockRules(tr.spec)
+	assert.NoErr(t, err)
+	if !slices.Equal(r.UnixDirs, []string{tr.root, temp}) {
+		t.Errorf("UnixDirs: %v", r.UnixDirs)
+	}
+}

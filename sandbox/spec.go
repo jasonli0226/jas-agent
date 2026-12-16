@@ -37,6 +37,9 @@ type Spec struct {
 	// Patterns are the project-relative deny patterns.
 	Patterns []string
 	CacheDir string
+	// TempDir is the resolved temp folder, "" when none; Landlock lets
+	// commands reach UNIX sockets only there and in the root.
+	TempDir string
 	// DenyInRoot is set when a deny folder and the root overlap; Landlock
 	// cannot hide a folder inside a tree it grants, so it refuses then.
 	DenyInRoot bool
@@ -71,7 +74,8 @@ func BuildSpec(in SpecInput) (Spec, error) {
 
 	s.Writable = []string{s.Root}
 	if in.TempDir != "" {
-		if s.Writable, err = grant(s.Writable, "temp dir", resolve(absClean(in.TempDir)), denyDirs); err != nil {
+		s.TempDir = resolve(absClean(in.TempDir))
+		if s.Writable, err = grant(s.Writable, "temp dir", s.TempDir, denyDirs); err != nil {
 			return Spec{}, err
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -67,7 +68,13 @@ func landlockLimits(abi int) []string {
 		out = append(out, "kernel lacks Landlock ABI 5; terminal ioctls not restricted")
 	}
 	if abi < 6 {
-		out = append(out, "kernel lacks Landlock ABI 6; commands can signal processes outside the sandbox")
+		out = append(out, "kernel lacks Landlock ABI 6; commands can signal processes and reach abstract sockets (X11) outside the sandbox")
+	}
+	if abi < 9 {
+		out = append(out, "pathname UNIX sockets (D-Bus session bus, ssh-agent) are reachable; a command can reach services outside the sandbox")
+	}
+	if abi >= 5 {
+		out = append(out, "device ioctls are denied on every device a command opens by path; GPU, KVM or FUSE tools may fail")
 	}
 	return out
 }
@@ -89,6 +96,14 @@ func wrapLandlock(cmd *exec.Cmd, spec Spec) error {
 	if len(cmd.Args) != 3 || cmd.Args[0] != "sh" || cmd.Args[1] != "-c" {
 		return fmt.Errorf("landlock: want a sh -c command, got %q", cmd.Args)
 	}
+	if cmd.Err != nil {
+		return cmd.Err
+	}
+	// The helper execs this exact sh, so sandboxed and unsandboxed runs use
+	// the same one whatever the command's PATH says.
+	if !filepath.IsAbs(cmd.Path) {
+		return fmt.Errorf("landlock: sh resolved to %q, not an absolute path", cmd.Path)
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("landlock: find the jas binary: %w", err)
@@ -105,7 +120,7 @@ func wrapLandlock(cmd *exec.Cmd, spec Spec) error {
 	// alongside the real one.
 	_, env, _ = takeVar(env, specEnv)
 	cmd.Env = append(env, specEnv+"="+data)
-	cmd.Args = []string{exe, helperArg, "--", "sh", "-c", cmd.Args[2]}
+	cmd.Args = []string{exe, helperArg, "--", cmd.Path, "sh", "-c", cmd.Args[2]}
 	cmd.Path = exe
 	return nil
 }

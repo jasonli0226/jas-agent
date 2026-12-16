@@ -36,8 +36,15 @@ var errLandlockDenyInRoot = errors.New("landlock: a deny folder is inside the pr
 // landlockRules are the paths the helper grants. Landlock grants are
 // recursive and cannot be taken back, so none of them may be, contain or
 // sit inside a deny folder, in either its spelled or resolved form.
+// UnixDirs may also connect to pathname UNIX sockets: only the root and
+// the temp folder, so sockets the project creates work while the D-Bus
+// session bus or ssh-agent stay out of reach.
 type landlockRules struct {
 	RODirs, ROFiles, RWDirs, RWFiles []string
+	UnixDirs                         []string
+	// Deny is every deny folder, spelled and resolved, that the grants
+	// were checked against; the helper re-checks each opened path with it.
+	Deny []string
 }
 
 // buildLandlockRules lists the grants for spec as the tree is now. Read
@@ -54,9 +61,12 @@ func buildLandlockRules(spec Spec) (landlockRules, error) {
 		if !filepath.IsAbs(d) {
 			return landlockRules{}, fmt.Errorf("landlock: deny folder %q is not absolute", d)
 		}
-		deny = append(deny, filepath.Clean(d))
+		// Resolved again at command start: a symlink created on an
+		// ancestor since the session began must not unhide the folder.
+		deny = appendNew(deny, filepath.Clean(d))
+		deny = appendNew(deny, resolve(d))
 	}
-	var r landlockRules
+	r := landlockRules{Deny: deny}
 	if len(deny) == 0 {
 		r.RODirs = []string{"/"}
 	} else {
@@ -65,7 +75,7 @@ func buildLandlockRules(spec Spec) (landlockRules, error) {
 			return landlockRules{}, err
 		}
 	}
-	for _, p := range spec.Writable {
+	for _, p := range writableRoots(spec.Writable) {
 		fi, err := os.Stat(p)
 		if err != nil {
 			continue
@@ -74,6 +84,11 @@ func buildLandlockRules(spec Spec) (landlockRules, error) {
 			r.RWDirs = appendNew(r.RWDirs, p)
 		} else {
 			r.RWFiles = appendNew(r.RWFiles, p)
+		}
+	}
+	for _, p := range []string{spec.Root, spec.TempDir} {
+		if slices.Contains(r.RWDirs, p) {
+			r.UnixDirs = appendNew(r.UnixDirs, p)
 		}
 	}
 	for _, p := range landlockDevFiles {
@@ -90,6 +105,19 @@ func buildLandlockRules(spec Spec) (landlockRules, error) {
 		return landlockRules{}, err
 	}
 	return r, nil
+}
+
+// writableRoots drops each writable path inside another one: it adds no
+// access, and the inner path's parent is writable, so a command could swap
+// it for a symlink to a deny folder between the check and the grant.
+func writableRoots(writable []string) []string {
+	var out []string
+	for _, w := range writable {
+		if !insideAny(writable, w) {
+			out = appendNew(out, w)
+		}
+	}
+	return out
 }
 
 type ruleWalk struct {
