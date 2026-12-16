@@ -32,13 +32,11 @@ var dataVolume = "(" + ciRegex("/System/Volumes/Data") + ")?"
 // that matches, so the deny rules come after the write allow: a root or
 // grant inside a deny folder never makes that folder readable or writable.
 //
-// Hard links are not covered by any rule here: deny folders refuse writes,
-// so no link can be created inside one, but a link created in the root to a
-// file in a deny folder would be read under its new name. Whether
-// sandbox-exec refuses that link(2) is unverified on Linux and pinned by
-// TestSeatbelt_HardLinkIntoRootBlocked on macOS. No link operation is named
-// in the profile: an operation name sandbox-exec does not know makes it
-// reject the whole profile and every command with it.
+// Path rules cannot see a hard link's or clone's source, so a link made in
+// the root to a denied file is reachable under its new name unless
+// sandbox-exec refuses the link itself; TestSeatbelt_HardLinkIntoRootBlocked
+// pins that behaviour. No link operation is named here: an operation
+// sandbox-exec does not know makes it reject the whole profile.
 func seatbeltProfile(spec Spec) string {
 	var b strings.Builder
 	b.WriteString("(version 1)\n(allow default)\n(deny file-write*)\n(allow file-write*")
@@ -135,8 +133,9 @@ func isMultiByte(r rune) bool { return r > unicode.MaxASCII }
 // globToSBPL translates a project-relative doublestar deny pattern into an
 // anchored, case-insensitive regex over absolute paths under root, matching
 // what matchDeny's doublestar check matches on the lower-cased relative
-// path. A construct it cannot translate exactly widens to any segment
-// character, so the sandbox hides more than the file tools, never less.
+// path. Glob ?, negated classes and classes it cannot translate exactly
+// widen to one or more segment characters: the regex only denies, so the
+// sandbox then hides more than the file tools, never less.
 func globToSBPL(root, pattern string) string {
 	var b strings.Builder
 	b.WriteString("^" + dataVolume + ciRegex(strings.TrimSuffix(root, "/")))
@@ -276,8 +275,7 @@ func classRange(lo, hi rune) string {
 }
 
 // globBraces translates the {a,b} group at the start of rs, returning the
-// regex and the runes consumed. An alternative holding ** may span
-// folders, so it widens to anything rather than stopping at a slash.
+// regex and the runes consumed.
 func globBraces(rs []rune) (string, int) {
 	depth, start := 0, 1
 	var alts []string
@@ -303,9 +301,29 @@ func globBraces(rs []rune) (string, int) {
 	return ciChar('{'), 1
 }
 
+// braceAlt translates one brace alternative, which may span folders. A **
+// segment matches zero or more folders: (.*/)? before another segment, and
+// (/.*)? at the end so it also matches the folder it follows.
 func braceAlt(rs []rune) string {
-	if strings.Contains(string(rs), "**") {
-		return ".*"
+	segs := splitSegments(string(rs))
+	var b strings.Builder
+	for i, seg := range segs {
+		last := i == len(segs)-1
+		switch {
+		case seg == "**" && !last:
+			b.WriteString("(.*/)?")
+		case seg == "**" && i > 0:
+			out := strings.TrimSuffix(b.String(), "/")
+			b.Reset()
+			b.WriteString(out + "(/.*)?")
+		case seg == "**":
+			b.WriteString(".*")
+		default:
+			b.WriteString(globSegment(seg))
+			if !last {
+				b.WriteString("/")
+			}
+		}
 	}
-	return globSegment(string(rs))
+	return b.String()
 }

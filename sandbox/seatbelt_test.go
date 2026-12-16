@@ -320,10 +320,26 @@ func TestCIRegex_UnicodeFoldsToASCII(t *testing.T) {
 }
 
 func TestGlobToSBPL_DoubleStarInBraces(t *testing.T) {
-	re := regexp.MustCompile(globToSBPL("/r", "{**/x,y}"))
-	for _, s := range []string{"/r/a/b/x", "/r/x", "/r/y"} {
-		if !re.MatchString(s) {
-			t.Errorf("%s not matched (%s)", s, re)
+	cases := []struct {
+		pat       string
+		hit, miss []string
+	}{
+		{"{**/x,y}", []string{"a/b/x", "x", "y"}, []string{"main.go", "a/y", "a/xx"}},
+		{"{**/*.pem,**/*.key}", []string{"k.pem", "a/b/k.KEY"}, []string{"a/b.txt", "main.go"}},
+		{"a/{b/**,c}", []string{"a/b", "a/b/x/y", "a/c"}, []string{"a/d", "a/bx", "a/c/x"}},
+		{"{x/**/y,z}", []string{"x/y", "x/a/b/y", "z"}, []string{"x/a", "xy"}},
+	}
+	for _, c := range cases {
+		re := regexp.MustCompile(globToSBPL("/r", c.pat))
+		for _, rel := range slices.Concat(c.hit, c.miss) {
+			want, err := doublestar.Match(c.pat, strings.ToLower(rel))
+			assert.NoErr(t, err)
+			if want != slices.Contains(c.hit, rel) {
+				t.Fatalf("table disagrees with doublestar: %q on %q", c.pat, rel)
+			}
+			if got := re.MatchString("/r/" + rel); got != want {
+				t.Errorf("%q on %q: regex %v, doublestar %v (%s)", c.pat, rel, got, want, re)
+			}
 		}
 	}
 }

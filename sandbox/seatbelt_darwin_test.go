@@ -112,13 +112,16 @@ func TestSeatbelt_HidesFirmlinkSpelling(t *testing.T) {
 	wantHidden(t, tr.spec, "cat '/System/Volumes/Data"+filepath.Join(tr.root, ".env")+"'")
 }
 
-// Pins the hard-link gap the profile does not name a rule for: a link made
-// in the root to a file in a deny folder must not expose it.
+// A hard link or clone made in the root to a denied file must not expose
+// it under its new name: the profile's path rules cannot see the source.
 func TestSeatbelt_HardLinkIntoRootBlocked(t *testing.T) {
 	tr := newSeatbeltTree(t)
 	key := filepath.Join(tr.home, ".ssh", "k")
 	wantHidden(t, tr.spec, "ln '"+key+"' k; cat k")
 	wantHidden(t, tr.spec, "cp -c '"+key+"' c; cat c")
+	// Both names are writable here; only the pattern rule hides .env.
+	wantHidden(t, tr.spec, "ln .env x && cat x")
+	wantHidden(t, tr.spec, "cp -c .env y && cat y")
 }
 
 func TestSeatbelt_WritesInRoot(t *testing.T) {
