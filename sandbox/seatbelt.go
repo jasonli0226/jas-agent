@@ -18,9 +18,27 @@ var seatbeltSurfaces = []string{"/dev/null", "/dev/tty", "/dev/fd"}
 // control characters): a deny rule then matches more, never less.
 const anySegChar = "[^/]"
 
+// globOneChar stands for one glob character (?, a widened or negated class).
+// The SBPL engine matches bytes, so a single [^/] would miss a multi-byte
+// character; one or more widens instead.
+const globOneChar = anySegChar + "+"
+
+// dataVolume matches the optional /System/Volumes/Data firmlink prefix: the
+// data volume reaches every home and project under that spelling too, and
+// firmlinks are not symlinks, so resolve never yields it.
+var dataVolume = "(" + ciRegex("/System/Volumes/Data") + ")?"
+
 // seatbeltProfile is the SBPL profile for spec. SBPL applies the last rule
 // that matches, so the deny rules come after the write allow: a root or
 // grant inside a deny folder never makes that folder readable or writable.
+//
+// Hard links are not covered by any rule here: deny folders refuse writes,
+// so no link can be created inside one, but a link created in the root to a
+// file in a deny folder would be read under its new name. Whether
+// sandbox-exec refuses that link(2) is unverified on Linux and pinned by
+// TestSeatbelt_HardLinkIntoRootBlocked on macOS. No link operation is named
+// in the profile: an operation name sandbox-exec does not know makes it
+// reject the whole profile and every command with it.
 func seatbeltProfile(spec Spec) string {
 	var b strings.Builder
 	b.WriteString("(version 1)\n(allow default)\n(deny file-write*)\n(allow file-write*")
@@ -32,7 +50,7 @@ func seatbeltProfile(spec Spec) string {
 	// Regexes, not subpath: subpath compares literally, and on a
 	// case-insensitive filesystem ~/.SSH/id_rsa opens the real ~/.ssh.
 	for _, d := range spec.DenyDirs {
-		fmt.Fprintf(&b, "(deny file-read* file-write* (regex #\"^%s(/|$)\"))\n", ciRegex(d))
+		fmt.Fprintf(&b, "(deny file-read* file-write* (regex #\"^%s%s(/|$)\"))\n", dataVolume, ciRegex(d))
 	}
 	for _, p := range spec.Patterns {
 		fmt.Fprintf(&b, "(deny file-read* file-write* (regex #\"%s\"))\n", globToSBPL(spec.Root, p))
@@ -74,18 +92,45 @@ func ciRegex(path string) string {
 }
 
 func ciChar(r rune) string {
-	switch {
-	case r == '"' || unicode.IsControl(r):
+	if r == '"' || unicode.IsControl(r) {
 		return anySegChar
-	case r < unicode.MaxASCII && unicode.IsLetter(r):
-		return "[" + string(unicode.ToLower(r)) + string(unicode.ToUpper(r)) + "]"
-	case unicode.ToLower(r) != unicode.ToUpper(r):
-		// The engine matches bytes, so a multi-byte letter cannot go in a
-		// bracket class; an alternation keeps each spelling whole.
-		return "(" + regexp.QuoteMeta(string(unicode.ToLower(r))) + "|" + regexp.QuoteMeta(string(unicode.ToUpper(r))) + ")"
 	}
-	return regexp.QuoteMeta(string(r))
+	folds := caseFolds(r)
+	switch {
+	case len(folds) == 1:
+		return regexp.QuoteMeta(string(r))
+	case !slices.ContainsFunc(folds, isMultiByte):
+		return "[" + string(folds) + "]"
+	}
+	// The engine matches bytes, so a multi-byte rune cannot go in a bracket
+	// class; an alternation keeps each spelling whole.
+	alts := make([]string, len(folds))
+	for i, f := range folds {
+		alts[i] = regexp.QuoteMeta(string(f))
+	}
+	return "(" + strings.Join(alts, "|") + ")"
 }
+
+// caseFolds is every rune case-insensitive APFS treats as r: its lower and
+// upper case first, then the rest of its Unicode fold orbit, such as
+// U+017F (long s) for s and U+212A (Kelvin sign) for k.
+func caseFolds(r rune) []rune {
+	out := []rune{unicode.ToLower(r)}
+	out = appendRune(out, unicode.ToUpper(r))
+	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+		out = appendRune(out, f)
+	}
+	return appendRune(out, r)
+}
+
+func appendRune(rs []rune, r rune) []rune {
+	if slices.Contains(rs, r) {
+		return rs
+	}
+	return append(rs, r)
+}
+
+func isMultiByte(r rune) bool { return r > unicode.MaxASCII }
 
 // globToSBPL translates a project-relative doublestar deny pattern into an
 // anchored, case-insensitive regex over absolute paths under root, matching
@@ -94,7 +139,7 @@ func ciChar(r rune) string {
 // character, so the sandbox hides more than the file tools, never less.
 func globToSBPL(root, pattern string) string {
 	var b strings.Builder
-	b.WriteString("^" + ciRegex(strings.TrimSuffix(root, "/")))
+	b.WriteString("^" + dataVolume + ciRegex(strings.TrimSuffix(root, "/")))
 	for _, seg := range splitSegments(pattern) {
 		if seg == "**" {
 			b.WriteString("(/.*)?")
@@ -146,7 +191,7 @@ func globSegment(s string) string {
 			}
 			b.WriteString(anySegChar + "*")
 		case '?':
-			b.WriteString(anySegChar)
+			b.WriteString(globOneChar)
 		case '[':
 			class, n := globClass(rs[i:])
 			b.WriteString(class)
@@ -163,8 +208,9 @@ func globSegment(s string) string {
 }
 
 // globClass translates the class at the start of rs, returning the regex
-// and the runes consumed. Only letters, digits and their ranges translate
-// exactly; anything else widens to any segment character.
+// and the runes consumed. Only ASCII letters, digits and their ranges
+// translate exactly (with every case fold, multi-byte ones as alternatives);
+// anything else widens to any segment characters.
 func globClass(rs []rune) (string, int) {
 	end := slices.Index(rs[1:], ']') + 1
 	if end <= 0 {
@@ -176,29 +222,46 @@ func globClass(rs []rune) (string, int) {
 		body = body[1:]
 	}
 	if end == 1 || len(body) == 0 {
-		return anySegChar, end + 1
+		return globOneChar, end + 1
 	}
 	var set strings.Builder
+	var wide []string
 	for i := 0; i < len(body); i++ {
 		lo := body[i]
 		if !isClassRune(lo) {
-			return anySegChar, end + 1
+			return globOneChar, end + 1
 		}
 		hi := lo
 		if i+2 < len(body) && body[i+1] == '-' {
 			hi = body[i+2]
 			if !isClassRune(hi) || hi < lo || unicode.IsDigit(lo) != unicode.IsDigit(hi) {
-				return anySegChar, end + 1
+				return globOneChar, end + 1
 			}
 			i += 2
 		}
 		set.WriteString(classRange(unicode.ToLower(lo), unicode.ToLower(hi)))
 		set.WriteString(classRange(unicode.ToUpper(lo), unicode.ToUpper(hi)))
+		wide = appendMultiByteFolds(wide, lo, hi)
 	}
 	if neg {
-		return "[^/" + set.String() + "]", end + 1
+		return "[^/" + set.String() + "]+", end + 1
 	}
-	return "[" + set.String() + "]", end + 1
+	if len(wide) == 0 {
+		return "[" + set.String() + "]", end + 1
+	}
+	return "([" + set.String() + "]|" + strings.Join(wide, "|") + ")", end + 1
+}
+
+// appendMultiByteFolds adds the multi-byte case folds of the runes lo..hi.
+func appendMultiByteFolds(wide []string, lo, hi rune) []string {
+	for r := lo; r <= hi; r++ {
+		for _, f := range caseFolds(r) {
+			if q := regexp.QuoteMeta(string(f)); isMultiByte(f) && !slices.Contains(wide, q) {
+				wide = append(wide, q)
+			}
+		}
+	}
+	return wide
 }
 
 func isClassRune(r rune) bool {
@@ -213,7 +276,8 @@ func classRange(lo, hi rune) string {
 }
 
 // globBraces translates the {a,b} group at the start of rs, returning the
-// regex and the runes consumed.
+// regex and the runes consumed. An alternative holding ** may span
+// folders, so it widens to anything rather than stopping at a slash.
 func globBraces(rs []rune) (string, int) {
 	depth, start := 0, 1
 	var alts []string
@@ -225,16 +289,23 @@ func globBraces(rs []rune) (string, int) {
 			depth++
 		case ',':
 			if depth == 1 {
-				alts = append(alts, globSegment(string(rs[start:i])))
+				alts = append(alts, braceAlt(rs[start:i]))
 				start = i + 1
 			}
 		case '}':
 			depth--
 			if depth == 0 {
-				alts = append(alts, globSegment(string(rs[start:i])))
+				alts = append(alts, braceAlt(rs[start:i]))
 				return "(" + strings.Join(alts, "|") + ")", i + 1
 			}
 		}
 	}
 	return ciChar('{'), 1
+}
+
+func braceAlt(rs []rune) string {
+	if strings.Contains(string(rs), "**") {
+		return ".*"
+	}
+	return globSegment(string(rs))
 }

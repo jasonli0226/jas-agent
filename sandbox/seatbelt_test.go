@@ -120,7 +120,7 @@ func TestSeatbeltProfile_RootInsideDenyDirStaysHidden(t *testing.T) {
 	}
 	p := seatbeltProfile(spec)
 	allow := strings.Index(p, `(subpath "/h/.jas/proj")`)
-	deny := strings.Index(p, `(deny file-read* file-write* (regex #"^`+ciRegex("/h/.jas"))
+	deny := strings.Index(p, `(deny file-read* file-write* (regex #"^`+dataVolume+ciRegex("/h/.jas"))
 	if allow < 0 || deny < 0 || deny < allow {
 		t.Fatalf("deny folder rule must follow the root grant:\n%s", p)
 	}
@@ -267,5 +267,63 @@ func TestSeatbeltArgs(t *testing.T) {
 	args := seatbeltArgs("/bin/sh", []string{"sh", "-c", "echo hi"}, "(version 1)")
 	if !slices.Equal(args, []string{sandboxExec, "-p", "(version 1)", "/bin/sh", "-c", "echo hi"}) {
 		t.Fatalf("args %q", args)
+	}
+}
+
+// /System/Volumes/Data is a firmlink to the data volume: the same files
+// under a spelling EvalSymlinks never produces.
+func TestSeatbeltProfile_DenyCoversFirmlinkSpelling(t *testing.T) {
+	spec := Spec{
+		Root:     "/Users/me/proj",
+		Writable: []string{"/Users/me/proj"},
+		DenyDirs: []string{"/Users/me/.ssh"},
+		Patterns: []string{".env*"},
+	}
+	res := sbplRegexes(t, seatbeltProfile(spec))
+	for _, s := range []string{
+		"/System/Volumes/Data/Users/me/.ssh/id_rsa",
+		"/system/volumes/data/Users/me/.SSH",
+		"/System/Volumes/Data/Users/me/proj/.env",
+		"/Users/me/.ssh/id_rsa",
+	} {
+		if !anyMatch(res, s) {
+			t.Errorf("%s not denied", s)
+		}
+	}
+	if anyMatch(res, "/System/Volumes/Data/Users/me/proj/main.go") {
+		t.Error("ordinary project file denied")
+	}
+}
+
+// Case-insensitive APFS folds ſ (U+017F) to s and K (U+212A) to k.
+func TestCIRegex_UnicodeFoldsToASCII(t *testing.T) {
+	re := regexp.MustCompile("^" + ciRegex("/h/.ssh/k") + "$")
+	for _, s := range []string{"/h/.ſſh/k", "/h/.sſH/K", "/h/.SSH/K"} {
+		if !re.MatchString(s) {
+			t.Errorf("%q does not match", s)
+		}
+	}
+	res := sbplRegexes(t, seatbeltProfile(Spec{Root: "/r", DenyDirs: []string{"/h/.ssh"}, Patterns: []string{"**/*.pem", "[j-l]ey"}}))
+	for _, s := range []string{"/h/.ſſh/id", "/r/a/x.pem", "/r/Key", "/r/Key"} {
+		if !anyMatch(res, s) {
+			t.Errorf("%q not denied", s)
+		}
+	}
+	// The SBPL engine matches bytes: a multi-byte rune must never sit in a
+	// bracket class.
+	multiInClass := regexp.MustCompile(`\[[^\]]*[^\x00-\x7f]`)
+	for _, s := range []string{ciRegex("Kſsé"), globToSBPL("/r", "[j-l]ey"), globToSBPL("/r", "[s]")} {
+		if multiInClass.MatchString(s) {
+			t.Errorf("multi-byte rune in a bracket class: %s", s)
+		}
+	}
+}
+
+func TestGlobToSBPL_DoubleStarInBraces(t *testing.T) {
+	re := regexp.MustCompile(globToSBPL("/r", "{**/x,y}"))
+	for _, s := range []string{"/r/a/b/x", "/r/x", "/r/y"} {
+		if !re.MatchString(s) {
+			t.Errorf("%s not matched (%s)", s, re)
+		}
 	}
 }

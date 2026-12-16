@@ -48,15 +48,30 @@ func newSeatbeltTree(t *testing.T) seatbeltTree {
 	return tr
 }
 
-func runSeatbelt(t *testing.T, ctx context.Context, spec Spec, command string) (string, error) {
-	t.Helper()
+// seatbeltCmd builds command as tools.RunShellIn does: its own process
+// group, killed as a group on cancel, then wrapped.
+func seatbeltCmd(ctx context.Context, spec Spec, command string) (*exec.Cmd, error) {
 	cmd := exec.CommandContext(ctx, "sh", "-c", command)
 	cmd.Dir = spec.Root
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	assert.NoErr(t, newSeatbelt().Wrap(cmd, spec))
+	return cmd, newSeatbelt().Wrap(cmd, spec)
+}
+
+func runSeatbelt(t *testing.T, ctx context.Context, spec Spec, command string) (string, error) {
+	t.Helper()
+	cmd, err := seatbeltCmd(ctx, spec, command)
+	assert.NoErr(t, err)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+func wantHidden(t *testing.T, spec Spec, command string) {
+	t.Helper()
+	out, err := runSeatbelt(t, context.Background(), spec, command)
+	if strings.Contains(out, "secret") {
+		t.Errorf("%s exposed the secret: %v %q", command, err, out)
+	}
 }
 
 func TestSeatbelt_BlocksWriteOutsideRoot(t *testing.T) {
@@ -73,7 +88,7 @@ func TestSeatbelt_BlocksWriteOutsideRoot(t *testing.T) {
 
 func TestSeatbelt_HidesSSHAnyCase(t *testing.T) {
 	tr := newSeatbeltTree(t)
-	for _, p := range []string{".ssh/k", ".SSH/k", ".sSh/k"} {
+	for _, p := range []string{".ssh/k", ".SSH/k", ".sSh/k", ".ſſh/k"} {
 		out, err := runSeatbelt(t, context.Background(), tr.spec, "cat '"+filepath.Join(tr.home, p)+"'")
 		if err == nil || strings.Contains(out, "secret") {
 			t.Errorf("read %s: %v %q", p, err, out)
@@ -85,6 +100,25 @@ func TestSeatbelt_HidesSSHAnyCase(t *testing.T) {
 			t.Errorf("read %s: %v %q", p, err, out)
 		}
 	}
+}
+
+func TestSeatbelt_HidesFirmlinkSpelling(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	key := "/System/Volumes/Data" + filepath.Join(tr.home, ".ssh", "k")
+	if _, err := os.ReadFile(key); err != nil {
+		t.Skipf("no firmlink spelling here: %v", err)
+	}
+	wantHidden(t, tr.spec, "cat '"+key+"'")
+	wantHidden(t, tr.spec, "cat '/System/Volumes/Data"+filepath.Join(tr.root, ".env")+"'")
+}
+
+// Pins the hard-link gap the profile does not name a rule for: a link made
+// in the root to a file in a deny folder must not expose it.
+func TestSeatbelt_HardLinkIntoRootBlocked(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	key := filepath.Join(tr.home, ".ssh", "k")
+	wantHidden(t, tr.spec, "ln '"+key+"' k; cat k")
+	wantHidden(t, tr.spec, "cp -c '"+key+"' c; cat c")
 }
 
 func TestSeatbelt_WritesInRoot(t *testing.T) {
@@ -114,10 +148,13 @@ func TestSeatbelt_CancelKillsTree(t *testing.T) {
 	tr := newSeatbeltTree(t)
 	pidFile := filepath.Join(tr.root, "pid")
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cmd, err := seatbeltCmd(ctx, tr.spec, "sleep 60 & echo $! > pid; wait")
+	assert.NoErr(t, err)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = runSeatbelt(t, ctx, tr.spec, "sleep 60 & echo $! > pid; wait")
+		_ = cmd.Run()
 	}()
 	var pid int
 	deadline := time.Now().Add(10 * time.Second)
