@@ -1,0 +1,129 @@
+package sandbox
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+)
+
+type fakeBackend struct {
+	hides    Coverage
+	surfaces []string
+	wrapped  int
+}
+
+func (*fakeBackend) Name() string                 { return "fake" }
+func (b *fakeBackend) Hides() Coverage            { return b.hides }
+func (b *fakeBackend) Surfaces() []string         { return b.surfaces }
+func (*fakeBackend) Available() error             { return nil }
+func (b *fakeBackend) Wrap(*exec.Cmd, Spec) error { b.wrapped++; return nil }
+
+func eqList(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+var _ core.Sandboxer = (*Session)(nil)
+
+func TestWallNote_Markers(t *testing.T) {
+	spec := Spec{Root: "/proj", Writable: []string{"/proj", "/tmp", "/cache/x"}}
+	s := NewSession(LevelAuto, spec, &fakeBackend{hides: CoverHome}, "")
+	for _, out := range []string{
+		"mkdir: cannot create directory '/etc/x': Permission denied",
+		"cp: cannot open: Operation not permitted",
+		"touch: cannot touch '/usr/x': Read-only file system",
+	} {
+		note := s.WallNote(out)
+		if note == "" {
+			t.Fatalf("no note for %q", out)
+		}
+		for _, w := range spec.Writable {
+			assert.Contains(t, note, w)
+		}
+		if strings.Contains(note, core.PolicyRetryHint) {
+			t.Fatalf("note carries the policy retry hint: %q", note)
+		}
+	}
+	assert.Eq(t, s.WallNote("open x: file not found"), "")
+}
+
+func TestWallNote_NeverWithoutBackend(t *testing.T) {
+	s := NewSession(LevelAuto, Spec{Writable: []string{"/proj"}}, nil, "bwrap not installed")
+	assert.Eq(t, s.WallNote("Permission denied"), "")
+}
+
+func TestSessionEnv_KeepsOwnerValues(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "jas", "sandbox-cache", "abc")
+	s := NewSession(LevelAuto, Spec{Root: "/proj", CacheDir: cache}, &fakeBackend{}, "")
+	env := s.Env([]string{"PATH=/bin", "GOCACHE=/x"})
+
+	assert.Contains(t, strings.Join(env, "\n"), "GOCACHE=/x")
+	for _, kv := range []string{
+		"GOMODCACHE=" + filepath.Join(cache, "go-mod"),
+		"npm_config_cache=" + filepath.Join(cache, "npm"),
+		"YARN_CACHE_FOLDER=" + filepath.Join(cache, "yarn"),
+		"PIP_CACHE_DIR=" + filepath.Join(cache, "pip"),
+		"XDG_CACHE_HOME=" + filepath.Join(cache, "xdg"),
+		"PATH=/bin",
+	} {
+		if !slices.Contains(env, kv) {
+			t.Errorf("missing %q in %q", kv, env)
+		}
+	}
+	if slices.Contains(env, "GOCACHE="+filepath.Join(cache, "go-build")) {
+		t.Fatal("owner's GOCACHE overridden")
+	}
+	fi, err := os.Stat(cache)
+	assert.NoErr(t, err)
+	assert.Eq(t, fi.IsDir(), true)
+	if fi.Mode().Perm() != 0o700 {
+		t.Fatalf("cache dir mode %v, want 0700", fi.Mode().Perm())
+	}
+	env = s.Env(nil)
+	assert.Contains(t, strings.Join(env, "\n"), "GOCACHE="+filepath.Join(cache, "go-build"))
+}
+
+func TestSessionEnv_UnchangedWithoutBackend(t *testing.T) {
+	s := NewSession(LevelAuto, Spec{CacheDir: filepath.Join(t.TempDir(), "c")}, nil, "")
+	eqList(t, s.Env([]string{"PATH=/bin"}), "PATH=/bin")
+}
+
+func TestSessionWrap_NoBackendIsNoop(t *testing.T) {
+	cmd := exec.Command("sh", "-c", "true")
+	assert.NoErr(t, NewSession(LevelAuto, Spec{}, nil, "").Wrap(cmd))
+	eqList(t, cmd.Args, "sh", "-c", "true")
+
+	b := &fakeBackend{}
+	assert.NoErr(t, NewSession(LevelAuto, Spec{}, b, "").Wrap(cmd))
+	assert.Eq(t, b.wrapped, 1)
+}
+
+func TestSessionRecord(t *testing.T) {
+	spec := Spec{Writable: []string{"/proj", "/tmp"}}
+	b := &fakeBackend{hides: CoverHomeProject, surfaces: []string{"/dev (namespace)"}}
+	rec := NewSession(LevelStrict, spec, b, "n").Record()
+	assert.Eq(t, rec["level"], any("strict"))
+	assert.Eq(t, rec["backend"], any("fake"))
+	eqList(t, rec["hides"].([]string), "home", "project")
+	eqList(t, rec["writable"].([]string), "/proj", "/tmp", "/dev (namespace)")
+	assert.Eq(t, rec["note"], any("n"))
+
+	rec = NewSession(LevelAuto, spec, &fakeBackend{hides: CoverHome}, "").Record()
+	eqList(t, rec["hides"].([]string), "home")
+
+	rec = NewSession(LevelOff, Spec{}, nil, "").Record()
+	assert.Eq(t, rec["backend"], any("none"))
+	eqList(t, rec["hides"].([]string))
+	eqList(t, rec["writable"].([]string))
+	if rec["hides"].([]string) == nil || rec["writable"].([]string) == nil {
+		t.Fatal("record lists must be empty, not null, in JSON")
+	}
+}

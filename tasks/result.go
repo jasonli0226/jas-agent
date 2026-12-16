@@ -36,13 +36,27 @@ func pipefailHintFor(t Task, command string) string {
 	return pipefailHint
 }
 
+// resultHint is the header hint for a finished shell task: the sandbox's
+// wall note when a sandboxed command failed against the wall, else the
+// pipefail hint. The note reads the same log tail the result shows.
+func (m *Manager) resultHint(t Task, command string) string {
+	if m.policy.Sandbox != nil && t.Kind == kindShell && t.ExitCode != nil && *t.ExitCode != 0 {
+		if raw, _, err := readTail(t.LogPath, int64(m.policy.OutputLimit())); err == nil {
+			if note := m.policy.Sandbox.WallNote(string(raw)); note != "" {
+				return note
+			}
+		}
+	}
+	return pipefailHintFor(t, command)
+}
+
 // resultText is what Deliver hands the agent for a finished task: a header
 // line, the untrusted-data note, then the tail of its log (at most limit
 // bytes, redacted, sanitized) in a fence. redact runs on the raw label and
 // tail, before sanitizing and fitting, as the shell tool's output is
 // redacted before it is shown. hint, when not empty, is appended to the
-// header inline (the pipefail advisory; see pipefailHintFor — the command
-// line lives on the job, not the snapshot, so run computes it).
+// header inline (the wall note or the pipefail advisory; see resultHint —
+// the command line lives on the job, not the snapshot, so run computes it).
 //
 //	[background task #1 finished: shell `sleep 1; echo hi` · done · exit 0 · 1s]
 func resultText(t Task, limit int, redact func(string) string, hint string) string {

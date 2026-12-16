@@ -214,7 +214,7 @@ func RunCommand(ctx context.Context, p core.ExecPolicy, cmd string, timeout time
 
 	limit := p.OutputLimit()
 	out := &cappedBuffer{max: limit * captureFactor}
-	_, runErr := RunShell(tctx, p.Root, cmd, ShellEnv(p.Env), out)
+	_, runErr := RunShellIn(tctx, p.Root, cmd, ShellEnv(p.Env), out, p.Sandbox)
 	if ctx.Err() != nil {
 		return core.Result{}, fmt.Errorf("cancelled: %w", ctx.Err())
 	}
@@ -231,6 +231,11 @@ func RunCommand(ctx context.Context, p core.ExecPolicy, cmd string, timeout time
 	}
 	if exitErr != nil {
 		text += core.ExitStatusNote(exitErr.ExitCode())
+		if p.Sandbox != nil {
+			if note := p.Sandbox.WallNote(out.buf.String()); note != "" {
+				text += "\n" + note
+			}
+		}
 	}
 	return core.Result{Output: text}, nil
 }
@@ -240,7 +245,13 @@ func RunCommand(ctx context.Context, p core.ExecPolicy, cmd string, timeout time
 // exits or ctx ends, so grandchildren never outlive the call. It returns the
 // exit code (-1 when the command did not run to an exit), and an error that
 // is an *exec.ExitError for a non-zero exit, or why the command could not run.
+// It never sandboxes: it is the path for owner and scenario check commands.
 func RunShell(ctx context.Context, dir, cmdline string, env []string, out io.Writer) (int, error) {
+	return RunShellIn(ctx, dir, cmdline, env, out, nil)
+}
+
+// RunShellIn is RunShell confined by sb; a nil sb runs unsandboxed.
+func RunShellIn(ctx context.Context, dir, cmdline string, env []string, out io.Writer, sb core.Sandboxer) (int, error) {
 	// Own the pipe (instead of cmd.Stdout = writer) so Wait returns as soon as
 	// the shell exits, even when a background grandchild still holds the pipe.
 	pr, pw, err := os.Pipe()
@@ -259,6 +270,13 @@ func RunShell(ctx context.Context, dir, cmdline string, env []string, out io.Wri
 	cmd.Stdout = pw
 	cmd.Stderr = pw
 	cmd.WaitDelay = shellWaitDelay
+	if sb != nil {
+		cmd.Env = sb.Env(env)
+		if err := sb.Wrap(cmd); err != nil {
+			pw.Close()
+			return -1, fmt.Errorf("sandbox: %w", err)
+		}
+	}
 
 	copied := make(chan struct{})
 	go func() {

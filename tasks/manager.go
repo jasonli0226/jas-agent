@@ -287,7 +287,7 @@ func (m *Manager) openLog(j *job) (*logFile, error) {
 // holds the result for Deliver.
 func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 	defer close(j.done)
-	code, runErr := tools.RunShell(ctx, m.policy.Root, j.command, tools.ShellEnv(m.policy.Env), lf)
+	code, runErr := tools.RunShellIn(ctx, m.policy.Root, j.command, tools.ShellEnv(m.policy.Env), lf, m.policy.Sandbox)
 	lf.Close()
 	j.cancel()
 
@@ -295,7 +295,7 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 	t.State, t.ExitCode, t.StopReason, t.Outcome = finishState(code, runErr)
 	t.StopReason = m.stopReason(j, t.StopReason)
 	t.Ended = m.now()
-	text := resultText(t, m.policy.OutputLimit(), m.redact, pipefailHintFor(t, j.command))
+	text := resultText(t, m.policy.OutputLimit(), m.redact, m.resultHint(t, j.command))
 	// The state changes before task_finished is logged, so a UI rendering
 	// that event already sees the task as ended (Running, Get).
 	m.mu.Lock()

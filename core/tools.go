@@ -116,6 +116,9 @@ type ExecPolicy struct {
 	// Writes allows; nil protects nothing. It only adds to the deny floor.
 	// See ProtectedBy.
 	Protect []ProtectRule
+	// Sandbox confines the shell commands the model runs; nil runs them
+	// unsandboxed. Owner (!) and scenario check commands never use it.
+	Sandbox Sandboxer
 }
 
 // WriteRule restricts writable paths. A path matches a rule when it matches
