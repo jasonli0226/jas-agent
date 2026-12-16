@@ -1,0 +1,147 @@
+//go:build darwin
+
+package sandbox
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/jasonli0226/jas-agent/internal/assert"
+)
+
+type seatbeltTree struct {
+	home, root, outside string
+	spec                Spec
+}
+
+func newSeatbeltTree(t *testing.T) seatbeltTree {
+	t.Helper()
+	if err := newSeatbelt().Available(); err != nil {
+		t.Skipf("seatbelt unavailable: %v", err)
+	}
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	assert.NoErr(t, err)
+	tr := seatbeltTree{
+		home:    filepath.Join(tmp, "home"),
+		root:    filepath.Join(tmp, "home", "proj"),
+		outside: filepath.Join(tmp, "home", "outside"),
+	}
+	for _, d := range []string{tr.root, tr.outside, filepath.Join(tr.home, ".ssh")} {
+		assert.NoErr(t, os.MkdirAll(d, 0o755))
+	}
+	assert.NoErr(t, os.WriteFile(filepath.Join(tr.home, ".ssh", "k"), []byte("secret"), 0o600))
+	assert.NoErr(t, os.WriteFile(filepath.Join(tr.root, ".env"), []byte("secret"), 0o600))
+	tr.spec = Spec{
+		Root:     tr.root,
+		Writable: []string{tr.root},
+		DenyDirs: []string{filepath.Join(tr.home, ".ssh")},
+		Patterns: []string{".env*"},
+	}
+	return tr
+}
+
+func runSeatbelt(t *testing.T, ctx context.Context, spec Spec, command string) (string, error) {
+	t.Helper()
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd.Dir = spec.Root
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	assert.NoErr(t, newSeatbelt().Wrap(cmd, spec))
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func TestSeatbelt_BlocksWriteOutsideRoot(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	target := filepath.Join(tr.outside, "x")
+	out, err := runSeatbelt(t, context.Background(), tr.spec, "echo x > '"+target+"'")
+	if err == nil {
+		t.Fatalf("write outside the root succeeded: %s", out)
+	}
+	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("file outside the root exists: %v", err)
+	}
+}
+
+func TestSeatbelt_HidesSSHAnyCase(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	for _, p := range []string{".ssh/k", ".SSH/k", ".sSh/k"} {
+		out, err := runSeatbelt(t, context.Background(), tr.spec, "cat '"+filepath.Join(tr.home, p)+"'")
+		if err == nil || strings.Contains(out, "secret") {
+			t.Errorf("read %s: %v %q", p, err, out)
+		}
+	}
+	for _, p := range []string{".env", ".ENV"} {
+		out, err := runSeatbelt(t, context.Background(), tr.spec, "cat "+p)
+		if err == nil || strings.Contains(out, "secret") {
+			t.Errorf("read %s: %v %q", p, err, out)
+		}
+	}
+}
+
+func TestSeatbelt_WritesInRoot(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	out, err := runSeatbelt(t, context.Background(), tr.spec, "mkdir -p a/b && echo ok > a/b/f && cat a/b/f && echo x > /dev/null")
+	assert.NoErr(t, err)
+	assert.Contains(t, out, "ok")
+	got, err := os.ReadFile(filepath.Join(tr.root, "a", "b", "f"))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(got), "ok\n")
+}
+
+func TestSeatbelt_RootInsideDenyDirHidden(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	spec := Spec{Root: tr.root, Writable: []string{tr.root}, DenyDirs: []string{tr.home}, DenyInRoot: true}
+	target := filepath.Join(tr.root, "f")
+	out, err := runSeatbelt(t, context.Background(), spec, "echo x > '"+target+"'")
+	if err == nil {
+		t.Fatalf("write into a deny folder through the root grant succeeded: %s", out)
+	}
+	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("file in the deny folder exists: %v", err)
+	}
+}
+
+func TestSeatbelt_CancelKillsTree(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	pidFile := filepath.Join(tr.root, "pid")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = runSeatbelt(t, ctx, tr.spec, "sleep 60 & echo $! > pid; wait")
+	}()
+	var pid int
+	deadline := time.Now().Add(10 * time.Second)
+	for pid == 0 && time.Now().Before(deadline) {
+		if b, err := os.ReadFile(pidFile); err == nil && strings.HasSuffix(string(b), "\n") {
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if pid == 0 {
+		cancel()
+		t.Fatal("background child never started")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("command did not return after cancel")
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for syscall.Kill(pid, 0) == nil {
+		if time.Now().After(deadline) {
+			t.Fatalf("background child %d survived cancel", pid)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
