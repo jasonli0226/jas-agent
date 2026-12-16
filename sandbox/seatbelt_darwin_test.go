@@ -150,6 +150,38 @@ func TestSeatbelt_ParentsOfHiddenPathsUnrenamable(t *testing.T) {
 	wantHidden(t, spec, "cat .jas/sessions/s")
 }
 
+func TestSeatbelt_ParentDeniesSpareFiles(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	assert.NoErr(t, os.MkdirAll(filepath.Join(tr.root, "a", "q", "b"), 0o755))
+	spec := tr.spec
+	spec.Patterns = append(spec.Patterns, "a/*/b/**", "**/config/secret.json")
+
+	out, err := runSeatbelt(t, context.Background(), spec, "echo x > a/f && echo y > top.txt")
+	assert.NoErr(t, err)
+	assert.Eq(t, out, "")
+	if out, err := runSeatbelt(t, context.Background(), spec, "mv a a2"); err == nil {
+		t.Errorf("mv a a2 succeeded: %s", out)
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	out, err = runSeatbelt(t, context.Background(), spec, "git init -q && git config user.name x && git config user.name")
+	assert.NoErr(t, err)
+	assert.Eq(t, out, "x\n")
+}
+
+func TestSeatbelt_RootAncestorInGrantUnrenamable(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	spec := tr.spec
+	spec.Writable = append(spec.Writable, filepath.Dir(tr.home))
+	moved := filepath.Join(filepath.Dir(tr.home), "moved")
+	if out, err := runSeatbelt(t, context.Background(), spec, "mv '"+tr.home+"' '"+moved+"'"); err == nil {
+		t.Errorf("renaming the root's parent succeeded: %s", out)
+	}
+	_, err := os.Stat(tr.root)
+	assert.NoErr(t, err)
+}
+
 func TestSeatbelt_WrapRefusesInvalidPattern(t *testing.T) {
 	cmd := exec.Command("sh", "-c", "true")
 	err := newSeatbelt().Wrap(cmd, Spec{Root: "/r", Writable: []string{"/r"}, Patterns: []string{"[a"}})

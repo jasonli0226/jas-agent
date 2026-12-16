@@ -344,22 +344,29 @@ func TestGlobToSBPL_DoubleStarInBraces(t *testing.T) {
 	}
 }
 
-// writeOnlyDenies are the profile's exact-path write denies on parents of
-// hidden paths.
-func writeOnlyDenies(t *testing.T, profile string) []*regexp.Regexp {
+// dirWriteDenies are the regexes of the write-only deny rules. It fails the
+// test unless every one is scoped to directories: a parent deny that also
+// matched files would block ordinary writes (apps/README.md under apps/*/.env).
+func dirWriteDenies(t *testing.T, profile string) []*regexp.Regexp {
 	t.Helper()
 	var out []*regexp.Regexp
 	for _, line := range strings.Split(profile, "\n") {
-		if strings.HasPrefix(line, "(deny file-write* (regex") {
-			out = append(out, sbplRegexes(t, line)...)
+		if !strings.HasPrefix(line, "(deny file-write* (") {
+			continue
 		}
+		if !strings.HasPrefix(line, "(deny file-write* (require-all (regex #\"") ||
+			!strings.HasSuffix(line, "\") (vnode-type DIRECTORY)))") {
+			t.Errorf("write-only deny not scoped to directories: %s", line)
+			continue
+		}
+		out = append(out, sbplRegexes(t, line)...)
 	}
 	return out
 }
 
 // Renaming a parent of a hidden path would move it out from under the
-// path rules, so those parents (and the root) cannot be written as entries
-// while files inside them still can.
+// path rules, so those parent directories (and the root) cannot be written
+// as entries while files inside them still can.
 func TestSeatbeltProfile_ParentsOfHiddenPathsUnrenamable(t *testing.T) {
 	spec := Spec{
 		Root:     "/r",
@@ -368,17 +375,17 @@ func TestSeatbeltProfile_ParentsOfHiddenPathsUnrenamable(t *testing.T) {
 		Patterns: []string{".jas/sessions/**", "a/*/b/**", "**/*.pem", "{.env,config/secret.json}"},
 	}
 	p := seatbeltProfile(spec)
-	assert.Contains(t, p, `(deny file-write* (regex #"^`+dataVolume+ciRegex("/r/.jas")+`$"))`)
-	if strings.Index(p, "(deny file-write* (regex") < strings.Index(p, "(allow file-write*") {
+	assert.Contains(t, p, `(deny file-write* (require-all (regex #"^`+dataVolume+ciRegex("/r/.jas")+`$") (vnode-type DIRECTORY)))`)
+	if strings.Index(p, "(deny file-write* (require-all") < strings.Index(p, "(allow file-write*") {
 		t.Fatalf("parent denies must follow the write allow:\n%s", p)
 	}
-	res := writeOnlyDenies(t, p)
+	res := dirWriteDenies(t, p)
 	for _, s := range []string{
 		"/r", "/r/.jas", "/R/.JAS/Sessions", "/r/x", "/r/a", "/r/a/q", "/r/a/q/b", "/r/config",
 		"/System/Volumes/Data/r/.jas",
 	} {
 		if !anyMatch(res, s) {
-			t.Errorf("%s can be renamed", s)
+			t.Errorf("directory %s can be renamed", s)
 		}
 	}
 	for _, s := range []string{
@@ -388,6 +395,50 @@ func TestSeatbeltProfile_ParentsOfHiddenPathsUnrenamable(t *testing.T) {
 		if anyMatch(res, s) {
 			t.Errorf("%s write-denied", s)
 		}
+	}
+}
+
+// A parent deny regex can match a file path too (apps/* matches
+// apps/README.md), so only the directory filter keeps ordinary file writes
+// allowed; dirWriteDenies fails on any parent deny without it.
+func TestSeatbeltProfile_ParentDeniesSpareFiles(t *testing.T) {
+	spec := Spec{
+		Root:     "/r",
+		Writable: []string{"/r"},
+		Patterns: []string{"apps/*/.env", "*/secret.txt", "**/config/secret.json"},
+	}
+	res := dirWriteDenies(t, seatbeltProfile(spec))
+	for _, s := range []string{"/r/apps", "/r/apps/web", "/r/src", "/r/.git/config", "/r/a/b/config"} {
+		if !anyMatch(res, s) {
+			t.Errorf("directory %s can be renamed", s)
+		}
+	}
+}
+
+// A writable grant holding the root (a sandbox_writable parent, or the temp
+// dir) would let mv rename an ancestor of the root and move every regex
+// anchored at it; ancestors of deny folders inside a grant likewise.
+func TestSeatbeltProfile_GrantedAncestorsUnrenamable(t *testing.T) {
+	spec := Spec{
+		Root:     "/w/p/r",
+		Writable: []string{"/w/p/r", "/w", "/t"},
+		DenyDirs: []string{"/t/a/b"},
+		Patterns: []string{".env"},
+	}
+	res := dirWriteDenies(t, seatbeltProfile(spec))
+	for _, s := range []string{"/w/p/r", "/w/p", "/W/P", "/System/Volumes/Data/w/p", "/t/a"} {
+		if !anyMatch(res, s) {
+			t.Errorf("directory %s can be renamed", s)
+		}
+	}
+	for _, s := range []string{"/w", "/w/p2", "/w/p/x", "/t", "/t/a2", "/"} {
+		if anyMatch(res, s) {
+			t.Errorf("%s write-denied", s)
+		}
+	}
+	alone := dirWriteDenies(t, seatbeltProfile(Spec{Root: "/w/p/r", Writable: []string{"/w/p/r"}, Patterns: []string{".env"}}))
+	if anyMatch(alone, "/w/p") {
+		t.Error("/w/p denied without a grant holding it")
 	}
 }
 

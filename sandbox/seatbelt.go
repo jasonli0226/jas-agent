@@ -57,22 +57,32 @@ func seatbeltProfile(spec Spec) string {
 		fmt.Fprintf(&b, "(deny file-read* file-write* (regex #\"%s\"))\n", globToSBPL(spec.Root, p))
 	}
 	for _, re := range parentDenies(spec) {
-		fmt.Fprintf(&b, "(deny file-write* (regex #\"%s\"))\n", re)
+		b.WriteString(dirWriteDeny(re) + "\n")
 	}
 	return b.String()
 }
 
-// parentDenies are exact-path regexes for the root and every in-root
-// folder above a hidden path. Path rules match the current path, so
-// renaming such a folder (mv .jas .jas2) would move what it hides out from
-// under them; denying writes on the folder entry itself blocks the rename
-// while files inside it can still be created. A parent ending in a **
-// segment is skipped: it would match every folder below it, and renaming
-// one of those keeps what it hides matching the pattern.
+// dirWriteDeny denies writing a directory entry whose path matches re.
+// The directory filter matters: a parent regex such as apps/[^/]* also
+// matches files, and file-write* covers writing a file's data.
+func dirWriteDeny(re string) string {
+	return fmt.Sprintf("(deny file-write* (require-all (regex #\"%s\") (vnode-type DIRECTORY)))", re)
+}
+
+// parentDenies are exact-path regexes for the root, every in-root folder
+// above a hidden path, and every ancestor of the root or a deny folder that
+// lies inside a writable grant. Path rules match the current path, so
+// renaming such a folder (mv .jas .jas2, mv ~/projects ~/p2) would move
+// what it hides out from under them; denying writes on the folder entry
+// itself blocks the rename while files inside it can still be created. A
+// parent ending in a ** segment is skipped: it would match every folder
+// below it, and renaming one of those keeps what it hides matching the
+// pattern.
 func parentDenies(spec Spec) []string {
 	var out []string
 	root := spec.Root
 	for _, d := range spec.DenyDirs {
+		out = appendGrantedAncestors(out, spec.Writable, d)
 		if !within(root, d) {
 			continue
 		}
@@ -94,6 +104,22 @@ func parentDenies(spec Spec) []string {
 					out = appendNew(out, globToSBPL(root, strings.Join(segs[:i], "/")))
 				}
 			}
+		}
+	}
+	if slices.Contains(out, exactRegex(root)) {
+		out = appendGrantedAncestors(out, spec.Writable, root)
+	}
+	return out
+}
+
+// appendGrantedAncestors adds the ancestors of path that lie strictly
+// inside a writable grant: renaming one needs only write access to its
+// parent, which that grant gives. A grant itself is renamable only from
+// its own parent, so it is left out unless another grant holds it.
+func appendGrantedAncestors(out, writable []string, path string) []string {
+	for a := filepath.Dir(path); a != filepath.Dir(a); a = filepath.Dir(a) {
+		if slices.ContainsFunc(writable, func(w string) bool { return within(w, a) && !within(a, w) }) {
+			out = appendNew(out, exactRegex(a))
 		}
 	}
 	return out
