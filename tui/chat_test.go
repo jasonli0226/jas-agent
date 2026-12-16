@@ -230,12 +230,13 @@ func TestChat_BlankLineAboveInput(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t, fake.Turn{Text: "partial", Block: true}))
 	lines := strings.Split(c.view(), "\n")
 	assert.Eq(t, lines[0], "")
-	assert.Eq(t, strings.HasPrefix(lines[1], "›"), true)
+	assert.Eq(t, strings.HasPrefix(lines[1], "─"), true)
+	assert.Eq(t, strings.HasPrefix(lines[2], "›"), true)
 
 	c.submit("hi")
 	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(textMsg); return ok })
 	// The loader line belongs to the input area, under the blank line.
-	assert.Contains(t, c.view(), "● partial\n\n⠋ working… 0s\n›")
+	assert.Contains(t, c.view(), "● partial\n\n⠋ working… 0s\n"+strings.Repeat("─", defaultWidth)+"\n›")
 }
 
 func TestChat_SendStreamsAndPrints(t *testing.T) {
@@ -798,23 +799,36 @@ func TestChat_StreamingNoBlankFlash(t *testing.T) {
 	assert.NotContains(t, c.view(), "World")
 }
 
-// One rule sits between the input and the status line; a terminal under
-// ruleMinHeight rows drops it (#399).
-func TestChat_InputRuleAboveStatus(t *testing.T) {
+// Rules frame the input by terminal height (#399): both from
+// topRuleMinHeight rows (and when the height is unknown), only the one above
+// the status line from ruleMinHeight, none below that.
+func TestChat_InputRulesByHeight(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
-	lines := strings.Split(c.view(), "\n")
-	i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "› ") })
 	rule := strings.Repeat("─", defaultWidth)
-	assert.Eq(t, lines[i-1], "")
-	assert.Eq(t, strings.TrimRight(lines[i+1], " "), rule)
-	assert.Contains(t, lines[i+2], "· ") // status line under the rule
+	input := func() []string {
+		lines := strings.Split(c.view(), "\n")
+		i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "› ") })
+		return lines[i-1:]
+	}
+
+	for _, h := range []int{0, topRuleMinHeight} {
+		c.update(tea.WindowSizeMsg{Width: defaultWidth, Height: h})
+		got := input()
+		assert.Eq(t, strings.TrimRight(got[0], " "), rule)
+		assert.Eq(t, strings.TrimRight(got[2], " "), rule)
+		assert.Contains(t, got[3], "· ") // status line under the bottom rule
+	}
+
+	c.update(tea.WindowSizeMsg{Width: defaultWidth, Height: topRuleMinHeight - 1})
+	got := input()
+	assert.Eq(t, got[0], "")
+	assert.Eq(t, strings.TrimRight(got[2], " "), rule)
 	assert.Eq(t, strings.Count(c.view(), rule), 1)
 
 	c.update(tea.WindowSizeMsg{Width: defaultWidth, Height: ruleMinHeight - 1})
-	lines = strings.Split(c.view(), "\n")
-	i = slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "› ") })
+	got = input()
 	assert.NotContains(t, c.view(), rule)
-	assert.Contains(t, lines[i+1], "· ")
+	assert.Contains(t, got[2], "· ")
 }
 
 func TestChat_SlashMenuInsideRules(t *testing.T) {

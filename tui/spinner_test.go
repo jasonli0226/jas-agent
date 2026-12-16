@@ -101,9 +101,10 @@ func TestFormatElapsed(t *testing.T) {
 
 // The loader line sits directly above the input's top rule.
 func loaderAboveInput(view string) bool {
+	rule := strings.Repeat("─", defaultWidth)
 	lines := strings.Split(view, "\n")
 	for i, l := range lines {
-		if strings.HasPrefix(l, "⠋ working…") && i+1 < len(lines) && strings.HasPrefix(lines[i+1], "›") {
+		if strings.HasPrefix(l, "⠋ working…") && i+1 < len(lines) && lines[i+1] == rule {
 			return true
 		}
 	}

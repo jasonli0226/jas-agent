@@ -229,7 +229,7 @@ func (m *Model) View() tea.View {
 }
 
 // chromeView is the frame below the live region and expand panel: queued
-// rows, prompts, the input, a rule and the status line.
+// rows, prompts, the input between its rules, and the status line.
 func (m *Model) chromeView() string {
 	// A blank line keeps the input apart from the agent text above it.
 	parts := []string{""}
@@ -250,6 +250,9 @@ func (m *Model) chromeView() string {
 	}
 	if p := m.prompt(); p != "" {
 		parts = append(parts, p)
+	}
+	if m.height <= 0 || m.height >= topRuleMinHeight {
+		parts = append(parts, m.rule())
 	}
 	if m.picker != nil {
 		parts = append(parts, m.picker.view(m.width))
@@ -340,9 +343,14 @@ func (m *Model) prompt() string {
 
 // ruleMinHeight is the shortest terminal that still gets the rule between
 // the input and the status line; below it every row goes to content.
-const ruleMinHeight = 20
+// topRuleMinHeight is the shortest that also gets the rule above the input:
+// that row is only worth spending on a tall terminal (#399).
+const (
+	ruleMinHeight    = 20
+	topRuleMinHeight = 30
+)
 
-// rule is the dim horizontal line between the input and the status line.
+// rule is the dim horizontal line framing the input.
 func (m *Model) rule() string {
 	return dimStyle.Render(strings.Repeat("─", m.width))
 }
