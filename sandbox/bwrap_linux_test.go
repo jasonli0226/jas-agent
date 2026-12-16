@@ -1,0 +1,293 @@
+package sandbox
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/jasonli0226/jas-agent/internal/assert"
+)
+
+// secretBody is what every hidden file holds; error messages naming a
+// path such as secrets/a must not look like a leak.
+const secretBody = "s3kr1t-body"
+
+type bwrapTree struct {
+	home, root, outside string
+	spec                Spec
+	b                   *bwrap
+}
+
+func newBwrapTree(t *testing.T) bwrapTree {
+	t.Helper()
+	b := newBwrap()
+	if err := b.Available(); err != nil {
+		t.Skipf("bwrap unavailable: %v", err)
+	}
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	assert.NoErr(t, err)
+	tr := bwrapTree{
+		home:    filepath.Join(tmp, "home"),
+		root:    filepath.Join(tmp, "home", "proj"),
+		outside: filepath.Join(tmp, "home", "outside"),
+		b:       b,
+	}
+	for _, d := range []string{tr.root, tr.outside, filepath.Join(tr.home, ".ssh"), filepath.Join(tr.root, "secrets")} {
+		assert.NoErr(t, os.MkdirAll(d, 0o755))
+	}
+	for _, f := range []string{filepath.Join(tr.home, ".ssh", "k"), filepath.Join(tr.root, ".env"), filepath.Join(tr.root, "secrets", "a")} {
+		assert.NoErr(t, os.WriteFile(f, []byte(secretBody), 0o600))
+	}
+	tr.spec = Spec{
+		Root:     tr.root,
+		Writable: []string{tr.root},
+		DenyDirs: []string{filepath.Join(tr.home, ".ssh")},
+		Patterns: []string{".env*", "secrets/**", "**/secrets/**"},
+	}
+	return tr
+}
+
+// bwrapCmd builds command as tools.RunShellIn does: its own process group,
+// killed as a group on cancel, then wrapped.
+func (tr bwrapTree) cmd(ctx context.Context, spec Spec, command string) (*exec.Cmd, error) {
+	cmd := exec.CommandContext(ctx, "sh", "-c", command)
+	cmd.Dir = spec.Root
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	return cmd, tr.b.Wrap(cmd, spec)
+}
+
+func (tr bwrapTree) run(t *testing.T, command string) (string, error) {
+	t.Helper()
+	cmd, err := tr.cmd(context.Background(), tr.spec, command)
+	assert.NoErr(t, err)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (tr bwrapTree) wantHidden(t *testing.T, command string) {
+	t.Helper()
+	out, err := tr.run(t, command)
+	if strings.Contains(out, secretBody) {
+		t.Errorf("%s exposed the secret: %v %q", command, err, out)
+	}
+}
+
+func TestBwrap_BlocksWriteOutsideRoot(t *testing.T) {
+	tr := newBwrapTree(t)
+	target := filepath.Join(tr.outside, "x")
+	out, err := tr.run(t, "echo x > '"+target+"'")
+	if err == nil {
+		t.Fatalf("write outside the root succeeded: %s", out)
+	}
+	assert.Contains(t, out, "Read-only file system")
+	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("file outside the root exists: %v", err)
+	}
+}
+
+func TestBwrap_WritesInRoot(t *testing.T) {
+	tr := newBwrapTree(t)
+	out, err := tr.run(t, "mkdir -p a/b && echo ok > a/b/f && cat a/b/f && echo x > /dev/null")
+	assert.NoErr(t, err)
+	assert.Contains(t, out, "ok")
+	got, err := os.ReadFile(filepath.Join(tr.root, "a", "b", "f"))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(got), "ok\n")
+}
+
+func TestBwrap_HidesHomeAndProjectSecrets(t *testing.T) {
+	tr := newBwrapTree(t)
+	tr.wantHidden(t, "cat '"+filepath.Join(tr.home, ".ssh", "k")+"'")
+	tr.wantHidden(t, "cat .env")
+	tr.wantHidden(t, "cat secrets/a; ls secrets")
+
+	_, _ = tr.run(t, "echo x > .env")
+	got, err := os.ReadFile(filepath.Join(tr.root, ".env"))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(got), secretBody)
+
+	out, err := tr.run(t, "echo x > secrets/a")
+	if err == nil {
+		t.Fatalf("write into a hidden folder succeeded: %s", out)
+	}
+	assert.Contains(t, out, "Read-only file system")
+	got, err = os.ReadFile(filepath.Join(tr.root, "secrets", "a"))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(got), secretBody)
+
+	out, err = tr.run(t, "rm -f .env; mv .env moved")
+	if err == nil {
+		t.Fatalf("removing a hidden file succeeded: %s", out)
+	}
+	_, err = os.Stat(filepath.Join(tr.root, ".env"))
+	assert.NoErr(t, err)
+}
+
+// A hard link to a denied file must not expose it under a new name: the
+// hidden names are mounts, and link(2) does not cross mounts.
+func TestBwrap_HardLinkDoesNotExpose(t *testing.T) {
+	tr := newBwrapTree(t)
+	tr.wantHidden(t, "ln .env x && cat x")
+	tr.wantHidden(t, "ln '"+filepath.Join(tr.home, ".ssh", "k")+"' y && cat y")
+	tr.wantHidden(t, "ln secrets/a z && cat z")
+	for _, n := range []string{"x", "y", "z"} {
+		if _, err := os.Stat(filepath.Join(tr.root, n)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("link %s was created: %v", n, err)
+		}
+	}
+}
+
+func TestBwrap_SymlinkedDenyDirHidden(t *testing.T) {
+	tr := newBwrapTree(t)
+	link := filepath.Join(tr.home, ".ssh-link")
+	assert.NoErr(t, os.Symlink(filepath.Join(tr.home, ".ssh"), link))
+	tr.spec.DenyDirs = []string{link, filepath.Join(tr.home, ".ssh")}
+	tr.wantHidden(t, "cat '"+filepath.Join(link, "k")+"'")
+	tr.wantHidden(t, "cat '"+filepath.Join(tr.home, ".ssh", "k")+"'")
+}
+
+func TestBwrap_SymlinkToSecretHidden(t *testing.T) {
+	tr := newBwrapTree(t)
+	real := filepath.Join(tr.outside, "real.env")
+	assert.NoErr(t, os.WriteFile(real, []byte(secretBody), 0o600))
+	assert.NoErr(t, os.Remove(filepath.Join(tr.root, ".env")))
+	assert.NoErr(t, os.Symlink(real, filepath.Join(tr.root, ".env")))
+	tr.wantHidden(t, "cat .env")
+	tr.wantHidden(t, "cat '"+real+"'")
+}
+
+func TestBwrap_DenyDirInRootWins(t *testing.T) {
+	tr := newBwrapTree(t)
+	jas := filepath.Join(tr.root, ".jas-home")
+	assert.NoErr(t, os.MkdirAll(jas, 0o755))
+	assert.NoErr(t, os.WriteFile(filepath.Join(jas, "auth"), []byte(secretBody), 0o600))
+	tr.spec.DenyDirs = append(tr.spec.DenyDirs, jas)
+	tr.spec.DenyInRoot = true
+	tr.wantHidden(t, "cat .jas-home/auth")
+	out, err := tr.run(t, "echo forged > .jas-home/auth")
+	if err == nil {
+		t.Fatalf("write into the jas home succeeded: %s", out)
+	}
+}
+
+func TestBwrap_RootInsideDenyDirRefused(t *testing.T) {
+	tr := newBwrapTree(t)
+	spec := Spec{Root: tr.root, Writable: []string{tr.root}, DenyDirs: []string{tr.home}, DenyInRoot: true}
+	_, err := tr.cmd(context.Background(), spec, "true")
+	if err == nil || !strings.Contains(err.Error(), tr.home) {
+		t.Fatalf("want an error naming %s, got %v", tr.home, err)
+	}
+}
+
+func TestBwrap_ExitCodePassesThrough(t *testing.T) {
+	tr := newBwrapTree(t)
+	_, err := tr.run(t, "exit 7")
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) {
+		t.Fatalf("want an exit error, got %v", err)
+	}
+	assert.Eq(t, ee.ExitCode(), 7)
+}
+
+func TestBwrap_OddRootPath(t *testing.T) {
+	tr := newBwrapTree(t)
+	root := filepath.Join(tr.home, `my "proj" it's`)
+	assert.NoErr(t, os.MkdirAll(root, 0o755))
+	assert.NoErr(t, os.WriteFile(filepath.Join(root, ".env"), []byte(secretBody), 0o600))
+	tr.spec.Root, tr.spec.Writable = root, []string{root}
+	tr.wantHidden(t, "cat .env")
+	out, err := tr.run(t, "echo ok > 'a b' && cat 'a b'")
+	assert.NoErr(t, err)
+	assert.Contains(t, out, "ok")
+}
+
+func TestBwrap_PartialWalkIsSticky(t *testing.T) {
+	tr := newBwrapTree(t)
+	assert.Eq(t, tr.b.Partial(), false)
+	for i := range walkMaxEntries/1000 + 1 {
+		d := filepath.Join(tr.root, "many", strconv.Itoa(i))
+		assert.NoErr(t, os.MkdirAll(d, 0o755))
+		for j := range 1000 {
+			assert.NoErr(t, os.WriteFile(filepath.Join(d, strconv.Itoa(j)), nil, 0o600))
+		}
+	}
+	_, err := tr.run(t, "true")
+	assert.NoErr(t, err)
+	assert.Eq(t, tr.b.Partial(), true)
+	assert.NoErr(t, os.RemoveAll(filepath.Join(tr.root, "many")))
+	_, err = tr.run(t, "true")
+	assert.NoErr(t, err)
+	assert.Eq(t, tr.b.Partial(), true)
+}
+
+func TestBwrap_CancelKillsTree(t *testing.T) {
+	tr := newBwrapTree(t)
+	pidFile := filepath.Join(tr.root, "pid")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	cmd, err := tr.cmd(ctx, tr.spec, "sleep 60 & echo $! > pid; wait")
+	assert.NoErr(t, err)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = cmd.Run()
+	}()
+	var pid int
+	deadline := time.Now().Add(10 * time.Second)
+	for pid == 0 && time.Now().Before(deadline) {
+		if b, err := os.ReadFile(pidFile); err == nil && strings.HasSuffix(string(b), "\n") {
+			pid, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if pid == 0 {
+		cancel()
+		t.Fatal("background child never started")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("command did not return after cancel")
+	}
+	deadline = time.Now().Add(5 * time.Second)
+	for alive(pid) {
+		if time.Now().After(deadline) {
+			t.Fatalf("background child %d survived cancel", pid)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// alive reports whether pid runs and is not a zombie awaiting its reaper.
+func alive(pid int) bool {
+	if syscall.Kill(pid, 0) != nil {
+		return false
+	}
+	b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return false
+	}
+	_, rest, _ := strings.Cut(string(b), ") ")
+	return !strings.HasPrefix(rest, "Z")
+}
+
+func TestBwrap_ProbeErrorCarriesStderr(t *testing.T) {
+	bin, err := exec.LookPath("bwrap")
+	if err != nil {
+		t.Skip("bwrap not installed")
+	}
+	err = runProbe(bin, []string{"--bogus-flag"})
+	if err == nil {
+		t.Fatal("bogus probe succeeded")
+	}
+	assert.Contains(t, err.Error(), "bogus")
+}
