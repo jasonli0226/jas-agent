@@ -58,6 +58,8 @@ var Keys = []KeySpec{
 	{Name: "model", Validate: nonEmpty, Flag: true},
 	{Name: "base_url", Validate: validURL, Flag: true},
 	{Name: "approve", Default: DefaultApprove, Options: []string{"never", "shell", "mutating"}, Validate: oneOf("never", "shell", "mutating"), Flag: true},
+	{Name: "sandbox", Default: "off", Options: []string{"off", "auto", "required", "strict"}, Validate: oneOf("off", "auto", "required", "strict"), Flag: true},
+	{Name: "sandbox_writable", Validate: validWritableList},
 	{Name: "max_turns", Default: strconv.Itoa(DefaultMaxTurns), Validate: positiveInt, Flag: true},
 	{Name: "max_tool_output", Default: strconv.Itoa(DefaultMaxToolOutput), Validate: positiveInt},
 	{Name: "elide_at", Default: DefaultElideAt, Validate: fractionOpen},

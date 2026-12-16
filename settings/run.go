@@ -21,6 +21,8 @@ type Run struct {
 	API               string // the provider's wire protocol
 	Model, BaseURL    string
 	Approve           string
+	Sandbox           string   // off|auto|required|strict
+	SandboxWritable   []string // raw entries; ~/ and symlinks resolve when the sandbox spec is built
 	MaxTurns          int
 	MaxToolOutput     int
 	ElideAt           float64
@@ -108,6 +110,8 @@ func (e Effective) Build() (Run, error) {
 	r.Hints = e["hints"].Raw != "false"
 	r.PromptCache = cmp.Or(e["prompt_cache"].Raw, "auto")
 	r.ScenarioCheck = e["scenario_check"].Raw
+	r.Sandbox = cmp.Or(e["sandbox"].Raw, "off")
+	r.SandboxWritable = splitWritable(e["sandbox_writable"].Raw)
 	r.AutoContinue = cmp.Or(e["auto_continue_tasks"].Raw, "ask")
 	for _, p := range strings.Split(e["redact_skip_paths"].Raw, ",") {
 		if p = strings.TrimSpace(p); p != "" {

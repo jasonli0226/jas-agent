@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -91,6 +92,28 @@ func fractionOpen(s string) error {
 	f, err := strconv.ParseFloat(s, 64)
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || f <= 0 || f > 1 {
 		return fmt.Errorf("%q is not valid: want a number above 0 and at most 1", s)
+	}
+	return nil
+}
+
+// splitWritable splits an os.PathListSeparator list, dropping empty entries.
+func splitWritable(s string) []string {
+	var out []string
+	for _, p := range filepath.SplitList(s) {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// validWritableList checks shape only; the deny-folder check needs resolved
+// paths and happens when the sandbox spec is built.
+func validWritableList(s string) error {
+	for _, p := range splitWritable(s) {
+		if !filepath.IsAbs(p) && !strings.HasPrefix(p, "~/") {
+			return fmt.Errorf("sandbox_writable: %s: must be absolute or start with ~/", p)
+		}
 	}
 	return nil
 }

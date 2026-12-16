@@ -45,6 +45,7 @@ Each overrides its setting's env var and stored config for one run.
 | `--model M` | `model` (plain or `provider/model`) |
 | `--base-url U` | `base_url` |
 | `--approve L` | `approve`: `never` \| `shell` \| `mutating` |
+| `--sandbox L` | `sandbox`: `off` \| `auto` \| `required` \| `strict` |
 | `--max-turns N` | `max_turns` |
 | `--max-output-tokens N` | `max_output_tokens` |
 
@@ -644,6 +645,8 @@ or `--local` shows the file as written.
 | `model` | — | model id, plain or `provider/model` |
 | `base_url` | provider preset | endpoint of the default provider |
 | `approve` | `never` | `never` \| `shell` \| `mutating` |
+| `sandbox` | `off` | opt-in OS sandbox for the model's shell commands: `off` \| `auto` \| `required` \| `strict` |
+| `sandbox_writable` | — | extra writable paths for sandboxed shell commands, separated by the OS path-list separator (`:` on Unix); each absolute or starting with `~/` |
 | `max_turns` | 50 | model requests per user message before exit 4 |
 | `max_tool_output` | 32768 | bytes of tool output kept per call. Shell output is normalized first: ANSI escapes are stripped, `\r`-overwritten progress lines collapse to their final state, and runs of identical lines collapse to one line plus `[repeated N more times]`; output with none of these patterns is unchanged |
 | `elide_at` | 0.6 | fraction of the effective window (see `context_max_tokens`) at which old tool results are elided |
