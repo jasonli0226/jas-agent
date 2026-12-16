@@ -124,6 +124,40 @@ func TestSeatbelt_HardLinkIntoRootBlocked(t *testing.T) {
 	wantHidden(t, tr.spec, "cp -c .env y && cat y")
 }
 
+func TestSeatbelt_ParentsOfHiddenPathsUnrenamable(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	for _, d := range []string{".jas/sessions", "x/.jas"} {
+		assert.NoErr(t, os.MkdirAll(filepath.Join(tr.root, d), 0o755))
+	}
+	assert.NoErr(t, os.WriteFile(filepath.Join(tr.root, ".jas", "sessions", "s"), []byte("secret"), 0o600))
+	spec := tr.spec
+	spec.Patterns = append(spec.Patterns, ".jas/sessions/**")
+	spec.DenyDirs = append(spec.DenyDirs, filepath.Join(tr.root, "x", ".jas"))
+
+	for _, c := range []string{"mv .jas .jas2", "mv .jas/sessions .jas/s2", "mv x x2"} {
+		if out, err := runSeatbelt(t, context.Background(), spec, c); err == nil {
+			t.Errorf("%s succeeded: %s", c, out)
+		}
+	}
+	for _, d := range []string{".jas/sessions/s", "x/.jas"} {
+		if _, err := os.Stat(filepath.Join(tr.root, d)); err != nil {
+			t.Errorf("%s moved: %v", d, err)
+		}
+	}
+	out, err := runSeatbelt(t, context.Background(), spec, "touch .jas/ok && mkdir x/y")
+	assert.NoErr(t, err)
+	assert.Eq(t, out, "")
+	wantHidden(t, spec, "cat .jas/sessions/s")
+}
+
+func TestSeatbelt_WrapRefusesInvalidPattern(t *testing.T) {
+	cmd := exec.Command("sh", "-c", "true")
+	err := newSeatbelt().Wrap(cmd, Spec{Root: "/r", Writable: []string{"/r"}, Patterns: []string{"[a"}})
+	if err == nil || !strings.Contains(err.Error(), `"[a"`) {
+		t.Fatalf("err %v, want one naming the pattern", err)
+	}
+}
+
 func TestSeatbelt_WritesInRoot(t *testing.T) {
 	tr := newSeatbeltTree(t)
 	out, err := runSeatbelt(t, context.Background(), tr.spec, "mkdir -p a/b && echo ok > a/b/f && cat a/b/f && echo x > /dev/null")

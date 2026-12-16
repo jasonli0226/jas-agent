@@ -36,7 +36,7 @@ func (seatbelt) Wrap(cmd *exec.Cmd, spec Spec) error {
 	if len(cmd.Args) == 0 {
 		return errors.New("seatbelt: empty command")
 	}
-	if err := checkSBPLPaths(spec); err != nil {
+	if err := checkSeatbeltSpec(spec); err != nil {
 		return err
 	}
 	cmd.Args = seatbeltArgs(cmd.Path, cmd.Args, seatbeltProfile(spec))

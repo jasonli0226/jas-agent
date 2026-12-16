@@ -2,10 +2,13 @@ package sandbox
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/bmatcuk/doublestar/v4"
 )
 
 const sandboxExec = "/usr/bin/sandbox-exec"
@@ -53,7 +56,51 @@ func seatbeltProfile(spec Spec) string {
 	for _, p := range spec.Patterns {
 		fmt.Fprintf(&b, "(deny file-read* file-write* (regex #\"%s\"))\n", globToSBPL(spec.Root, p))
 	}
+	for _, re := range parentDenies(spec) {
+		fmt.Fprintf(&b, "(deny file-write* (regex #\"%s\"))\n", re)
+	}
 	return b.String()
+}
+
+// parentDenies are exact-path regexes for the root and every in-root
+// folder above a hidden path. Path rules match the current path, so
+// renaming such a folder (mv .jas .jas2) would move what it hides out from
+// under them; denying writes on the folder entry itself blocks the rename
+// while files inside it can still be created. A parent ending in a **
+// segment is skipped: it would match every folder below it, and renaming
+// one of those keeps what it hides matching the pattern.
+func parentDenies(spec Spec) []string {
+	var out []string
+	root := spec.Root
+	for _, d := range spec.DenyDirs {
+		if !within(root, d) {
+			continue
+		}
+		out = appendNew(out, exactRegex(root))
+		for a := filepath.Dir(d); within(root, a) && !within(a, root); a = filepath.Dir(a) {
+			out = appendNew(out, exactRegex(a))
+		}
+	}
+	for _, p := range spec.Patterns {
+		out = appendNew(out, exactRegex(root))
+		expanded, ok := expandSlashBraces(p)
+		if !ok {
+			expanded = []string{p}
+		}
+		for _, e := range expanded {
+			segs := splitSegments(e)
+			for i := 1; i < len(segs); i++ {
+				if segs[i-1] != globStar {
+					out = appendNew(out, globToSBPL(root, strings.Join(segs[:i], "/")))
+				}
+			}
+		}
+	}
+	return out
+}
+
+func exactRegex(path string) string {
+	return "^" + dataVolume + ciRegex(path) + "$"
 }
 
 // sbplString quotes s as an SBPL (Scheme) string literal.
@@ -61,13 +108,19 @@ func sbplString(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
-// checkSBPLPaths refuses writable paths with control characters: they would
-// sit raw in a profile string literal, and the grant is not worth the risk
-// of the reader taking it differently than written.
-func checkSBPLPaths(spec Spec) error {
+// checkSeatbeltSpec refuses writable paths with control characters, which
+// would sit raw in a profile string literal, and invalid deny patterns,
+// which doublestar never matches, so their regex would hide nothing the
+// file tools refuse.
+func checkSeatbeltSpec(spec Spec) error {
 	for _, w := range spec.Writable {
 		if strings.ContainsFunc(w, unicode.IsControl) {
 			return fmt.Errorf("seatbelt: writable path %q has a control character", w)
+		}
+	}
+	for _, p := range spec.Patterns {
+		if !doublestar.ValidatePattern(strings.ToLower(p)) {
+			return fmt.Errorf("seatbelt: deny pattern %q is not a valid pattern; it would hide nothing", p)
 		}
 	}
 	return nil

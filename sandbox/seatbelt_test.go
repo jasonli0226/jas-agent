@@ -343,3 +343,71 @@ func TestGlobToSBPL_DoubleStarInBraces(t *testing.T) {
 		}
 	}
 }
+
+// writeOnlyDenies are the profile's exact-path write denies on parents of
+// hidden paths.
+func writeOnlyDenies(t *testing.T, profile string) []*regexp.Regexp {
+	t.Helper()
+	var out []*regexp.Regexp
+	for _, line := range strings.Split(profile, "\n") {
+		if strings.HasPrefix(line, "(deny file-write* (regex") {
+			out = append(out, sbplRegexes(t, line)...)
+		}
+	}
+	return out
+}
+
+// Renaming a parent of a hidden path would move it out from under the
+// path rules, so those parents (and the root) cannot be written as entries
+// while files inside them still can.
+func TestSeatbeltProfile_ParentsOfHiddenPathsUnrenamable(t *testing.T) {
+	spec := Spec{
+		Root:     "/r",
+		Writable: []string{"/r", "/tmp"},
+		DenyDirs: []string{"/r/x/.jas", "/h/.ssh"},
+		Patterns: []string{".jas/sessions/**", "a/*/b/**", "**/*.pem", "{.env,config/secret.json}"},
+	}
+	p := seatbeltProfile(spec)
+	assert.Contains(t, p, `(deny file-write* (regex #"^`+dataVolume+ciRegex("/r/.jas")+`$"))`)
+	if strings.Index(p, "(deny file-write* (regex") < strings.Index(p, "(allow file-write*") {
+		t.Fatalf("parent denies must follow the write allow:\n%s", p)
+	}
+	res := writeOnlyDenies(t, p)
+	for _, s := range []string{
+		"/r", "/r/.jas", "/R/.JAS/Sessions", "/r/x", "/r/a", "/r/a/q", "/r/a/q/b", "/r/config",
+		"/System/Volumes/Data/r/.jas",
+	} {
+		if !anyMatch(res, s) {
+			t.Errorf("%s can be renamed", s)
+		}
+	}
+	for _, s := range []string{
+		"/r/.jas/new-file", "/r/.jas2", "/r/x/y", "/r/a/q/c", "/r/a/q/b2", "/r/src", "/r/k.pem",
+		"/h", "/r/config/other", "/tmp",
+	} {
+		if anyMatch(res, s) {
+			t.Errorf("%s write-denied", s)
+		}
+	}
+}
+
+func TestGlobToSBPL_SlashInBraces(t *testing.T) {
+	const pat = "{.env,config/secret.json}"
+	re := regexp.MustCompile(globToSBPL("/r", pat))
+	for _, rel := range []string{".env", "config/secret.json", "CONFIG/Secret.JSON", "config", "config/x", "a/.env", ".env/x"} {
+		want, err := doublestar.Match(pat, strings.ToLower(rel))
+		assert.NoErr(t, err)
+		if got := re.MatchString("/r/" + rel); got != want {
+			t.Errorf("%q: regex %v, doublestar %v (%s)", rel, got, want, re)
+		}
+	}
+}
+
+func TestCheckSeatbeltSpec_InvalidPattern(t *testing.T) {
+	err := checkSeatbeltSpec(Spec{Root: "/r", Writable: []string{"/r"}, Patterns: []string{".env*", "[a"}})
+	if err == nil {
+		t.Fatal("invalid pattern accepted")
+	}
+	assert.Contains(t, err.Error(), `"[a"`)
+	assert.NoErr(t, checkSeatbeltSpec(Spec{Root: "/r", Writable: []string{"/r"}, Patterns: []string{".env*", "{a,b/c}"}}))
+}
