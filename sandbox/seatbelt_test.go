@@ -462,3 +462,35 @@ func TestCheckSeatbeltSpec_InvalidPattern(t *testing.T) {
 	assert.Contains(t, err.Error(), `"[a"`)
 	assert.NoErr(t, checkSeatbeltSpec(Spec{Root: "/r", Writable: []string{"/r"}, Patterns: []string{".env*", "{a,b/c}"}}))
 }
+
+// UNIX socket connects are denied except under the root and the private
+// temp folder, so a command cannot ask launchd's agents, ssh-agent or a
+// tmux server to act for it; AppleEvents and the service launchers are
+// denied outright. The socket allow comes after its deny (last match wins)
+// and before the file rules, so it never follows a file deny.
+func TestSeatbeltProfile_ContainsIPC(t *testing.T) {
+	spec := Spec{Root: "/proj", TempDir: "/cache/jas/sandbox-tmp/x", Writable: []string{"/proj", "/cache/jas/sandbox-tmp/x"}}
+	p := seatbeltProfile(spec)
+	readSBPL(t, p)
+	deny := strings.Index(p, "(deny network-outbound (remote unix-socket))")
+	allow := strings.Index(p, `(allow network-outbound (subpath "/proj") (subpath "/cache/jas/sandbox-tmp/x"))`)
+	files := strings.Index(p, "(deny file-write*)")
+	if deny < 0 || allow < deny || files < allow {
+		t.Fatalf("socket rules missing or out of order:\n%s", p)
+	}
+	assert.Contains(t, p, "(deny appleevent-send)")
+	assert.Contains(t, p, `(deny process-exec (literal "/bin/launchctl") (literal "/usr/bin/osascript") (literal "/usr/bin/open"))`)
+
+	p = seatbeltProfile(Spec{Root: "/proj", Writable: []string{"/proj"}})
+	assert.Contains(t, p, `(allow network-outbound (subpath "/proj"))`)
+}
+
+// The probe carries every filter form the IPC rules use: sandbox-exec
+// rejects a whole profile over one form it does not know.
+func TestSeatbeltProbe_CarriesIPCForms(t *testing.T) {
+	p := seatbeltProbeProfile()
+	readSBPL(t, p)
+	for _, want := range []string{"(remote unix-socket)", "(allow network-outbound (subpath ", "(deny appleevent-send)", "(deny process-exec (literal ", "(vnode-type DIRECTORY)"} {
+		assert.Contains(t, p, want)
+	}
+}

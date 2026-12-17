@@ -10,19 +10,44 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 )
 
-// bwrapSurfaces are the writable mounts bwrap makes on its own; both are
+// bwrapSurfaces are the writable mounts bwrap makes on its own; all are
 // fresh, discarded with the namespace and reach no host file.
-var bwrapSurfaces = []string{"/dev (namespace)", "/proc (namespace)"}
+var bwrapSurfaces = []string{"/dev (namespace)", "/proc (namespace)", "/tmp (namespace)"}
+
+// sharedTemp is hidden behind an empty tmpfs: other programs' sockets live
+// there (tmux, X11, ssh-agent), and a command that reaches tmux's server
+// runs commands outside the sandbox.
+const sharedTemp = "/tmp"
+
+// bwrapHost is what bwrapArgs needs from the machine beyond the spec.
+type bwrapHost struct {
+	// runUser is /run/user/<uid> when it exists: the D-Bus session bus
+	// and agent sockets live there, so it is hidden like /tmp.
+	runUser string
+	// helper is the jas binary that applies the Landlock signal and
+	// abstract-socket scopes inside the namespace, "" when this kernel
+	// lacks them; sh is the absolute shell it execs.
+	helper, sh string
+}
 
 // bwrapArgs is the bwrap argv (without the program name) that runs command
-// under spec. Mount order is the security invariant: writable binds, then
-// the self-binds of the hidden targets' parents in the root, then the deny
-// mounts, so a deny folder or file inside the root still wins over the
-// root's read-write bind. Writable paths and deny folders
-// missing on disk are skipped: bwrap fails on a missing bind source, and a
-// missing folder has nothing to hide.
-func bwrapArgs(spec Spec, matches []denyMatch, command string) []string {
-	args := []string{"--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"}
+// under spec. Mount order is the security invariant: the empty /tmp and
+// runtime-dir tmpfs first, so a root or writable path under them is
+// re-exposed by its own bind; then writable binds, then the self-binds of
+// the hidden targets' parents in the root, then the deny mounts, so a deny
+// folder or file inside the root still wins over the root's read-write
+// bind. Writable paths and deny folders missing on disk are skipped: bwrap
+// fails on a missing bind source, and a missing folder has nothing to hide.
+func bwrapArgs(spec Spec, matches []denyMatch, h bwrapHost, command string) []string {
+	args := []string{"--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", sharedTemp}
+	hidden := []string{sharedTemp}
+	if h.runUser != "" {
+		args = append(args, "--tmpfs", h.runUser)
+		hidden = append(hidden, h.runUser)
+	}
+	if h.helper != "" && insideAny(hidden, h.helper) {
+		args = append(args, "--ro-bind", h.helper, h.helper)
+	}
 	for _, w := range spec.Writable {
 		if _, err := os.Stat(w); err == nil {
 			args = append(args, "--bind", w, w)
@@ -43,7 +68,13 @@ func bwrapArgs(spec Spec, matches []denyMatch, command string) []string {
 	// jas's process group, so --unshare-pid makes the group kill still
 	// reach it: bwrap stays in the group, and when it dies its namespace's
 	// init dies (--die-with-parent) and the kernel kills the whole namespace.
-	return append(args, "--new-session", "--unshare-pid", "--die-with-parent", "--", "sh", "-c", command)
+	args = append(args, "--new-session", "--unshare-pid", "--die-with-parent", "--")
+	// The network namespace is shared, so abstract sockets (X11) outside
+	// the sandbox stay reachable unless the helper scopes them.
+	if h.helper != "" {
+		args = append(args, h.helper, helperArg, scopeOnlyArg, "--", h.sh)
+	}
+	return append(args, "sh", "-c", command)
 }
 
 // hideTargets splits the existing deny folders and the walk's matches into

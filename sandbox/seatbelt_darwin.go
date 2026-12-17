@@ -20,15 +20,17 @@ func (seatbelt) Name() string       { return "seatbelt" }
 func (seatbelt) Hides() Coverage    { return CoverHomeProject }
 func (seatbelt) Surfaces() []string { return slices.Clone(seatbeltSurfaces) }
 
+// ContainsIPC is a property of every profile: seatbeltIPCRules denies
+// UNIX socket connects outside the root and temp folder, AppleEvents and
+// the host's service launchers.
+func (seatbelt) ContainsIPC() bool { return true }
+func (seatbelt) Limits() []string  { return nil }
+
 func (seatbelt) Available() error {
 	if _, err := os.Stat(sandboxExec); err != nil {
 		return fmt.Errorf("%s not found: %w", sandboxExec, err)
 	}
-	// The probe carries a directory-scoped rule like every profile's parent
-	// denies: sandbox-exec rejects a profile with a filter it does not know,
-	// and that should surface here, not as every command failing.
-	probe := "(version 1)(allow default)" + dirWriteDeny("^/jas-seatbelt-probe$")
-	if out, err := exec.Command(sandboxExec, "-p", probe, "/usr/bin/true").CombinedOutput(); err != nil {
+	if out, err := exec.Command(sandboxExec, "-p", seatbeltProbeProfile(), "/usr/bin/true").CombinedOutput(); err != nil {
 		return fmt.Errorf("%s does not run: %w: %s", sandboxExec, err, out)
 	}
 	return nil

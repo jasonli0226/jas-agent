@@ -56,6 +56,12 @@ func (l *landlock) Limits() []string {
 	return landlockLimits(l.abi)
 }
 
+// ContainsIPC needs ABI 9: below it pathname UNIX sockets outside the
+// root (the D-Bus session bus, ssh-agent) stay reachable.
+func (l *landlock) ContainsIPC() bool {
+	return l.Available() == nil && l.abi >= landlockUnixABI
+}
+
 // landlockLimits names what the helper cannot enforce below each ABI: the
 // helper still confines reads and writes, so these are warnings, not
 // reasons to refuse.
@@ -67,10 +73,10 @@ func landlockLimits(abi int) []string {
 	if abi < 5 {
 		out = append(out, "kernel lacks Landlock ABI 5; terminal ioctls not restricted")
 	}
-	if abi < 6 {
+	if abi < landlockScopeABI {
 		out = append(out, "kernel lacks Landlock ABI 6; commands can signal processes and reach abstract sockets (X11) outside the sandbox")
 	}
-	if abi < 9 {
+	if abi < landlockUnixABI {
 		out = append(out, "pathname UNIX sockets (D-Bus session bus, ssh-agent) are reachable; a command can reach services outside the sandbox")
 	}
 	if abi >= 5 {
@@ -104,9 +110,9 @@ func wrapLandlock(cmd *exec.Cmd, spec Spec) error {
 	if !filepath.IsAbs(cmd.Path) {
 		return fmt.Errorf("landlock: sh resolved to %q, not an absolute path", cmd.Path)
 	}
-	exe, err := os.Executable()
+	exe, err := helperBinary()
 	if err != nil {
-		return fmt.Errorf("landlock: find the jas binary: %w", err)
+		return fmt.Errorf("landlock: %w", err)
 	}
 	data, err := specJSON(spec)
 	if err != nil {
@@ -123,6 +129,19 @@ func wrapLandlock(cmd *exec.Cmd, spec Spec) error {
 	cmd.Args = []string{exe, helperArg, "--", cmd.Path, "sh", "-c", cmd.Args[2]}
 	cmd.Path = exe
 	return nil
+}
+
+// helperBinary is the resolved path of the running jas binary, which
+// both backends re-execute as the __sandbox helper.
+func helperBinary() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", fmt.Errorf("find the jas binary: %w", err)
+	}
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
+		return "", fmt.Errorf("find the jas binary: %w", err)
+	}
+	return exe, nil
 }
 
 // probe checks the kernel's ABI, then runs true through the helper with

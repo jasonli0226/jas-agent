@@ -51,11 +51,15 @@ func MaybeRunHelper() {
 
 // runHelper confines this thread with the spec's Landlock ruleset and
 // execs the command in place; it returns only on failure. args are
-// "--", the absolute program path, then its argv. Security invariant:
-// every failure returns before exec, so the command never runs unconfined.
+// "--", the absolute program path, then its argv, optionally after
+// --scope-only. Security invariant: every failure returns before exec, so
+// the command never runs unconfined.
 func runHelper(args, environ []string) error {
-	if len(args) < 3 || args[0] != "--" || !filepath.IsAbs(args[1]) {
-		return errors.New("usage: jas __sandbox -- /abs/program argv0 [args...]")
+	if len(args) > 0 && args[0] == scopeOnlyArg {
+		return runScopeOnly(args[1:], environ)
+	}
+	if !execArgs(args) {
+		return errors.New("usage: jas __sandbox [--scope-only] -- /abs/program argv0 [args...]")
 	}
 	raw, env, ok := takeVar(environ, specEnv)
 	if !ok {
@@ -89,6 +93,35 @@ func runHelper(args, environ []string) error {
 	if err := addLandlockRules(fd, rules, handledFS(abi)); err != nil {
 		return err
 	}
+	return restrictAndExec(fd, flags, args[1:], env)
+}
+
+// runScopeOnly applies only the signal and abstract-socket scopes, for a
+// command bwrap already confines. Not best effort: a kernel without them
+// fails here rather than running the command with X11 reachable.
+func runScopeOnly(args, environ []string) error {
+	if !execArgs(args) {
+		return errors.New("usage: jas __sandbox --scope-only -- /abs/program argv0 [args...]")
+	}
+	_, env, _ := takeVar(environ, specEnv)
+	fd, flags, err := ll.Config{Scoped: landlockScopes}.NewRulesetFD()
+	if err != nil {
+		return fmt.Errorf("create scope ruleset: %w", err)
+	}
+	if fd < 0 {
+		return errors.New("Landlock would enforce nothing")
+	}
+	defer unix.Close(fd)
+	return restrictAndExec(fd, flags, args[1:], env)
+}
+
+func execArgs(args []string) bool {
+	return len(args) >= 3 && args[0] == "--" && filepath.IsAbs(args[1])
+}
+
+// restrictAndExec enforces the ruleset on this thread and execs prog[0]
+// with argv prog[1:].
+func restrictAndExec(fd int, flags uint32, prog, env []string) error {
 	// The domain applies to this thread only; it must be the thread that
 	// execs, so it is never unlocked.
 	runtime.LockOSThread()
@@ -98,7 +131,7 @@ func runHelper(args, environ []string) error {
 	if err := llsys.LandlockRestrictSelf(fd, flags); err != nil {
 		return fmt.Errorf("landlock_restrict_self: %w", err)
 	}
-	return syscall.Exec(args[1], args[2:], env)
+	return syscall.Exec(prog[0], prog[1:], env)
 }
 
 // landlockConfig handles every file access right through ABI 9: device
@@ -108,11 +141,10 @@ func runHelper(args, environ []string) error {
 // 6: no signalling jas, no X11 keystrokes). The network stays open. Best
 // effort drops what an older kernel lacks; Limits reports it.
 func landlockConfig() ll.Config {
-	return ll.Config{
-		HandledAccessFS: ll.V9.HandledAccessFS,
-		Scoped:          ll.ScopedSet(llsys.ScopeSignal | llsys.ScopeAbstractUnixSocket),
-	}.BestEffort()
+	return ll.Config{HandledAccessFS: ll.V9.HandledAccessFS, Scoped: landlockScopes}.BestEffort()
 }
+
+const landlockScopes = ll.ScopedSet(llsys.ScopeSignal | llsys.ScopeAbstractUnixSocket)
 
 // handledFS is the part of landlockConfig's file rights the kernel at abi
 // handles, as best effort reduces it; a rule may only grant within it.

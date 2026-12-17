@@ -20,6 +20,15 @@ type Backend interface {
 	// goes to jas sandbox check and the startup notice.
 	Available() error
 	Wrap(cmd *exec.Cmd, spec Spec) error
+	// ContainsIPC reports whether commands are kept from pathname and
+	// abstract UNIX sockets outside the root and the private temp folder
+	// and from the host's service launchers, so they cannot ask a service
+	// outside the sandbox (the D-Bus session bus, ssh-agent, tmux, X11) to
+	// act for them. A fact about this machine, probed once.
+	ContainsIPC() bool
+	// Limits lists what the backend cannot enforce on this machine, for
+	// jas sandbox check; nil when it is unavailable.
+	Limits() []string
 }
 
 const backendNone = "none"
@@ -59,22 +68,39 @@ func (s *Session) Wrap(cmd *exec.Cmd) error {
 	return s.backend.Wrap(cmd, s.spec)
 }
 
+// tempVars all name the temp folder; programs read different ones.
+var tempVars = []string{"TMPDIR", "TMP", "TEMP"}
+
 // Env points the build caches env does not already set at the session's
-// cache folder. Unset caches would otherwise land in the home, which the
-// sandbox does not let commands write; granting those would let a
-// sandboxed command poison caches unsandboxed builds trust. The folder is
-// (re)created on every call because deleting it is documented as safe. A
-// failed create still sets the variables, so the command's own error names
-// the folder rather than a home cache.
+// cache folder, and every temp variable at the private temp folder. Unset
+// caches would otherwise land in the home, which the sandbox does not let
+// commands write; granting those would let a sandboxed command poison
+// caches unsandboxed builds trust. The temp variables are overridden: the
+// inherited value names the shared temp folder, outside the writable set.
+// Both folders are (re)created on every call because deleting the cache is
+// documented as safe. A failed create still sets the variables, so the
+// command's own error names the folder rather than a home cache.
 func (s *Session) Env(env []string) []string {
-	if s.backend == nil || s.spec.CacheDir == "" {
+	if s.backend == nil {
 		return env
 	}
-	_ = os.MkdirAll(s.spec.CacheDir, 0o700)
 	out := slices.Clone(env)
-	for _, v := range cacheVars {
-		if !hasVar(env, v.name) {
-			out = append(out, v.name+"="+filepath.Join(s.spec.CacheDir, v.sub))
+	if s.spec.CacheDir != "" {
+		_ = os.MkdirAll(s.spec.CacheDir, 0o700)
+		for _, v := range cacheVars {
+			if !hasVar(env, v.name) {
+				out = append(out, v.name+"="+filepath.Join(s.spec.CacheDir, v.sub))
+			}
+		}
+	}
+	if s.spec.TempDir != "" {
+		_ = os.MkdirAll(s.spec.TempDir, 0o700)
+		out = slices.DeleteFunc(out, func(kv string) bool {
+			k, _, _ := strings.Cut(kv, "=")
+			return slices.ContainsFunc(tempVars, func(name string) bool { return sameVar(k, name) })
+		})
+		for _, name := range tempVars {
+			out = append(out, name+"="+s.spec.TempDir)
 		}
 	}
 	return out
@@ -94,6 +120,9 @@ func (s *Session) Record() map[string]any {
 	if s.backend != nil {
 		backend = s.backend.Name()
 		hides = coverageNames(s.backend.Hides())
+		if s.backend.ContainsIPC() {
+			hides = append(hides, "ipc")
+		}
 		writable = append(writable, s.backend.Surfaces()...)
 	}
 	if writable == nil {
@@ -122,9 +151,13 @@ func coverageNames(c Coverage) []string {
 func hasVar(env []string, name string) bool {
 	for _, kv := range env {
 		k, _, _ := strings.Cut(kv, "=")
-		if k == name || (runtime.GOOS == "windows" && strings.EqualFold(k, name)) {
+		if sameVar(k, name) {
 			return true
 		}
 	}
 	return false
+}
+
+func sameVar(a, b string) bool {
+	return a == b || (runtime.GOOS == "windows" && strings.EqualFold(a, b))
 }

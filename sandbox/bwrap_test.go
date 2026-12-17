@@ -57,16 +57,17 @@ func TestBwrapArgs_Order(t *testing.T) {
 	sessions := filepath.Join(spec.Root, ".jas", "sessions")
 	assert.NoErr(t, os.MkdirAll(sessions, 0o755))
 	matches = append(matches, denyMatch{Path: sessions, Dir: true})
-	args := bwrapArgs(spec, matches, "echo hi")
+	args := bwrapArgs(spec, matches, bwrapHost{}, "echo hi")
 	ms := mounts(t, args)
 	assert.Eq(t, len(ms) > 3, true)
-	if !slices.Equal(ms[0], []string{"--ro-bind", "/", "/"}) || !slices.Equal(ms[1], []string{"--dev", "/dev"}) || !slices.Equal(ms[2], []string{"--proc", "/proc"}) {
-		t.Fatalf("base mounts: %q", ms[:3])
+	if !slices.Equal(ms[0], []string{"--ro-bind", "/", "/"}) || !slices.Equal(ms[1], []string{"--dev", "/dev"}) || !slices.Equal(ms[2], []string{"--proc", "/proc"}) || !slices.Equal(ms[3], []string{"--tmpfs", "/tmp"}) {
+		t.Fatalf("base mounts: %q", ms[:4])
 	}
 	// Groups in order: writable binds, ancestor self-binds, deny mounts.
 	var binds []string
 	lastBind, firstDeny := -1, len(ms)
-	for i, m := range ms {
+	for i, m := range ms[4:] {
+		i += 4
 		switch {
 		case m[0] == "--bind":
 			lastBind = i
@@ -106,7 +107,7 @@ func TestBwrapArgs_Order(t *testing.T) {
 
 func TestBwrapArgs_DirNeverDevNull(t *testing.T) {
 	spec, matches := bwrapFixture(t)
-	for _, m := range mounts(t, bwrapArgs(spec, matches, "true")) {
+	for _, m := range mounts(t, bwrapArgs(spec, matches, bwrapHost{}, "true")) {
 		if m[0] == "--ro-bind" && m[1] == "/dev/null" && m[2] == matches[1].Path {
 			t.Fatalf("dir %s bound to /dev/null", m[2])
 		}
@@ -120,7 +121,7 @@ func TestBwrapArgs_OddPaths(t *testing.T) {
 	mkTree(t, root, `a b/'q' "r".env`)
 	spec := Spec{Root: root, Writable: []string{root}}
 	cmd := `echo "it's" > 'x y'`
-	args := bwrapArgs(spec, []denyMatch{{Path: odd}}, cmd)
+	args := bwrapArgs(spec, []denyMatch{{Path: odd}}, bwrapHost{}, cmd)
 	assert.Eq(t, args[len(args)-1], cmd)
 	if !slices.Contains(args, root) || !slices.Contains(args, odd) {
 		t.Fatalf("odd paths split or changed: %q", args)
@@ -132,7 +133,7 @@ func TestBwrapArgs_SkipsMissingPaths(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone")
 	spec.Writable = append(spec.Writable, gone)
 	spec.DenyDirs = append(spec.DenyDirs, gone+"-deny")
-	args := bwrapArgs(spec, matches, "true")
+	args := bwrapArgs(spec, matches, bwrapHost{}, "true")
 	if slices.Contains(args, gone) || slices.Contains(args, gone+"-deny") {
 		t.Fatalf("missing path mounted: %q", args)
 	}
@@ -144,7 +145,7 @@ func TestBwrapArgs_DenyDirThatIsAFile(t *testing.T) {
 	f := filepath.Join(t.TempDir(), "creds")
 	assert.NoErr(t, os.WriteFile(f, nil, 0o600))
 	spec.DenyDirs = append(spec.DenyDirs, f)
-	ms := mounts(t, bwrapArgs(spec, matches, "true"))
+	ms := mounts(t, bwrapArgs(spec, matches, bwrapHost{}, "true"))
 	if !slices.ContainsFunc(ms, func(m []string) bool { return slices.Equal(m, []string{"--ro-bind", "/dev/null", f}) }) {
 		t.Fatalf("file deny folder not hidden as a file: %q", ms)
 	}
@@ -165,7 +166,7 @@ func TestBwrapArgs_DropsMountsInsideHiddenDirs(t *testing.T) {
 		denyMatch{Path: nested[2], Dir: true},
 		denyMatch{Path: nested[3]},
 	)
-	ms := mounts(t, bwrapArgs(spec, matches, "true"))
+	ms := mounts(t, bwrapArgs(spec, matches, bwrapHost{}, "true"))
 	for _, m := range ms {
 		if slices.Contains(nested, m[len(m)-1]) {
 			t.Fatalf("mount inside a hidden folder: %q", m)
@@ -183,7 +184,7 @@ func TestBwrapArgs_NestingIsCaseSensitive(t *testing.T) {
 	upper := filepath.Join(filepath.Dir(spec.DenyDirs[0]), ".SSH")
 	assert.NoErr(t, os.MkdirAll(filepath.Join(upper, "k"), 0o755))
 	matches = append(matches, denyMatch{Path: filepath.Join(upper, "k"), Dir: true})
-	ms := mounts(t, bwrapArgs(spec, matches, "true"))
+	ms := mounts(t, bwrapArgs(spec, matches, bwrapHost{}, "true"))
 	if !slices.ContainsFunc(ms, func(m []string) bool { return slices.Equal(m, []string{"--tmpfs", filepath.Join(upper, "k")}) }) {
 		t.Fatalf("%s dropped: %q", upper, ms)
 	}
@@ -204,7 +205,7 @@ func TestBwrapArgs_AncestorSelfBinds(t *testing.T) {
 	)
 	mkTree(t, root, "a/b2.pem")
 	var binds []string
-	for _, m := range mounts(t, bwrapArgs(spec, matches, "true")) {
+	for _, m := range mounts(t, bwrapArgs(spec, matches, bwrapHost{}, "true")) {
 		if m[0] == "--bind" {
 			binds = append(binds, m[1])
 		}
@@ -224,5 +225,60 @@ func TestBwrapArgs_AncestorSelfBinds(t *testing.T) {
 		if p := filepath.Dir(b); p != root && !slices.Contains(binds[len(spec.Writable):len(spec.Writable)+i], p) {
 			t.Fatalf("%s bound before its parent %s: %q", b, p, binds)
 		}
+	}
+}
+
+// The empty /tmp and runtime-dir tmpfs come before every bind, so a root
+// or writable path under /tmp is re-exposed by its own bind.
+func TestBwrapArgs_HidesSharedTempAndRuntimeDir(t *testing.T) {
+	spec, matches := bwrapFixture(t)
+	runUser := t.TempDir()
+	ms := mounts(t, bwrapArgs(spec, matches, bwrapHost{runUser: runUser}, "true"))
+	tmpfs := func(d string) int {
+		return slices.IndexFunc(ms, func(m []string) bool { return slices.Equal(m, []string{"--tmpfs", d}) })
+	}
+	firstBind := slices.IndexFunc(ms, func(m []string) bool { return m[0] == "--bind" })
+	if i, j := tmpfs("/tmp"), tmpfs(runUser); i < 0 || j < 0 || i > firstBind || j > firstBind {
+		t.Fatalf("/tmp at %d, %s at %d, first bind at %d: %q", i, runUser, j, firstBind, ms)
+	}
+	for _, m := range ms {
+		if m[0] == "--remount-ro" && (m[1] == "/tmp" || m[1] == runUser) {
+			t.Fatalf("%s read-only: commands that write /tmp would fail: %q", m[1], ms)
+		}
+	}
+	if plain := mounts(t, bwrapArgs(spec, matches, bwrapHost{}, "true")); slices.ContainsFunc(plain, func(m []string) bool {
+		return m[0] == "--tmpfs" && m[1] == runUser
+	}) {
+		t.Fatal("runtime dir hidden without one")
+	}
+}
+
+func TestBwrapArgs_ScopeOnlyHelper(t *testing.T) {
+	spec, matches := bwrapFixture(t)
+	h := bwrapHost{helper: "/opt/jas/bin/jas", sh: "/usr/bin/sh"}
+	args := bwrapArgs(spec, matches, h, "echo hi")
+	want := []string{"--", h.helper, helperArg, scopeOnlyArg, "--", h.sh, "sh", "-c", "echo hi"}
+	if tail := args[len(args)-len(want):]; !slices.Equal(tail, want) {
+		t.Fatalf("tail:\n got %q\nwant %q", tail, want)
+	}
+	for _, m := range mounts(t, args) {
+		if slices.Contains(m, h.helper) {
+			t.Fatalf("helper outside the hidden folders bound: %q", m)
+		}
+	}
+}
+
+// A jas binary under /tmp (go run, go test) would vanish behind the /tmp
+// tmpfs; it is bound back read-only before the writable binds and deny
+// mounts, so a deny folder still wins over it.
+func TestBwrapArgs_HelperUnderTmpBoundBack(t *testing.T) {
+	spec, matches := bwrapFixture(t)
+	h := bwrapHost{helper: "/tmp/go-build1/b001/jas.test", sh: "/usr/bin/sh"}
+	ms := mounts(t, bwrapArgs(spec, matches, h, "true"))
+	i := slices.IndexFunc(ms, func(m []string) bool { return slices.Equal(m, []string{"--ro-bind", h.helper, h.helper}) })
+	firstBind := slices.IndexFunc(ms, func(m []string) bool { return m[0] == "--bind" })
+	tmp := slices.IndexFunc(ms, func(m []string) bool { return slices.Equal(m, []string{"--tmpfs", "/tmp"}) })
+	if i < 0 || i < tmp || i > firstBind {
+		t.Fatalf("helper bind at %d, /tmp at %d, first bind at %d: %q", i, tmp, firstBind, ms)
 	}
 }

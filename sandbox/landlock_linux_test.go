@@ -433,3 +433,82 @@ func TestLandlock_AddRuleRefusesSwappedSymlink(t *testing.T) {
 	assert.NoErr(t, addLandlockRule(fd, filepath.Join(tr.home, "outside"), accessRW, []string{tr.ssh}))
 	assert.NoErr(t, addLandlockRule(fd, filepath.Join(tr.home, "gone"), accessRW, []string{tr.ssh}))
 }
+
+var _ Backend = (*landlock)(nil)
+
+func TestLandlock_PrivateTemp(t *testing.T) {
+	lr := newLandlockRun(t)
+	private := filepath.Join(filepath.Dir(lr.home), "private-tmp")
+	assert.NoErr(t, os.MkdirAll(private, 0o700))
+	spec := lr.spec
+	spec.TempDir = private
+	spec.Writable = append(spec.Writable, private)
+	s := NewSession(LevelAuto, spec, lr.l, "")
+	shared := filepath.Join("/tmp", "jas-landlock-shared-"+strconv.Itoa(os.Getpid()))
+	t.Cleanup(func() { os.Remove(shared) })
+	cmd := exec.Command("sh", "-c", `echo "TMP=$TMPDIR"; echo x > "$TMPDIR/f" && echo PRIVATE-OK; echo x > '`+shared+`' && echo SHARED-WROTE`)
+	cmd.Dir = spec.Root
+	cmd.Env = s.Env([]string{"PATH=" + os.Getenv("PATH"), "TMPDIR=/tmp"})
+	assert.NoErr(t, s.Wrap(cmd))
+	out, _ := cmd.CombinedOutput()
+	assert.Contains(t, string(out), "TMP="+private)
+	assert.Contains(t, string(out), "PRIVATE-OK")
+	if strings.Contains(string(out), "SHARED-WROTE") {
+		t.Fatalf("wrote to the shared /tmp: %q", out)
+	}
+	if _, err := os.Stat(shared); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("%s exists: %v", shared, err)
+	}
+}
+
+func TestLandlock_ContainsIPCNeedsABI9(t *testing.T) {
+	lr := newLandlockRun(t)
+	abi, err := llsys.LandlockGetABIVersion()
+	assert.NoErr(t, err)
+	assert.Eq(t, lr.l.ContainsIPC(), abi >= landlockUnixABI)
+}
+
+// Below ABI 9 the session bus stays reachable, so the backend must not
+// claim IPC containment; at 9 and above systemd-run must fail.
+func TestLandlock_SystemdRun(t *testing.T) {
+	lr := newLandlockRun(t)
+	if !lr.l.ContainsIPC() {
+		return
+	}
+	requireUserBus(t)
+	out, err := lr.run(t, "systemd-run --user --wait --pipe -q true")
+	if err == nil {
+		t.Fatalf("systemd-run reached the user manager under Landlock: %q", out)
+	}
+}
+
+// The scope-only helper bwrap runs: no file rules, but signals and
+// abstract sockets outside its domain are refused, and the spec variable
+// never reaches the command.
+func TestScopeOnlyHelper(t *testing.T) {
+	abiAtLeast(t, landlockScopeABI)
+	exe, err := helperBinary()
+	assert.NoErr(t, err)
+	addr := "@jas-scope-test-" + strconv.Itoa(os.Getpid())
+	listenUnix(t, addr)
+	host := strconv.Itoa(os.Getpid())
+	script := "echo x > /dev/null && echo FILES-OK; if kill -0 " + host + " 2>/dev/null; then echo SIGNALLED; fi; " +
+		"echo SPEC=${" + specEnv + ":-unset}; " + dialEnv + "='" + addr + "' '" + exe + "'"
+	cmd := exec.Command(exe, helperArg, scopeOnlyArg, "--", "/bin/sh", "sh", "-c", script)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), specEnv + "=planted"}
+	out, err := cmd.CombinedOutput()
+	assert.NoErr(t, err)
+	for _, want := range []string{"FILES-OK", "SPEC=unset", "REFUSED"} {
+		assert.Contains(t, string(out), want)
+	}
+	if strings.Contains(string(out), "SIGNALLED") {
+		t.Fatalf("scope-only helper let the command signal jas: %q", out)
+	}
+
+	bad := exec.Command(exe, helperArg, scopeOnlyArg, "--", "sh", "sh", "-c", "echo RAN")
+	out, err = bad.CombinedOutput()
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != helperFailExit || strings.Contains(string(out), "RAN") {
+		t.Fatalf("relative program: want exit %d without running, got %v %q", helperFailExit, err, out)
+	}
+}

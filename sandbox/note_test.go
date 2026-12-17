@@ -15,6 +15,7 @@ import (
 type fakeBackend struct {
 	hides    Coverage
 	surfaces []string
+	ipc      bool
 	wrapped  int
 }
 
@@ -23,6 +24,8 @@ func (b *fakeBackend) Hides() Coverage            { return b.hides }
 func (b *fakeBackend) Surfaces() []string         { return b.surfaces }
 func (*fakeBackend) Available() error             { return nil }
 func (b *fakeBackend) Wrap(*exec.Cmd, Spec) error { b.wrapped++; return nil }
+func (b *fakeBackend) ContainsIPC() bool          { return b.ipc }
+func (*fakeBackend) Limits() []string             { return nil }
 
 func eqList(t *testing.T, got []string, want ...string) {
 	t.Helper()
@@ -119,6 +122,10 @@ func TestSessionRecord(t *testing.T) {
 	rec = NewSession(LevelAuto, spec, &fakeBackend{hides: CoverHome}, "").Record()
 	eqList(t, rec["hides"].([]string), "home")
 
+	b.ipc = true
+	rec = NewSession(LevelStrict, spec, b, "").Record()
+	eqList(t, rec["hides"].([]string), "home", "project", "ipc")
+
 	rec = NewSession(LevelOff, Spec{}, nil, "").Record()
 	assert.Eq(t, rec["backend"], any("none"))
 	eqList(t, rec["hides"].([]string))
@@ -126,4 +133,26 @@ func TestSessionRecord(t *testing.T) {
 	if rec["hides"].([]string) == nil || rec["writable"].([]string) == nil {
 		t.Fatal("record lists must be empty, not null, in JSON")
 	}
+}
+
+// The shared temp folder is outside the sandbox's writable set, so a
+// command must never inherit it, whatever the owner's environment says.
+func TestSessionEnv_PrivateTemp(t *testing.T) {
+	tmp := filepath.Join(t.TempDir(), "private")
+	s := NewSession(LevelAuto, Spec{Root: "/proj", TempDir: tmp}, &fakeBackend{}, "")
+	env := s.Env([]string{"PATH=/bin", "TMPDIR=/tmp", "TMP=/tmp", "TEMP=/var/tmp"})
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		var got []string
+		for _, kv := range env {
+			if k, v, _ := strings.Cut(kv, "="); k == name {
+				got = append(got, v)
+			}
+		}
+		eqList(t, got, tmp)
+	}
+	fi, err := os.Stat(tmp)
+	assert.NoErr(t, err)
+	assert.Eq(t, fi.IsDir(), true)
+
+	eqList(t, NewSession(LevelAuto, Spec{TempDir: tmp}, nil, "").Env([]string{"TMPDIR=/tmp"}), "TMPDIR=/tmp")
 }

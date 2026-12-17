@@ -42,7 +42,9 @@ var dataVolume = "(" + ciRegex("/System/Volumes/Data") + ")?"
 // sandbox-exec does not know makes it reject the whole profile.
 func seatbeltProfile(spec Spec) string {
 	var b strings.Builder
-	b.WriteString("(version 1)\n(allow default)\n(deny file-write*)\n(allow file-write*")
+	b.WriteString("(version 1)\n(allow default)\n")
+	b.WriteString(seatbeltIPCRules(spec))
+	b.WriteString("(deny file-write*)\n(allow file-write*")
 	for _, w := range spec.Writable {
 		fmt.Fprintf(&b, "\n  (subpath %s)", sbplString(w))
 	}
@@ -60,6 +62,40 @@ func seatbeltProfile(spec Spec) string {
 		b.WriteString(dirWriteDeny(re) + "\n")
 	}
 	return b.String()
+}
+
+// seatbeltLaunchers start or drive programs outside the sandbox through
+// launchd or AppleEvents.
+var seatbeltLaunchers = []string{"/bin/launchctl", "/usr/bin/osascript", "/usr/bin/open"}
+
+// seatbeltIPCRules keep commands from asking a service outside the sandbox
+// to act for them: UNIX socket connects only under the root and the temp
+// folder (sockets the project creates still work; ssh-agent, tmux or a
+// launchd agent's socket do not), no AppleEvents, and no launchd or
+// AppleEvent launchers. The socket allow follows its deny because SBPL
+// applies the last matching rule.
+func seatbeltIPCRules(spec Spec) string {
+	var b strings.Builder
+	b.WriteString("(deny network-outbound (remote unix-socket))\n(allow network-outbound")
+	for _, p := range []string{spec.Root, spec.TempDir} {
+		if p != "" {
+			fmt.Fprintf(&b, " (subpath %s)", sbplString(p))
+		}
+	}
+	b.WriteString(")\n(deny appleevent-send)\n(deny process-exec")
+	for _, l := range seatbeltLaunchers {
+		fmt.Fprintf(&b, " (literal %s)", sbplString(l))
+	}
+	b.WriteString(")\n")
+	return b.String()
+}
+
+// seatbeltProbeProfile carries one rule of every filter form a profile
+// uses: sandbox-exec rejects a whole profile over a form it does not know,
+// and that should surface in Available, not as every command failing.
+func seatbeltProbeProfile() string {
+	const probe = "/jas-seatbelt-probe"
+	return "(version 1)(allow default)" + seatbeltIPCRules(Spec{Root: probe}) + dirWriteDeny("^"+probe+"$")
 }
 
 // dirWriteDeny denies writing a directory entry whose path matches re.

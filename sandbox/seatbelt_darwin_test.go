@@ -5,6 +5,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -249,5 +250,85 @@ func TestSeatbelt_CancelKillsTree(t *testing.T) {
 			t.Fatalf("background child %d survived cancel", pid)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+var _ Backend = seatbelt{}
+
+func TestSeatbelt_ContainsIPC(t *testing.T) {
+	assert.Eq(t, newSeatbelt().ContainsIPC(), true)
+	assert.Eq(t, len(newSeatbelt().Limits()), 0)
+}
+
+// listenSocket accepts and drops connections on addr until the test ends.
+func listenSocket(t *testing.T, addr string) {
+	t.Helper()
+	ln, err := net.Listen("unix", addr)
+	assert.NoErr(t, err)
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+}
+
+// UNIX socket paths are capped near 104 bytes on macOS, longer than a
+// t.TempDir path, so the socket tree lives under a short /tmp folder.
+func shortSocketTree(t *testing.T) (root, temp, outside string) {
+	t.Helper()
+	if _, err := os.Stat("/usr/bin/nc"); err != nil {
+		t.Skip("nc not installed")
+	}
+	dir, err := os.MkdirTemp("/tmp", "jsb")
+	assert.NoErr(t, err)
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	dir, err = filepath.EvalSymlinks(dir)
+	assert.NoErr(t, err)
+	root, temp, outside = filepath.Join(dir, "r"), filepath.Join(dir, "t"), filepath.Join(dir, "o")
+	for _, d := range []string{root, temp, outside} {
+		assert.NoErr(t, os.MkdirAll(d, 0o700))
+	}
+	return root, temp, outside
+}
+
+func TestSeatbelt_UnixSocketsOnlyInRootAndTemp(t *testing.T) {
+	newSeatbeltTree(t)
+	root, temp, outside := shortSocketTree(t)
+	spec := Spec{Root: root, TempDir: temp, Writable: []string{root, temp}}
+	for _, c := range []struct {
+		addr      string
+		reachable bool
+	}{
+		{filepath.Join(root, "s"), true},
+		{filepath.Join(temp, "s"), true},
+		{filepath.Join(outside, "s"), false},
+	} {
+		listenSocket(t, c.addr)
+		dial := "/usr/bin/nc -U '" + c.addr + "' </dev/null && echo CONNECTED"
+		if out, err := exec.Command("sh", "-c", dial).CombinedOutput(); !strings.Contains(string(out), "CONNECTED") {
+			t.Fatalf("unsandboxed control could not connect to %s: %v %q", c.addr, err, out)
+		}
+		out, _ := runSeatbelt(t, context.Background(), spec, dial)
+		if got := strings.Contains(out, "CONNECTED"); got != c.reachable {
+			t.Errorf("%s: connected %v, want %v: %q", c.addr, got, c.reachable, out)
+		}
+	}
+}
+
+func TestSeatbelt_ServiceLaunchersDenied(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	for _, l := range seatbeltLaunchers {
+		if _, err := os.Stat(l); err != nil {
+			continue
+		}
+		out, err := runSeatbelt(t, context.Background(), tr.spec, "'"+l+"' -h </dev/null")
+		if err == nil || !strings.Contains(out, "Operation not permitted") {
+			t.Errorf("%s ran: %v %q", l, err, out)
+		}
 	}
 }

@@ -37,8 +37,9 @@ type Spec struct {
 	// Patterns are the project-relative deny patterns.
 	Patterns []string
 	CacheDir string
-	// TempDir is the resolved temp folder, "" when none; Landlock lets
-	// commands reach UNIX sockets only there and in the root.
+	// TempDir is the resolved private temp folder (PrivateTempDir), never
+	// the shared /tmp; "" when none. Commands reach UNIX sockets only there
+	// and in the root.
 	TempDir string
 	// DenyInRoot is set when a deny folder and the root overlap; Landlock
 	// cannot hide a folder inside a tree it grants, so it refuses then.

@@ -13,6 +13,8 @@ import (
 	"time"
 	"unsafe"
 
+	llsys "github.com/landlock-lsm/go-landlock/landlock/syscall"
+
 	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
@@ -88,10 +90,16 @@ func TestBwrap_BlocksWriteOutsideRoot(t *testing.T) {
 	if err == nil {
 		t.Fatalf("write outside the root succeeded: %s", out)
 	}
-	assert.Contains(t, out, "Read-only file system")
 	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("file outside the root exists: %v", err)
 	}
+	// The tree sits under /tmp, which the sandbox replaces with an empty
+	// tmpfs; outside /tmp the read-only root bind refuses the write.
+	out, err = tr.run(t, "echo x > /etc/jas-bwrap-test")
+	if err == nil {
+		t.Fatalf("write to /etc succeeded: %s", out)
+	}
+	assert.Contains(t, out, "Read-only file system")
 }
 
 func TestBwrap_WritesInRoot(t *testing.T) {
@@ -438,5 +446,145 @@ func TestBwrap_InvalidPatternRefused(t *testing.T) {
 	_, err := tr.cmd(context.Background(), spec, "true")
 	if err == nil || !strings.Contains(err.Error(), "{.env,config") {
 		t.Fatalf("want an error naming the pattern, got %v", err)
+	}
+}
+
+var _ Backend = (*bwrap)(nil)
+
+// dial runs the test binary inside the sandbox as a UNIX socket client.
+// The binary sits under /tmp, hidden behind the empty tmpfs unless the
+// scope-only helper binds it back.
+func (tr bwrapTree) dial(t *testing.T, addr string) string {
+	t.Helper()
+	if !tr.b.ContainsIPC() {
+		t.Skip("no scope-only helper on this kernel, so the test binary is not visible inside bwrap")
+	}
+	exe, err := helperBinary()
+	assert.NoErr(t, err)
+	out, err := tr.run(t, dialEnv+"='"+addr+"' '"+exe+"'")
+	if err != nil {
+		t.Fatalf("dial: %v %s", err, out)
+	}
+	return out
+}
+
+func dialPlain(t *testing.T, addr string) string {
+	t.Helper()
+	exe, err := helperBinary()
+	assert.NoErr(t, err)
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), dialEnv+"="+addr)
+	out, _ := cmd.CombinedOutput()
+	return string(out)
+}
+
+func TestBwrap_RuntimeDirHidden(t *testing.T) {
+	tr := newBwrapTree(t)
+	dir := runUserDir()
+	if dir == "" {
+		t.Skip("no /run/user/<uid> on this machine")
+	}
+	out, err := tr.run(t, "ls -A '"+dir+"'; test -S '"+dir+"/bus' && echo BUS")
+	if strings.TrimSpace(out) != "" {
+		t.Fatalf("runtime dir visible: %v %q", err, out)
+	}
+}
+
+// tmux, screen and ssh-agent listen under the shared /tmp.
+func TestBwrap_SharedTmpSocketUnreachable(t *testing.T) {
+	tr := newBwrapTree(t)
+	dir := t.TempDir()
+	if !strings.HasPrefix(dir, "/tmp/") {
+		t.Skipf("test temp dir %s is not under /tmp", dir)
+	}
+	addr := filepath.Join(dir, "tmux.sock")
+	listenUnix(t, addr)
+	if out := dialPlain(t, addr); !strings.Contains(out, "CONNECTED") {
+		t.Fatalf("unsandboxed control could not connect: %q", out)
+	}
+	if out := tr.dial(t, addr); !strings.Contains(out, "REFUSED") {
+		t.Fatalf("sandboxed command reached a socket under the shared /tmp: %q", out)
+	}
+}
+
+// X11 listens on an abstract socket too; the scope-only helper refuses it.
+func TestBwrap_AbstractSocketOutsideUnreachable(t *testing.T) {
+	abiAtLeast(t, landlockScopeABI)
+	tr := newBwrapTree(t)
+	if !tr.b.ContainsIPC() {
+		t.Fatalf("Landlock ABI >= %d but no scope-only helper; limits %q", landlockScopeABI, tr.b.Limits())
+	}
+	addr := "@jas-bwrap-test-" + strconv.Itoa(os.Getpid())
+	listenUnix(t, addr)
+	if out := dialPlain(t, addr); !strings.Contains(out, "CONNECTED") {
+		t.Fatalf("unsandboxed control could not connect: %q", out)
+	}
+	if out := tr.dial(t, addr); !strings.Contains(out, "REFUSED") {
+		t.Fatalf("sandboxed command reached an outside abstract socket: %q", out)
+	}
+}
+
+func TestBwrap_ContainsIPCMatchesKernel(t *testing.T) {
+	tr := newBwrapTree(t)
+	abi, err := llsys.LandlockGetABIVersion()
+	scoped := err == nil && abi >= landlockScopeABI
+	assert.Eq(t, tr.b.ContainsIPC(), scoped)
+	if scoped {
+		assert.Eq(t, len(tr.b.Limits()), 0)
+	} else {
+		assert.Eq(t, strings.Join(tr.b.Limits(), "\n"), bwrapNoScopeLimit)
+	}
+}
+
+// The tree, root included, sits under /tmp: its bind re-exposes it over the
+// empty tmpfs, and the private temp folder takes writes through TMPDIR.
+func TestBwrap_PrivateTempWritable(t *testing.T) {
+	tr := newBwrapTree(t)
+	private := filepath.Join(filepath.Dir(tr.home), "private-tmp")
+	assert.NoErr(t, os.MkdirAll(private, 0o700))
+	spec := tr.spec
+	spec.TempDir = private
+	spec.Writable = append(spec.Writable, private)
+	s := NewSession(LevelAuto, spec, tr.b, "")
+	cmd := exec.Command("sh", "-c", `echo x > "$TMPDIR/f" && echo "TMP=$TMPDIR" && echo y > in-root`)
+	cmd.Dir = spec.Root
+	cmd.Env = s.Env(append(os.Environ(), "TMPDIR=/tmp"))
+	assert.NoErr(t, s.Wrap(cmd))
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	assert.Contains(t, string(out), "TMP="+private)
+	got, err := os.ReadFile(filepath.Join(private, "f"))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(got), "x\n")
+	_, err = os.Stat(filepath.Join(spec.Root, "in-root"))
+	assert.NoErr(t, err)
+}
+
+// systemd-run asks the user manager, over the D-Bus session bus, to run a
+// command outside the sandbox.
+func TestBwrap_SystemdRunBlocked(t *testing.T) {
+	tr := newBwrapTree(t)
+	requireUserBus(t)
+	out, err := tr.run(t, "systemd-run --user --wait --pipe -q true")
+	if err == nil {
+		t.Fatalf("systemd-run reached the user manager from inside bwrap: %q", out)
+	}
+}
+
+// requireUserBus skips unless systemd-run works against the user bus
+// outside the sandbox.
+func requireUserBus(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("systemd-run"); err != nil {
+		t.Skip("systemd-run not installed")
+	}
+	dir := runUserDir()
+	if fi, err := os.Stat(filepath.Join(dir, "bus")); dir == "" || err != nil || fi.Mode()&os.ModeSocket == 0 {
+		t.Skip("no user D-Bus socket")
+	}
+	if out, err := exec.Command("systemd-run", "--user", "--wait", "--pipe", "-q", "true").CombinedOutput(); err != nil {
+		t.Skipf("systemd-run --user fails outside the sandbox: %v %s", err, out)
 	}
 }

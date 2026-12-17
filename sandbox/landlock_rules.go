@@ -13,6 +13,9 @@ const (
 	// helperArg is the hidden subcommand jas re-executes itself with to
 	// confine a command under Landlock.
 	helperArg = "__sandbox"
+	// scopeOnlyArg makes the helper apply only the signal and abstract
+	// socket scopes, no file rules: bwrap confines the files already.
+	scopeOnlyArg = "--scope-only"
 	// specEnv carries the JSON Spec to the helper, which removes it before
 	// exec so the command never sees it.
 	specEnv = "JAS_SANDBOX_SPEC"
@@ -22,6 +25,10 @@ const (
 	// maxRuleDepth bounds the descent towards deny folders; paths deeper
 	// than this are refused rather than walked.
 	maxRuleDepth = 64
+	// landlockScopeABI scopes signals and abstract UNIX sockets;
+	// landlockUnixABI controls connects to pathname UNIX sockets.
+	landlockScopeABI = 6
+	landlockUnixABI  = 9
 )
 
 // landlockDevFiles and landlockDevDirs are granted read-write so ordinary
