@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -71,6 +73,9 @@ func BuildSpec(in SpecInput) (Spec, error) {
 		return Spec{}, err
 	}
 	s := Spec{Root: resolve(absClean(in.Root)), DenyDirs: denyDirs, Patterns: patterns}
+	if err := checkSharedIPC("project root", s.Root); err != nil {
+		return Spec{}, err
+	}
 	s.DenyInRoot = len(overlaps(s.Root, denyDirs)) > 0
 
 	s.Writable = []string{s.Root}
@@ -141,10 +146,43 @@ func folderOf(p, home string) (dir string, abs bool, err error) {
 // grant appends a resolved writable path, refusing one that overlaps a deny
 // folder and naming every folder it overlaps.
 func grant(writable []string, what, resolved string, denyDirs []string) ([]string, error) {
+	if err := checkSharedIPC(what, resolved); err != nil {
+		return nil, err
+	}
 	if hit := overlaps(resolved, denyDirs); len(hit) > 0 {
 		return nil, fmt.Errorf("%s: %s overlaps deny folder %s", what, resolved, strings.Join(hit, ", "))
 	}
 	return appendNew(writable, resolved), nil
+}
+
+// sharedIPCDirs are where other programs' sockets live: the shared temp
+// folder (tmux, ssh-agent, X11) and the runtime dirs (the D-Bus session
+// bus, container engines), each spelled and resolved.
+func sharedIPCDirs() []string {
+	dirs := []string{absClean(os.TempDir())}
+	if runtime.GOOS != "windows" {
+		dirs = append(dirs, "/tmp", "/run", "/var/run", filepath.Join("/run/user", strconv.Itoa(os.Getuid())))
+	}
+	var out []string
+	for _, d := range dirs {
+		out = appendNew(out, d)
+		out = appendNew(out, resolve(d))
+	}
+	return out
+}
+
+// checkSharedIPC refuses a writable path that is or contains a shared IPC
+// folder. Security invariant: such a grant binds the real folder over
+// bwrap's empty tmpfs, putting tmux, ssh-agent and the session bus back in
+// reach while the backend still reports IPC contained. Paths strictly
+// inside one (a project under /tmp) stay allowed.
+func checkSharedIPC(what, resolved string) error {
+	for _, d := range sharedIPCDirs() {
+		if within(resolved, d) {
+			return fmt.Errorf("%s: %s is or contains the shared folder %s, where other programs' sockets live", what, resolved, d)
+		}
+	}
+	return nil
 }
 
 // overlaps lists the deny folders that are, contain or sit inside path.

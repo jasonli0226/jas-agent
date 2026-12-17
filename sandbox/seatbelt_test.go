@@ -473,7 +473,7 @@ func TestSeatbeltProfile_ContainsIPC(t *testing.T) {
 	p := seatbeltProfile(spec)
 	readSBPL(t, p)
 	deny := strings.Index(p, "(deny network-outbound (remote unix-socket))")
-	allow := strings.Index(p, `(allow network-outbound (subpath "/proj") (subpath "/cache/jas/sandbox-tmp/x"))`)
+	allow := strings.Index(p, `(allow network-outbound (subpath "/proj") (subpath "/cache/jas/sandbox-tmp/x") (literal "/private/var/run/mDNSResponder") (literal "/private/var/run/syslog"))`)
 	files := strings.Index(p, "(deny file-write*)")
 	if deny < 0 || allow < deny || files < allow {
 		t.Fatalf("socket rules missing or out of order:\n%s", p)
@@ -482,7 +482,7 @@ func TestSeatbeltProfile_ContainsIPC(t *testing.T) {
 	assert.Contains(t, p, `(deny process-exec (literal "/bin/launchctl") (literal "/usr/bin/osascript") (literal "/usr/bin/open"))`)
 
 	p = seatbeltProfile(Spec{Root: "/proj", Writable: []string{"/proj"}})
-	assert.Contains(t, p, `(allow network-outbound (subpath "/proj"))`)
+	assert.Contains(t, p, `(allow network-outbound (subpath "/proj") (literal "/private/var/run/mDNSResponder")`)
 }
 
 // The probe carries every filter form the IPC rules use: sandbox-exec
@@ -490,7 +490,7 @@ func TestSeatbeltProfile_ContainsIPC(t *testing.T) {
 func TestSeatbeltProbe_CarriesIPCForms(t *testing.T) {
 	p := seatbeltProbeProfile()
 	readSBPL(t, p)
-	for _, want := range []string{"(remote unix-socket)", "(allow network-outbound (subpath ", "(deny appleevent-send)", "(deny process-exec (literal ", "(vnode-type DIRECTORY)"} {
+	for _, want := range []string{"(remote unix-socket)", "(allow network-outbound (subpath ", `(literal "/private/var/run/mDNSResponder")`, "(deny appleevent-send)", "(deny process-exec (literal ", "(vnode-type DIRECTORY)"} {
 		assert.Contains(t, p, want)
 	}
 }

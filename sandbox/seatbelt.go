@@ -70,6 +70,10 @@ var seatbeltLaunchers = []string{"/bin/launchctl", "/usr/bin/osascript", "/usr/b
 
 const seatbeltLauncherLimit = "copies of launchctl, osascript or open are not blocked by the exec denies; AppleEvents and UNIX sockets outside the root and temp folder are"
 
+// seatbeltSystemSockets stay reachable: name resolution goes through
+// mDNSResponder, and logging through syslog.
+var seatbeltSystemSockets = []string{"/private/var/run/mDNSResponder", "/private/var/run/syslog"}
+
 // seatbeltIPCRules keep commands from asking a service outside the sandbox
 // to act for them: UNIX socket connects only under the root and the temp
 // folder (sockets the project creates still work; ssh-agent, tmux or a
@@ -83,6 +87,9 @@ func seatbeltIPCRules(spec Spec) string {
 		if p != "" {
 			fmt.Fprintf(&b, " (subpath %s)", sbplString(p))
 		}
+	}
+	for _, p := range seatbeltSystemSockets {
+		fmt.Fprintf(&b, " (literal %s)", sbplString(p))
 	}
 	b.WriteString(")\n(deny appleevent-send)\n(deny process-exec")
 	for _, l := range seatbeltLaunchers {

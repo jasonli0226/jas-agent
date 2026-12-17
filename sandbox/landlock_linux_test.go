@@ -473,7 +473,7 @@ func TestLandlock_ContainsIPCNeedsABI9(t *testing.T) {
 func TestLandlock_SystemdRun(t *testing.T) {
 	lr := newLandlockRun(t)
 	if !lr.l.ContainsIPC() {
-		return
+		t.Skip("Landlock ABI < 9 leaves the session bus reachable; TestLandlock_ContainsIPCNeedsABI9 pins ContainsIPC false")
 	}
 	requireUserBus(t)
 	out, err := lr.run(t, "systemd-run --user --wait --pipe -q true")

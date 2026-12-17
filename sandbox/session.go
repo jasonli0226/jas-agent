@@ -20,11 +20,13 @@ type Backend interface {
 	// goes to jas sandbox check and the startup notice.
 	Available() error
 	Wrap(cmd *exec.Cmd, spec Spec) error
-	// ContainsIPC reports whether commands are kept from pathname and
-	// abstract UNIX sockets outside the root and the private temp folder
-	// and from the host's service launchers, so they cannot ask a service
-	// outside the sandbox (the D-Bus session bus, ssh-agent, tmux, X11) to
-	// act for them. A fact about this machine, probed once.
+	// ContainsIPC reports whether commands are kept from the services
+	// most likely to act for them outside the sandbox: the D-Bus session
+	// bus and agents under the runtime dir, sockets under the shared temp
+	// folder (tmux, ssh-agent), X11 and other abstract sockets, container
+	// engine sockets, and on macOS the launchd and AppleEvent launchers.
+	// It is not every socket on the machine; Limits names what stays
+	// reachable. A fact about this machine, probed once.
 	ContainsIPC() bool
 	// Limits lists what the backend cannot enforce on this machine, for
 	// jas sandbox check; nil when it is unavailable.

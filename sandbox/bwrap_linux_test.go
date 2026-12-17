@@ -530,9 +530,9 @@ func TestBwrap_ContainsIPCMatchesKernel(t *testing.T) {
 	scoped := err == nil && abi >= landlockScopeABI
 	assert.Eq(t, tr.b.ContainsIPC(), scoped)
 	if scoped {
-		assert.Eq(t, strings.Join(tr.b.Limits(), "\n"), bwrapSystemBusLimit)
+		eqList(t, tr.b.Limits(), bwrapSystemBusLimit, bwrapOtherSocketsLimit)
 	} else {
-		assert.Eq(t, strings.Join(tr.b.Limits(), "\n"), bwrapNoScopeLimit+"\n"+bwrapSystemBusLimit)
+		eqList(t, tr.b.Limits(), bwrapNoScopeLimit, bwrapSystemBusLimit, bwrapOtherSocketsLimit)
 	}
 }
 
@@ -586,5 +586,21 @@ func requireUserBus(t *testing.T) {
 	}
 	if out, err := exec.Command("systemd-run", "--user", "--wait", "--pipe", "-q", "true").CombinedOutput(); err != nil {
 		t.Skipf("systemd-run --user fails outside the sandbox: %v %s", err, out)
+	}
+}
+
+func TestSocketAt(t *testing.T) {
+	dir := t.TempDir()
+	sock := filepath.Join(dir, "s.sock")
+	listenUnix(t, sock)
+	link := filepath.Join(dir, "link.sock")
+	assert.NoErr(t, os.Symlink(sock, link))
+	if r, ok := socketAt(link); !ok || r != sock {
+		t.Fatalf("socketAt(link) = %q %v", r, ok)
+	}
+	for _, p := range []string{dir, filepath.Join(dir, "gone"), "/dev/null"} {
+		if _, ok := socketAt(p); ok {
+			t.Errorf("%s taken for a socket", p)
+		}
 	}
 }

@@ -332,3 +332,17 @@ func TestSeatbelt_ServiceLaunchersDenied(t *testing.T) {
 		}
 	}
 }
+
+// Name resolution on macOS asks mDNSResponder over a UNIX socket outside
+// the root, so the socket deny must leave it reachable.
+func TestSeatbelt_ResolvesHostnames(t *testing.T) {
+	tr := newSeatbeltTree(t)
+	const lookup = "/usr/bin/dscacheutil -q host -a name apple.com"
+	if out, err := exec.Command("sh", "-c", lookup).CombinedOutput(); err != nil || !strings.Contains(string(out), "ip_address") {
+		t.Skipf("offline or no resolver outside the sandbox: %v %q", err, out)
+	}
+	out, err := runSeatbelt(t, context.Background(), tr.spec, lookup)
+	if err != nil || !strings.Contains(out, "ip_address") {
+		t.Fatalf("sandboxed lookup failed: %v %q", err, out)
+	}
+}

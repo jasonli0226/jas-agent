@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -261,4 +262,37 @@ func TestParseLevel(t *testing.T) {
 		t.Fatal("want error")
 	}
 	assert.Contains(t, err.Error(), "off|auto|required|strict")
+}
+
+// A grant on or above the shared temp folder or the runtime dirs would
+// bind the real folder over bwrap's empty tmpfs, putting tmux, ssh-agent
+// and the D-Bus session bus back in reach.
+func TestBuildSpec_SharedIPCGrantRejected(t *testing.T) {
+	tr := newTree(t)
+	shared := []string{"/tmp", "/run", "/var/run", os.TempDir(), "/"}
+	if d := filepath.Join("/run/user", strconv.Itoa(os.Getuid())); dirExists(d) {
+		shared = append(shared, d)
+	}
+	for _, w := range shared {
+		in := tr.input()
+		in.Writable = []string{w}
+		wantErr(t, in, "sandbox_writable: "+w, "shared")
+	}
+	in := tr.input()
+	in.TempDir = "/tmp"
+	wantErr(t, in, "temp dir", "shared")
+	in = tr.input()
+	in.Root = "/tmp"
+	wantErr(t, in, "project root", "shared")
+
+	// Strictly inside /tmp stays allowed: the tree itself lives there.
+	in = tr.input()
+	in.Writable = []string{filepath.Join(tr.tmp, "extra")}
+	_, err := BuildSpec(in)
+	assert.NoErr(t, err)
+}
+
+func dirExists(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
 }

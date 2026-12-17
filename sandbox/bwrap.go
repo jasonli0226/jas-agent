@@ -37,12 +37,13 @@ type bwrapHost struct {
 // can start a privileged container that mounts the host.
 var containerEngineSockets = []string{"/run/docker.sock", "/var/run/docker.sock", "/run/podman/podman.sock"}
 
-// presentSockets resolves each candidate that exists, once per target, so
-// /var/run/docker.sock through the /var/run symlink is not masked twice.
-func presentSockets(candidates []string, resolve func(string) (string, error)) []string {
+// presentSockets keeps each candidate socketAt finds, by its resolved
+// path, so /var/run/docker.sock through the /var/run symlink is not masked
+// twice.
+func presentSockets(candidates []string, socketAt func(string) (string, bool)) []string {
 	var out []string
 	for _, c := range candidates {
-		if r, err := resolve(c); err == nil {
+		if r, ok := socketAt(c); ok {
 			out = appendNew(out, r)
 		}
 	}
@@ -55,8 +56,8 @@ func presentSockets(candidates []string, resolve func(string) (string, error)) [
 // re-exposed by its own bind; then writable binds, then the self-binds of
 // the hidden targets' parents in the root, then the deny mounts, so a deny
 // folder or file inside the root still wins over the root's read-write
-// bind. Container-engine sockets are masked before the writable binds, so
-// a root or grant above one still binds. Writable paths and deny folders missing on disk are skipped: bwrap
+// bind. Container-engine sockets are masked last, like deny files, so no
+// bind can cover the mask. Writable paths and deny folders missing on disk are skipped: bwrap
 // fails on a missing bind source, and a missing folder has nothing to hide.
 func bwrapArgs(spec Spec, matches []denyMatch, h bwrapHost, command string) []string {
 	args := []string{"--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", sharedTemp}
@@ -67,9 +68,6 @@ func bwrapArgs(spec Spec, matches []denyMatch, h bwrapHost, command string) []st
 	}
 	if h.helper != "" && insideAny(hidden, h.helper) {
 		args = append(args, "--ro-bind", h.helper, h.helper)
-	}
-	for _, sock := range h.engineSockets {
-		args = append(args, "--ro-bind", "/dev/null", sock)
 	}
 	for _, w := range spec.Writable {
 		if _, err := os.Stat(w); err == nil {
@@ -85,6 +83,9 @@ func bwrapArgs(spec Spec, matches []denyMatch, h bwrapHost, command string) []st
 	}
 	for _, f := range files {
 		args = append(args, "--ro-bind", "/dev/null", f)
+	}
+	for _, sock := range h.engineSockets {
+		args = append(args, "--ro-bind", "/dev/null", sock)
 	}
 	// --new-session drops jas's controlling terminal, so the command cannot
 	// push keystrokes into jas with TIOCSTI. That takes the command out of

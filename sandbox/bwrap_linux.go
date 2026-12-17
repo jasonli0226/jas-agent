@@ -68,14 +68,15 @@ func (b *bwrap) Limits() []string {
 		return nil
 	}
 	if b.helper == "" {
-		return []string{bwrapNoScopeLimit, bwrapSystemBusLimit}
+		return []string{bwrapNoScopeLimit, bwrapSystemBusLimit, bwrapOtherSocketsLimit}
 	}
-	return []string{bwrapSystemBusLimit}
+	return []string{bwrapSystemBusLimit, bwrapOtherSocketsLimit}
 }
 
 const (
-	bwrapNoScopeLimit   = "kernel lacks Landlock ABI 6; commands can reach abstract sockets (X11) outside the sandbox"
-	bwrapSystemBusLimit = "the D-Bus system bus (/run/dbus/system_bus_socket) is reachable; polkit gates what it does for a command"
+	bwrapNoScopeLimit      = "kernel lacks Landlock ABI 6; commands can reach abstract sockets (X11) outside the sandbox"
+	bwrapSystemBusLimit    = "the D-Bus system bus (/run/dbus/system_bus_socket) is reachable; polkit gates what it does for a command"
+	bwrapOtherSocketsLimit = "other pathname UNIX sockets stay reachable: under the home folder (Docker Desktop's ~/.docker/desktop/docker.sock, a gpg-agent outside the runtime dir) and elsewhere in /run"
 )
 
 // host reads the runtime dir at each command: it appears when the owner
@@ -91,7 +92,18 @@ func (b *bwrap) host(sh string) bwrapHost {
 // hostEngineSockets is read at each command: a container engine may start
 // after the session does.
 func hostEngineSockets() []string {
-	return presentSockets(containerEngineSockets, filepath.EvalSymlinks)
+	return presentSockets(containerEngineSockets, socketAt)
+}
+
+// socketAt resolves p and reports whether a socket is there; a /dev/null
+// bind onto a directory would fail every command.
+func socketAt(p string) (string, bool) {
+	r, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return "", false
+	}
+	fi, err := os.Lstat(r)
+	return r, err == nil && fi.Mode()&os.ModeSocket != 0
 }
 
 // runUserDir is the owner's /run/user/<uid>, "" when it does not exist.
