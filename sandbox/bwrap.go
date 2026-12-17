@@ -28,6 +28,25 @@ type bwrapHost struct {
 	// abstract-socket scopes inside the namespace, "" when this kernel
 	// lacks them; sh is the absolute shell it execs.
 	helper, sh string
+	// engineSockets are the container-engine sockets present on the host,
+	// resolved; each is masked with /dev/null.
+	engineSockets []string
+}
+
+// containerEngineSockets are root-equivalent: a command that reaches one
+// can start a privileged container that mounts the host.
+var containerEngineSockets = []string{"/run/docker.sock", "/var/run/docker.sock", "/run/podman/podman.sock"}
+
+// presentSockets resolves each candidate that exists, once per target, so
+// /var/run/docker.sock through the /var/run symlink is not masked twice.
+func presentSockets(candidates []string, resolve func(string) (string, error)) []string {
+	var out []string
+	for _, c := range candidates {
+		if r, err := resolve(c); err == nil {
+			out = appendNew(out, r)
+		}
+	}
+	return out
 }
 
 // bwrapArgs is the bwrap argv (without the program name) that runs command
@@ -36,7 +55,8 @@ type bwrapHost struct {
 // re-exposed by its own bind; then writable binds, then the self-binds of
 // the hidden targets' parents in the root, then the deny mounts, so a deny
 // folder or file inside the root still wins over the root's read-write
-// bind. Writable paths and deny folders missing on disk are skipped: bwrap
+// bind. Container-engine sockets are masked before the writable binds, so
+// a root or grant above one still binds. Writable paths and deny folders missing on disk are skipped: bwrap
 // fails on a missing bind source, and a missing folder has nothing to hide.
 func bwrapArgs(spec Spec, matches []denyMatch, h bwrapHost, command string) []string {
 	args := []string{"--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", sharedTemp}
@@ -47,6 +67,9 @@ func bwrapArgs(spec Spec, matches []denyMatch, h bwrapHost, command string) []st
 	}
 	if h.helper != "" && insideAny(hidden, h.helper) {
 		args = append(args, "--ro-bind", h.helper, h.helper)
+	}
+	for _, sock := range h.engineSockets {
+		args = append(args, "--ro-bind", "/dev/null", sock)
 	}
 	for _, w := range spec.Writable {
 		if _, err := os.Stat(w); err == nil {

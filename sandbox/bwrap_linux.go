@@ -64,22 +64,34 @@ func (b *bwrap) ContainsIPC() bool { return b.Available() == nil && b.helper != 
 // Limits lists what bwrap cannot enforce here, for jas sandbox check;
 // nil when the probe has not succeeded.
 func (b *bwrap) Limits() []string {
-	if b.Available() != nil || b.helper != "" {
+	if b.Available() != nil {
 		return nil
 	}
-	return []string{bwrapNoScopeLimit}
+	if b.helper == "" {
+		return []string{bwrapNoScopeLimit, bwrapSystemBusLimit}
+	}
+	return []string{bwrapSystemBusLimit}
 }
 
-const bwrapNoScopeLimit = "kernel lacks Landlock ABI 6; commands can reach abstract sockets (X11) outside the sandbox"
+const (
+	bwrapNoScopeLimit   = "kernel lacks Landlock ABI 6; commands can reach abstract sockets (X11) outside the sandbox"
+	bwrapSystemBusLimit = "the D-Bus system bus (/run/dbus/system_bus_socket) is reachable; polkit gates what it does for a command"
+)
 
 // host reads the runtime dir at each command: it appears when the owner
 // logs in and goes when they log out.
 func (b *bwrap) host(sh string) bwrapHost {
-	h := bwrapHost{runUser: runUserDir()}
+	h := bwrapHost{runUser: runUserDir(), engineSockets: hostEngineSockets()}
 	if b.helper != "" {
 		h.helper, h.sh = b.helper, sh
 	}
 	return h
+}
+
+// hostEngineSockets is read at each command: a container engine may start
+// after the session does.
+func hostEngineSockets() []string {
+	return presentSockets(containerEngineSockets, filepath.EvalSymlinks)
 }
 
 // runUserDir is the owner's /run/user/<uid>, "" when it does not exist.
@@ -153,7 +165,7 @@ func probeBwrap() (bin, helper string, err error) {
 	}
 	spec := Spec{Root: root, Writable: []string{root}, DenyDirs: []string{deny}, Patterns: []string{".env*", "secrets/**"}}
 	matches, _ := walkDeny(root, spec.Patterns, walkMaxEntries, walkMaxTime)
-	h := bwrapHost{runUser: runUserDir(), helper: helper, sh: sh}
+	h := bwrapHost{runUser: runUserDir(), helper: helper, sh: sh, engineSockets: hostEngineSockets()}
 	return bin, helper, runProbe(bin, bwrapArgs(spec, matches, h, "true"))
 }
 

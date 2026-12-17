@@ -24,7 +24,10 @@ func (seatbelt) Surfaces() []string { return slices.Clone(seatbeltSurfaces) }
 // UNIX socket connects outside the root and temp folder, AppleEvents and
 // the host's service launchers.
 func (seatbelt) ContainsIPC() bool { return true }
-func (seatbelt) Limits() []string  { return nil }
+
+// Limits is the same on every Mac: the exec denies match the launchers'
+// paths.
+func (seatbelt) Limits() []string { return []string{seatbeltLauncherLimit} }
 
 func (seatbelt) Available() error {
 	if _, err := os.Stat(sandboxExec); err != nil {

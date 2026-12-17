@@ -68,6 +68,8 @@ func seatbeltProfile(spec Spec) string {
 // launchd or AppleEvents.
 var seatbeltLaunchers = []string{"/bin/launchctl", "/usr/bin/osascript", "/usr/bin/open"}
 
+const seatbeltLauncherLimit = "copies of launchctl, osascript or open are not blocked by the exec denies; AppleEvents and UNIX sockets outside the root and temp folder are"
+
 // seatbeltIPCRules keep commands from asking a service outside the sandbox
 // to act for them: UNIX socket connects only under the root and the temp
 // folder (sockets the project creates still work; ssh-agent, tmux or a

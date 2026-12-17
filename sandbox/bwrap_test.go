@@ -282,3 +282,38 @@ func TestBwrapArgs_HelperUnderTmpBoundBack(t *testing.T) {
 		t.Fatalf("helper bind at %d, /tmp at %d, first bind at %d: %q", i, tmp, firstBind, ms)
 	}
 }
+
+// A container-engine socket is root-equivalent, so each present one is
+// masked; the /var/run spelling resolves to the /run one and is masked once.
+func TestPresentSockets(t *testing.T) {
+	links := map[string]string{"/run/docker.sock": "/run/docker.sock", "/var/run/docker.sock": "/run/docker.sock"}
+	resolve := func(p string) (string, error) {
+		if r, ok := links[p]; ok {
+			return r, nil
+		}
+		return "", os.ErrNotExist
+	}
+	eqList(t, presentSockets(containerEngineSockets, resolve), "/run/docker.sock")
+	links["/run/podman/podman.sock"] = "/run/podman/podman.sock"
+	eqList(t, presentSockets(containerEngineSockets, resolve), "/run/docker.sock", "/run/podman/podman.sock")
+	delete(links, "/run/docker.sock")
+	delete(links, "/var/run/docker.sock")
+	eqList(t, presentSockets(containerEngineSockets, resolve), "/run/podman/podman.sock")
+}
+
+// Masks come before the writable binds, so a root above a socket still
+// binds, and only the present sockets are masked.
+func TestBwrapArgs_MasksEngineSockets(t *testing.T) {
+	spec, matches := bwrapFixture(t)
+	ms := mounts(t, bwrapArgs(spec, matches, bwrapHost{engineSockets: []string{"/run/docker.sock"}}, "true"))
+	mask := slices.IndexFunc(ms, func(m []string) bool { return slices.Equal(m, []string{"--ro-bind", "/dev/null", "/run/docker.sock"}) })
+	firstBind := slices.IndexFunc(ms, func(m []string) bool { return m[0] == "--bind" })
+	if mask < 0 || mask > firstBind {
+		t.Fatalf("mask at %d, first bind at %d: %q", mask, firstBind, ms)
+	}
+	for _, m := range mounts(t, bwrapArgs(spec, matches, bwrapHost{}, "true")) {
+		if slices.Contains(m, "/run/docker.sock") || slices.Contains(m, "/run/podman/podman.sock") {
+			t.Fatalf("absent socket masked: %q", m)
+		}
+	}
+}

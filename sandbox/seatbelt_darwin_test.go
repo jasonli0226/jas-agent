@@ -257,7 +257,7 @@ var _ Backend = seatbelt{}
 
 func TestSeatbelt_ContainsIPC(t *testing.T) {
 	assert.Eq(t, newSeatbelt().ContainsIPC(), true)
-	assert.Eq(t, len(newSeatbelt().Limits()), 0)
+	assert.Eq(t, strings.Join(newSeatbelt().Limits(), "\n"), seatbeltLauncherLimit)
 }
 
 // listenSocket accepts and drops connections on addr until the test ends.

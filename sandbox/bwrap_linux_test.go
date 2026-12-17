@@ -530,9 +530,9 @@ func TestBwrap_ContainsIPCMatchesKernel(t *testing.T) {
 	scoped := err == nil && abi >= landlockScopeABI
 	assert.Eq(t, tr.b.ContainsIPC(), scoped)
 	if scoped {
-		assert.Eq(t, len(tr.b.Limits()), 0)
+		assert.Eq(t, strings.Join(tr.b.Limits(), "\n"), bwrapSystemBusLimit)
 	} else {
-		assert.Eq(t, strings.Join(tr.b.Limits(), "\n"), bwrapNoScopeLimit)
+		assert.Eq(t, strings.Join(tr.b.Limits(), "\n"), bwrapNoScopeLimit+"\n"+bwrapSystemBusLimit)
 	}
 }
 
