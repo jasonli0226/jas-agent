@@ -104,3 +104,18 @@ func TestSandboxCmd_NoAuthNeeded(t *testing.T) {
 	assert.Eq(t, got["level"], "off")
 	assert.Eq(t, got["strict_ok"], code == core.ExitOK)
 }
+
+// With no backend, check reports the missing backend rather than a spec
+// error: sessions skip the spec there too.
+func TestSandboxCmd_NoBackendSkipsSpec(t *testing.T) {
+	_, tmpParent := inProcessRun(t, "JAS_SANDBOX=auto", "JAS_SANDBOX_WRITABLE=~/.ssh")
+	useBackends(t)
+	out, stderr, code := checkInProcess(t, "check")
+	assert.Eq(t, code, core.ExitFailure)
+	assert.Eq(t, stderr, "")
+	assert.Contains(t, out, "backend: none")
+	assert.Contains(t, out, "no sandbox backend for ")
+	if _, err := os.Stat(tmpParent); !os.IsNotExist(err) {
+		t.Fatalf("check without a backend made the temp parent (stat err %v)", err)
+	}
+}

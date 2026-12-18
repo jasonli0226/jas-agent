@@ -76,7 +76,10 @@ func sandboxCheck(ctx context.Context) (sandbox.CheckReport, error) {
 		return sandbox.CheckReport{}, usageErr("%v", err)
 	}
 	level := sandbox.Level(run.Sandbox) // validated by SandboxRun
-	cacheBase, _ := os.UserCacheDir()   // "" makes PrivateTempDir fail with the reason
+	if noBackends() {
+		return sandbox.Check(level, sandbox.Spec{}, nil, sandbox.DetectDistro()), nil
+	}
+	cacheBase, _ := os.UserCacheDir() // "" makes PrivateTempDir fail with the reason
 	tmp, err := sandbox.PrivateTempDir(cacheBase)
 	if err != nil {
 		return sandbox.CheckReport{}, err

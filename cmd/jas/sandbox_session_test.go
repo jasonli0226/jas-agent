@@ -431,3 +431,27 @@ func TestResolveSandbox_TempDirFailure(t *testing.T) {
 	probes, _ := fb.counts()
 	assert.Eq(t, probes, 0)
 }
+
+// With no backend on this OS (Windows) nothing builds a spec: a root or
+// grant BuildSpec would refuse cannot block auto, and no temp folder is
+// made for a session nothing confines.
+func TestResolveSandbox_NoBackendSkipsSpec(t *testing.T) {
+	e, tmpParent := chatSandboxEnv(t, "auto")
+	useBackends(t)
+	e.cfg.SandboxWritable = []string{"/"} // contains the shared temp folder: BuildSpec refuses it
+	assert.NoErr(t, e.resolveSandbox())
+	assert.Contains(t, e.sandboxNotice, "sandbox: no backend available (no sandbox backend for "+runtime.GOOS+")")
+	if e.policy.Sandbox != nil || e.sandboxTemp != "" {
+		t.Fatal("a session without a backend got a confining sandbox or a temp folder")
+	}
+	if _, err := os.Stat(tmpParent); !os.IsNotExist(err) {
+		t.Fatalf("a session without a backend made the temp parent (stat err %v)", err)
+	}
+	for _, level := range []string{"required", "strict"} {
+		e.cfg.Sandbox = level
+		err := e.resolveSandbox()
+		if err == nil || !strings.Contains(err.Error(), "sandbox "+level+" unavailable: no sandbox backend for ") {
+			t.Fatalf("%s: want the no-backend usage error, got %v", level, err)
+		}
+	}
+}

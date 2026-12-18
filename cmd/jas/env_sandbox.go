@@ -15,6 +15,11 @@ import (
 // tests replace it.
 var backendsFor = sandbox.Backends
 
+// noBackends reports whether this OS has no backend at all. Which backends
+// exist does not depend on the spec, so the zero spec answers it before
+// one is built.
+func noBackends() bool { return len(backendsFor(sandbox.Spec{})) == 0 }
+
 // resolveSandbox resolves the sandbox setting for a session about to open.
 // It sets e.policy.Sandbox (nil when nothing confines), e.sandbox for the
 // record, e.sandboxTemp (the private temp folder the session owns, "" when
@@ -27,6 +32,16 @@ func (e *env) resolveSandbox() error {
 	}
 	if level == sandbox.LevelOff {
 		e.setSandbox(sandbox.NewSession(level, sandbox.Spec{}, nil, ""), "", "")
+		return nil
+	}
+	if noBackends() {
+		// Nothing would enforce a spec, so none is built: a root or grant
+		// BuildSpec refuses must not stop auto, and no temp folder is made.
+		res, err := sandbox.Resolve(level, sandbox.Spec{}, nil)
+		if err != nil {
+			return usageErr("%v; run jas sandbox check", err)
+		}
+		e.setSandbox(res.Session, "", res.Notice)
 		return nil
 	}
 	cacheBase, _ := os.UserCacheDir() // "" makes PrivateTempDir fail with the reason
