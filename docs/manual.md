@@ -910,8 +910,9 @@ and `note` ([Event log](#event-log)).
   patterns (`.env*`, `secrets/**`, `**/*.pem`, `.jas/sessions/**`, …) are
   hidden on bwrap and Seatbelt, not on Landlock.
 - `TMPDIR`, `TMP` and `TEMP` point at the private temp folder
-  (`<UserCacheDir>/jas/sandbox-tmp/…`), removed when the session ends. The
-  shared `/tmp` is never writable: other programs' sockets (tmux, X11,
+  (`<UserCacheDir>/jas/sandbox-tmp/…`), removed when the session ends
+  normally. A killed jas can leave its folder there; it is safe to delete.
+  The shared `/tmp` is never writable: other programs' sockets (tmux, X11,
   ssh-agent) live there.
 - `GOCACHE`, `GOMODCACHE`, `npm_config_cache`, `YARN_CACHE_FOLDER`,
   `PIP_CACHE_DIR` and `XDG_CACHE_HOME`, when not already set, point at
@@ -929,8 +930,9 @@ containing IPC when it blocks the ones it can (listed per backend below);
 resolved first). A path is refused, as an invalid setting, when it is or
 contains `/tmp`, the shared `$TMPDIR`, `/run`, `/var/run` or
 `/run/user/<uid>`, or when it overlaps a deny folder. For the same reason a
-project root of `/` or `/var` is refused under any level but `off`. A path
-strictly inside one of those (a project under `/tmp`) is allowed.
+project root that is or contains one of those folders (`/`, `/var`) is
+refused under any level but `off`. A path strictly inside one of those (a
+project under `/tmp`) is allowed.
 
 | | bwrap (Linux) | Landlock (Linux) | Seatbelt (macOS) |
 |---|---|---|---|
@@ -969,19 +971,29 @@ in it. Blocking connects to pathname UNIX sockets (the D-Bus session bus,
 ssh-agent) needs ABI 9; below it they stay reachable, and `jas sandbox check`
 lists that under `limits`, with the other protections an older ABI lacks.
 Device ioctls on devices a command opens by path are denied from ABI 5, so
-GPU, KVM and FUSE tools may fail.
+GPU, KVM and FUSE tools may fail. `/dev/pts` is not granted, so a command
+can neither read nor write another terminal; its own output goes through
+pipes. The command keeps jas's controlling terminal (`/dev/tty` stays
+writable), so ABI 5 is what stops a tty ioctl such as `TIOCSTI`.
 
 **Seatbelt** (macOS) runs each command under `sandbox-exec` with a generated
 profile. It hides the same files as bwrap. It denies AppleEvents, launchd
 launch requests, and UNIX socket connects outside the project root and the
 private temp folder (name resolution and syslog excepted), so sockets the
-project creates still work. Copies of `launchctl`, `osascript` and `open` are
+project creates still work. The command runs without a controlling terminal,
+other terminals (`/dev/ttys*`) cannot be read or written and tty ioctls are
+denied, so it cannot type into jas's prompt. It cannot inspect or signal
+processes outside its own sandbox, so jas's environment (API keys included)
+stays out of `ps`, and `kill` reaches only the command's own processes.
+Copies of `launchctl`, `osascript` and `open` are
 not blocked by the exec denies. A folder that holds hidden paths cannot be
 removed, renamed or have its mode changed from inside the sandbox. This
 backend is exercised only by macOS CI.
 
 **Windows** has no native backend: `auto` prints the notice and runs
-unconfined, `required` and `strict` exit 2. Run jas inside WSL2 to use bwrap
+unconfined, `required` and `strict` exit 2. With nothing to enforce it, no
+sandbox spec is built: no private temp folder is made, and the project root
+and `sandbox_writable` are not checked. Run jas inside WSL2 to use bwrap
 or Landlock.
 
 A command the sandbox stops usually shows `Permission denied`,
@@ -993,7 +1005,9 @@ the project) needs it in `sandbox_writable`.
 
 Not covered: the network, anything the project root or a writable path
 holds, `$HOME` outside the deny floor, and what the model writes into the
-project that you later run unsandboxed.
+project that you later run unsandboxed. On macOS, the login Keychain and
+other mach services stay reachable: `security find-generic-password` works
+from a sandboxed command, and tools such as `gh` keep their tokens there.
 
 ## Tools
 

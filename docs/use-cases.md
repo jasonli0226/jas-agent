@@ -244,9 +244,11 @@ docker run --rm --user "$(id -u):$(id -g)" \
 ```
 
 On a Linux CI host you can also set `sandbox` (`--sandbox=required`) to
-confine the model's shell commands; inside Docker that needs bubblewrap in
-the image and a container allowed to create user namespaces, which default
-Docker profiles often refuse, so the container stays the boundary there. See
+confine the model's shell commands. Inside Docker, Landlock can meet
+`required` when the container's seccomp profile allows the `landlock_*`
+syscalls; bubblewrap also needs a container allowed to create user
+namespaces, which default Docker profiles often refuse. Otherwise the
+container stays the boundary. See
 [manual: Shell sandbox](manual.md#shell-sandbox).
 
 Exit contract (design §3): `0` final answer · `1` provider/config/internal

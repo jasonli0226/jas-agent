@@ -157,8 +157,8 @@ replacing the parent's; see `jas profile show --resolved`).
   do not filter it. Set `sandbox` (`off|auto|required|strict`, `--sandbox`) to
   confine the model's shell commands with bwrap or Landlock (Linux) or Seatbelt
   (macOS); `jas sandbox check` shows what this machine gives. Landlock does
-  not hide project files, bwrap leaves the D-Bus system bus reachable, the
-  network stays open, and `!` commands are never sandboxed. Secrets are
+  not hide project files, bwrap leaves the D-Bus system bus reachable,
+  Seatbelt leaves the macOS login Keychain reachable, the network stays open, and `!` commands are never sandboxed. Secrets are
   redacted from tool output and logs. Review untrusted work with
   `--approve=shell`, or run jas under bubblewrap/Docker.
 

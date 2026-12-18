@@ -324,7 +324,7 @@ is no native backend on Windows (run jas inside WSL2). Commands get a
 read-only filesystem except the project, a private temp folder and a build
 cache; `~/.ssh`, `~/.aws` and the jas home are hidden. The network is open.
 Landlock does not hide project files such as `.env`; bwrap leaves the D-Bus
-system bus reachable. `jas sandbox check` shows what this machine would give
+system bus reachable; Seatbelt leaves the macOS login Keychain reachable. `jas sandbox check` shows what this machine would give
 you and how to fix a missing backend. Full limits:
 [manual: Shell sandbox](docs/manual.md#shell-sandbox). `!` commands you type
 yourself are not sandboxed.

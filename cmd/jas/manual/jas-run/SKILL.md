@@ -52,7 +52,8 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   confines the model's shell commands on Linux (bwrap or Landlock) and
   macOS (Seatbelt). `auto` runs unconfined with a notice when no backend
   fits; `required` and `strict` exit 2 before the session opens. The
-  network stays open, and Landlock does not hide project files, so use
+  network and the macOS login Keychain stay reachable, and Landlock does
+  not hide project files, so use
   `strict` when project secrets matter. `jas sandbox check` shows what the
   machine gives.
 - Budgets: `--max-turns N`, `--max-tokens N`, `--timeout D` (e.g.
