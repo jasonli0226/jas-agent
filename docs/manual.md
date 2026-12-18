@@ -975,6 +975,10 @@ GPU, KVM and FUSE tools may fail. `/dev/pts` is not granted, so a command
 can neither read nor write another terminal; its own output goes through
 pipes. The command keeps jas's controlling terminal (`/dev/tty` stays
 writable), so ABI 5 is what stops a tty ioctl such as `TIOCSTI`.
+A folder above a hidden one (`/`, `/dev`, `$HOME`) cannot be listed (`ls /dev`
+and globs like `/dev/sd*` find nothing), though its entries still open by
+name. `/dev/shm` is read-only, so `shm_open` and Python `multiprocessing`
+locks fail.
 
 **Seatbelt** (macOS) runs each command under `sandbox-exec` with a generated
 profile. It hides the same files as bwrap. It denies AppleEvents, launchd
