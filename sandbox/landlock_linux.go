@@ -31,11 +31,9 @@ type landlock struct {
 // newLandlock returns a backend for spec whose probe runs at most once.
 func newLandlock(spec Spec) *landlock { return &landlock{spec: spec} }
 
-func (*landlock) Name() string    { return "landlock" }
-func (*landlock) Hides() Coverage { return CoverHome }
-func (*landlock) Surfaces() []string {
-	return slices.Concat(landlockDevFiles, landlockDevDirs)
-}
+func (*landlock) Name() string       { return "landlock" }
+func (*landlock) Hides() Coverage    { return CoverHome }
+func (*landlock) Surfaces() []string { return slices.Clone(landlockDevFiles) }
 
 // Available refuses a spec with a deny folder in the root before probing:
 // the root's grant would cover it.

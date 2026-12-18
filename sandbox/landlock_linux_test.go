@@ -318,6 +318,22 @@ func TestLandlock_TerminalIoctlDenied(t *testing.T) {
 	assert.Contains(t, out, "WRITE-OK")
 }
 
+// Another terminal's follower is neither readable nor writable: reading it
+// races that terminal's shell for keystrokes (a sudo password), writing it
+// types into it. The command's own output still flows.
+func TestLandlock_OtherTerminalsHidden(t *testing.T) {
+	lr := newLandlockRun(t)
+	other := openPTY(t).Name()
+	out, err := lr.run(t, "if true < "+other+" 2>/dev/null; then echo READ-OK; else echo READ-DENIED; fi; "+
+		"if true >> "+other+" 2>/dev/null; then echo WRITE-OK; else echo WRITE-DENIED; fi; echo out > /dev/null && echo DEV-OK")
+	if err != nil {
+		t.Fatalf("%v: %q", err, out)
+	}
+	assert.Contains(t, out, "READ-DENIED")
+	assert.Contains(t, out, "WRITE-DENIED")
+	assert.Contains(t, out, "DEV-OK")
+}
+
 func TestLandlock_LimitsMatchKernel(t *testing.T) {
 	lr := newLandlockRun(t)
 	abi, err := llsys.LandlockGetABIVersion()

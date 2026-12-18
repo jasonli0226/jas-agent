@@ -31,12 +31,15 @@ const (
 	landlockUnixABI  = 9
 )
 
-// landlockDevFiles and landlockDevDirs are granted read-write so ordinary
-// redirections work; device ioctls on them stay refused.
-var (
-	landlockDevFiles = []string{"/dev/null", "/dev/tty", "/dev/zero", "/dev/random", "/dev/urandom"}
-	landlockDevDirs  = []string{"/dev/pts"}
-)
+// landlockDevFiles are granted read-write so ordinary redirections work;
+// device ioctls on them stay refused.
+var landlockDevFiles = []string{"/dev/null", "/dev/tty", "/dev/zero", "/dev/random", "/dev/urandom"}
+
+// landlockHiddenDevs are withheld like deny folders: /dev/pts holds every
+// other terminal's follower, and reading one races its shell for keystrokes
+// (a sudo password) while writing one types into it. Commands run on pipes,
+// so they need no terminal of their own there.
+var landlockHiddenDevs = []string{"/dev/pts"}
 
 var errLandlockDenyInRoot = errors.New("landlock: a deny folder is inside the project root, or the root is inside one; Landlock cannot hide a folder inside a tree it grants")
 
@@ -63,7 +66,7 @@ func buildLandlockRules(spec Spec) (landlockRules, error) {
 	if spec.DenyInRoot {
 		return landlockRules{}, errLandlockDenyInRoot
 	}
-	deny := make([]string, 0, len(spec.DenyDirs))
+	deny := slices.Clone(landlockHiddenDevs)
 	for _, d := range spec.DenyDirs {
 		if !filepath.IsAbs(d) {
 			return landlockRules{}, fmt.Errorf("landlock: deny folder %q is not absolute", d)
@@ -74,13 +77,9 @@ func buildLandlockRules(spec Spec) (landlockRules, error) {
 		deny = appendNew(deny, resolve(d))
 	}
 	r := landlockRules{Deny: deny}
-	if len(deny) == 0 {
-		r.RODirs = []string{"/"}
-	} else {
-		w := ruleWalk{deny: deny, rules: &r, visited: map[string]bool{"/": true}}
-		if err := w.list("/", 0); err != nil {
-			return landlockRules{}, err
-		}
+	w := ruleWalk{deny: deny, rules: &r, visited: map[string]bool{"/": true}}
+	if err := w.list("/", 0); err != nil {
+		return landlockRules{}, err
 	}
 	for _, p := range writableRoots(spec.Writable) {
 		fi, err := os.Stat(p)
@@ -101,11 +100,6 @@ func buildLandlockRules(spec Spec) (landlockRules, error) {
 	for _, p := range landlockDevFiles {
 		if _, err := os.Stat(p); err == nil {
 			r.RWFiles = appendNew(r.RWFiles, p)
-		}
-	}
-	for _, p := range landlockDevDirs {
-		if fi, err := os.Stat(p); err == nil && fi.IsDir() {
-			r.RWDirs = appendNew(r.RWDirs, p)
 		}
 	}
 	if err := checkLandlockRules(r, deny); err != nil {

@@ -116,6 +116,23 @@ func TestLandlockRules_RootWritable(t *testing.T) {
 	}
 }
 
+func TestLandlockRules_OtherTerminalsNotGranted(t *testing.T) {
+	for _, deny := range [][]string{nil, newLandlockTree(t).spec.DenyDirs} {
+		tr := newLandlockTree(t)
+		tr.spec.DenyDirs = deny
+		r, err := buildLandlockRules(tr.spec)
+		assert.NoErr(t, err)
+		for _, p := range allRulePaths(r) {
+			if within(p, "/dev/pts") || within("/dev/pts", p) {
+				t.Errorf("deny %v: rule %s reaches /dev/pts", deny, p)
+			}
+		}
+		if _, err := os.Stat("/dev/tty"); err == nil && !slices.Contains(r.RWFiles, "/dev/tty") {
+			t.Errorf("deny %v: /dev/tty not writable: %v", deny, r.RWFiles)
+		}
+	}
+}
+
 func TestLandlockRules_DenyInRootRefused(t *testing.T) {
 	tr := newLandlockTree(t)
 	tr.spec.DenyInRoot = true
