@@ -78,12 +78,14 @@ func (s *Session) Wrap(cmd *exec.Cmd) error {
 // tempVars all name the temp folder; programs read different ones.
 var tempVars = []string{"TMPDIR", "TMP", "TEMP"}
 
-// Env points the build caches env does not already set at the session's
-// cache folder, and every temp variable at the private temp folder. Unset
-// caches would otherwise land in the home, which the sandbox does not let
-// commands write; granting those would let a sandboxed command poison
-// caches unsandboxed builds trust. The temp variables are overridden: the
-// inherited value names the shared temp folder, outside the writable set.
+// Env points each build cache at the session's cache folder unless env
+// already sets it inside a writable folder, and every temp variable at the
+// private temp folder. An unset or inherited cache (dotfiles exporting
+// GOCACHE=~/.cache/go-build) would land in the home, which the sandbox does
+// not let commands write, and every build would fail; granting the home
+// would let a sandboxed command poison caches unsandboxed builds trust. The
+// temp variables are always overridden: the inherited value names the shared
+// temp folder, outside the writable set.
 // Both folders are (re)created on every call because deleting the cache is
 // documented as safe. A failed create still sets the variables, so the
 // command's own error names the folder rather than a home cache.
@@ -95,7 +97,11 @@ func (s *Session) Env(env []string) []string {
 	if s.spec.CacheDir != "" {
 		_ = os.MkdirAll(s.spec.CacheDir, 0o700)
 		for _, v := range cacheVars {
-			if !hasVar(env, v.name) {
+			if !s.hasWritableVar(env, v.name) {
+				out = slices.DeleteFunc(out, func(kv string) bool {
+					k, _, _ := strings.Cut(kv, "=")
+					return sameVar(k, v.name)
+				})
 				out = append(out, v.name+"="+filepath.Join(s.spec.CacheDir, v.sub))
 			}
 		}
@@ -183,12 +189,21 @@ func coverageNames(c Coverage) []string {
 	return []string{}
 }
 
-// hasVar reports whether env sets name; Windows variable names ignore case.
-func hasVar(env []string, name string) bool {
+// hasWritableVar reports whether env sets name to an absolute path inside
+// a folder commands can write; Windows variable names ignore case. An empty
+// or relative value is not writable: its meaning depends on the command's
+// working directory.
+func (s *Session) hasWritableVar(env []string, name string) bool {
 	for _, kv := range env {
-		k, _, _ := strings.Cut(kv, "=")
-		if sameVar(k, name) {
-			return true
+		k, v, _ := strings.Cut(kv, "=")
+		if !sameVar(k, name) || !filepath.IsAbs(v) {
+			continue
+		}
+		v = absClean(v)
+		for _, w := range s.spec.Writable {
+			if within(w, v) {
+				return true
+			}
 		}
 	}
 	return false

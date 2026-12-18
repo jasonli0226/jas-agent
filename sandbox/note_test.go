@@ -68,10 +68,11 @@ func TestWallNote_NeverWithoutBackend(t *testing.T) {
 
 func TestSessionEnv_KeepsOwnerValues(t *testing.T) {
 	cache := filepath.Join(t.TempDir(), "jas", "sandbox-cache", "abc")
-	s := NewSession(LevelAuto, Spec{Root: "/proj", CacheDir: cache}, &fakeBackend{}, "")
-	env := s.Env([]string{"PATH=/bin", "GOCACHE=/x"})
+	root := filepath.Join(t.TempDir(), "proj")
+	s := NewSession(LevelAuto, Spec{Root: root, CacheDir: cache, Writable: []string{root}}, &fakeBackend{}, "")
+	env := s.Env([]string{"PATH=/bin", "GOCACHE=" + filepath.Join(root, "x")})
 
-	assert.Contains(t, strings.Join(env, "\n"), "GOCACHE=/x")
+	assert.Contains(t, strings.Join(env, "\n"), "GOCACHE="+filepath.Join(root, "x"))
 	for _, kv := range []string{
 		"GOMODCACHE=" + filepath.Join(cache, "go-mod"),
 		"npm_config_cache=" + filepath.Join(cache, "npm"),
@@ -203,4 +204,41 @@ func TestScanNote_ConcurrentEmitsOnce(t *testing.T) {
 func TestScanNote_NoPartialMethodOrBackend(t *testing.T) {
 	assert.Eq(t, NewSession(LevelAuto, Spec{}, &fakeBackend{}, "").ScanNote(), "")
 	assert.Eq(t, NewSession(LevelAuto, Spec{}, nil, "").ScanNote(), "")
+}
+
+func TestSessionEnv_OverridesInheritedCacheOutsideWritable(t *testing.T) {
+	base := t.TempDir()
+	root, cache := filepath.Join(base, "proj"), filepath.Join(base, "cache")
+	s := NewSession(LevelAuto, Spec{Root: root, CacheDir: cache, Writable: []string{root, cache}}, &fakeBackend{}, "")
+	want := "GOCACHE=" + filepath.Join(cache, "go-build")
+
+	for _, inherited := range []string{
+		filepath.Join(base, "home", ".cache", "go-build"),
+		"",
+		"relative/cache",
+		root + "-sibling",
+	} {
+		env := s.Env([]string{"GOCACHE=" + inherited})
+		if !slices.Contains(env, want) {
+			t.Errorf("inherited %q: want %q in %q", inherited, want, env)
+		}
+		n := 0
+		for _, kv := range env {
+			if strings.HasPrefix(kv, "GOCACHE=") {
+				n++
+			}
+		}
+		assert.Eq(t, n, 1)
+	}
+}
+
+func TestSessionEnv_KeepsInheritedCacheInsideWritable(t *testing.T) {
+	base := t.TempDir()
+	root, cache := filepath.Join(base, "proj"), filepath.Join(base, "cache")
+	s := NewSession(LevelAuto, Spec{Root: root, CacheDir: cache, Writable: []string{root, cache}}, &fakeBackend{}, "")
+	own := "GOCACHE=" + filepath.Join(root, ".cache", "go")
+	env := s.Env([]string{own})
+	if !slices.Contains(env, own) || slices.Contains(env, "GOCACHE="+filepath.Join(cache, "go-build")) {
+		t.Fatalf("owner's in-root GOCACHE not kept: %q", env)
+	}
 }
