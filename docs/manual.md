@@ -915,9 +915,14 @@ and `note` ([Event log](#event-log)).
   The shared `/tmp` is never writable: other programs' sockets (tmux, X11,
   ssh-agent) live there.
 - `GOCACHE`, `GOMODCACHE`, `npm_config_cache`, `YARN_CACHE_FOLDER`,
-  `PIP_CACHE_DIR` and `XDG_CACHE_HOME`, when not already set, point at
-  folders under `<UserCacheDir>/jas/sandbox-cache/<project id>/`, so builds
-  do not write your home caches. The folder is safe to delete.
+  `PIP_CACHE_DIR` and `XDG_CACHE_HOME` point at folders under
+  `<UserCacheDir>/jas/sandbox-cache/<project id>/`, so builds do not write
+  your home caches. A value you already export is kept only when it is an
+  absolute path inside a folder commands can write (the project, the
+  private temp or cache folder, a `sandbox_writable` grant); one that is
+  unset, empty, relative or elsewhere (such as `GOCACHE=~/.cache/go-build`
+  in your dotfiles, inside the read-only home) is replaced. The folder is
+  safe to delete.
 - Only commands the model runs are confined. `!` and `!!` in the chat, a
   scenario's `check` and the scenario edit check run unsandboxed.
 
@@ -958,7 +963,11 @@ Patterns without a leading `**` (`.env*`, `secrets/**`, `.jas/sessions/**`)
 are always resolved. Patterns that start with `**` (`**/.env`, `**/*.pem`)
 rely on a walk capped at 50,000 entries and one second, which skips `.git`;
 when the cap stops it, `jas sandbox check` reports `project walk: partial`
-and matching files past it may stay readable; the session also notes it once, in the output of the first command after the cap trips. Because hidden paths are
+and matching files past it may stay readable; the session also notes it
+once, in the output of the first command after the cap trips. Under `strict`
+too, a capped walk does not fail the session: the note and `partial` are the
+only signs. Split a very large repo, or add literal deny paths, which are
+always hidden. Because hidden paths are
 mounts, a folder that holds one cannot be renamed (`EBUSY`), and a rename or
 link across such a folder inside the project fails with `EXDEV`.
 
