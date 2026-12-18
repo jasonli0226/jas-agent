@@ -108,7 +108,8 @@ func fixFor(backend, reason, distro string) string {
 	return ""
 }
 
-// knownDistros are the IDs fixFor has a specific fix for.
+// knownDistros must hold every distro fixFor names: a derivative's ID_LIKE
+// maps to the first of them so it gets that distro's fix.
 var knownDistros = []string{"ubuntu", "debian", "fedora", "arch"}
 
 // DetectDistro is the ID from /etc/os-release, or the first known ID_LIKE

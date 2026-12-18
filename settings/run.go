@@ -128,7 +128,8 @@ func (e Effective) Build() (Run, error) {
 	return r, nil
 }
 
-// sandboxKeys are the settings SandboxRun reads.
+// sandboxKeys alone are validated by SandboxRun, so a broken model or
+// provider setting never stops jas sandbox check.
 var sandboxKeys = []string{"sandbox", "sandbox_writable"}
 
 // SandboxRun is a Run holding only the validated sandbox settings, for a

@@ -76,7 +76,6 @@ func (e *env) resolveWith(level sandbox.Level, tmp, cacheBase string) (sandbox.R
 	return sandbox.Resolve(level, spec, backendsFor(spec))
 }
 
-// sandboxSpec is the session's spec around the private temp folder tmp.
 func (e *env) sandboxSpec(tmp, cacheBase string) (sandbox.Spec, error) {
 	userHome, _ := os.UserHomeDir() // "" fails BuildSpec, which names it
 	return sandbox.BuildSpec(sandbox.SpecInput{
