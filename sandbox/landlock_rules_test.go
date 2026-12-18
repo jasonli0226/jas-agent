@@ -199,3 +199,29 @@ func TestLandlockRules_UnixOnlyRootAndTemp(t *testing.T) {
 		t.Errorf("UnixDirs: %v", r.UnixDirs)
 	}
 }
+
+func TestLandlockRules_UnixGrantSurvivesOtherSpellings(t *testing.T) {
+	sep := string(filepath.Separator)
+	cases := map[string]func(tr landlockTree, temp string) []string{
+		"parent of temp":  func(tr landlockTree, temp string) []string { return []string{tr.root, filepath.Dir(temp)} },
+		"trailing slash":  func(tr landlockTree, temp string) []string { return []string{tr.root + sep, temp + sep} },
+		"only slash form": func(tr landlockTree, temp string) []string { return []string{temp + sep, tr.root + sep} },
+	}
+	for name, writable := range cases {
+		t.Run(name, func(t *testing.T) {
+			tr := newLandlockTree(t)
+			temp := filepath.Join(tr.home, "outside", "tmp")
+			assert.NoErr(t, os.MkdirAll(temp, 0o755))
+			tr.spec.TempDir = temp
+			tr.spec.Writable = writable(tr, temp)
+			r, err := buildLandlockRules(tr.spec)
+			assert.NoErr(t, err)
+			slices.Sort(r.UnixDirs)
+			want := []string{tr.root, temp}
+			slices.Sort(want)
+			if !slices.Equal(r.UnixDirs, want) {
+				t.Errorf("UnixDirs: %v, want %v", r.UnixDirs, want)
+			}
+		})
+	}
+}

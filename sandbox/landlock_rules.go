@@ -93,7 +93,13 @@ func buildLandlockRules(spec Spec) (landlockRules, error) {
 		}
 	}
 	for _, p := range []string{spec.Root, spec.TempDir} {
-		if slices.Contains(r.RWDirs, p) {
+		// Only the root and temp folder themselves are granted, however
+		// the writable list spells or nests them.
+		if p == "" {
+			continue
+		}
+		p = filepath.Clean(p)
+		if fi, err := os.Stat(p); err == nil && fi.IsDir() && slices.ContainsFunc(r.RWDirs, func(d string) bool { return within(d, p) }) {
 			r.UnixDirs = appendNew(r.UnixDirs, p)
 		}
 	}
@@ -113,8 +119,12 @@ func buildLandlockRules(spec Spec) (landlockRules, error) {
 // it for a symlink to a deny folder between the check and the grant.
 func writableRoots(writable []string) []string {
 	var out []string
-	for _, w := range writable {
-		if !insideAny(writable, w) {
+	cleaned := make([]string, len(writable))
+	for i, w := range writable {
+		cleaned[i] = filepath.Clean(w)
+	}
+	for _, w := range cleaned {
+		if !insideAny(cleaned, w) {
 			out = appendNew(out, w)
 		}
 	}
