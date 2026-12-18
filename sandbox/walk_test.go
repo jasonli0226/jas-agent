@@ -1,3 +1,7 @@
+//go:build !windows
+
+// No sandbox backend runs on Windows and the spec is never built there.
+
 package sandbox
 
 import (
@@ -38,7 +42,9 @@ func TestWalkDeny_FilesAndDirs(t *testing.T) {
 }
 
 func TestWalkDeny_SymlinkMatchUsesTarget(t *testing.T) {
-	tmp := t.TempDir()
+	// The walk reports resolved targets; macOS temp is /var → /private/var.
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	assert.NoErr(t, err)
 	root := filepath.Join(tmp, "proj")
 	mkTree(t, tmp, "outside/real.env", "outside/dir/f")
 	assert.NoErr(t, os.MkdirAll(root, 0o755))

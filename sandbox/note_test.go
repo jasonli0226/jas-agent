@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -91,7 +92,7 @@ func TestSessionEnv_KeepsOwnerValues(t *testing.T) {
 	fi, err := os.Stat(cache)
 	assert.NoErr(t, err)
 	assert.Eq(t, fi.IsDir(), true)
-	if fi.Mode().Perm() != 0o700 {
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o700 {
 		t.Fatalf("cache dir mode %v, want 0700", fi.Mode().Perm())
 	}
 	env = s.Env(nil)

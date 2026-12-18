@@ -999,7 +999,8 @@ project creates still work. The command runs without a controlling terminal,
 other terminals (`/dev/ttys*`) cannot be read or written and tty ioctls are
 denied, so it cannot type into jas's prompt. It cannot inspect or signal
 processes outside its own sandbox, so jas's environment (API keys included)
-stays out of `ps`, and `kill` reaches only the command's own processes.
+stays out of reach, and `kill` reaches only the command's own processes.
+`/bin/ps` itself fails (`Operation not permitted`) inside the sandbox.
 Copies of `launchctl`, `osascript` and `open` are
 not blocked by the exec denies. A folder that holds hidden paths cannot be
 removed, renamed or have its mode changed from inside the sandbox. This

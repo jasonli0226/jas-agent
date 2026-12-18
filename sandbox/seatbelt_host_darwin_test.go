@@ -142,7 +142,7 @@ func TestSeatbelt_CannotSignalOutside(t *testing.T) {
 	host := strconv.Itoa(os.Getpid())
 	out, err := runSeatbelt(t, context.Background(), tr.spec,
 		"kill -0 $$ && echo SELF-OK; if kill -0 "+host+" 2>/dev/null; then echo REACHED; else echo BLOCKED; fi; "+
-			"sleep 30 & job=$!; ps -o pid= -p $job >/dev/null && echo CHILD-SEEN; kill $job && wait $job; echo JOB-STATUS=$?")
+			"sleep 30 & job=$!; kill -0 $job && echo CHILD-SEEN; kill $job && wait $job; echo JOB-STATUS=$?")
 	if err != nil {
 		t.Fatalf("%v: %q", err, out)
 	}

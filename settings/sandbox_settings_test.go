@@ -2,6 +2,7 @@ package settings
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -39,10 +40,11 @@ func TestSandboxKey_IsFlag(t *testing.T) {
 
 func TestSandboxWritable_SplitsPathList(t *testing.T) {
 	sep := string(os.PathListSeparator)
-	v := "/a" + sep + "~/b" + sep
+	a := filepath.Join(t.TempDir(), "a")
+	v := a + sep + "~/b" + sep
 	r, err := Resolve(nil, sandboxEnv(map[string]string{"JAS_SANDBOX_WRITABLE": v}), Layers{}).Build()
 	assert.NoErr(t, err)
-	if want := []string{"/a", "~/b"}; !reflect.DeepEqual(r.SandboxWritable, want) {
+	if want := []string{a, "~/b"}; !reflect.DeepEqual(r.SandboxWritable, want) {
 		t.Fatalf("got %v want %v", r.SandboxWritable, want)
 	}
 }
@@ -56,10 +58,11 @@ func TestSandboxWritable_RejectsRelative(t *testing.T) {
 
 // SandboxRun needs no model: jas sandbox check runs before any is set.
 func TestSandboxRun_NoModelNeeded(t *testing.T) {
-	r, err := Resolve(nil, envOf(map[string]string{"JAS_SANDBOX": "strict", "JAS_SANDBOX_WRITABLE": "/a"}), Layers{}).SandboxRun()
+	a := filepath.Join(t.TempDir(), "a")
+	r, err := Resolve(nil, envOf(map[string]string{"JAS_SANDBOX": "strict", "JAS_SANDBOX_WRITABLE": a}), Layers{}).SandboxRun()
 	assert.NoErr(t, err)
 	assert.Eq(t, r.Sandbox, "strict")
-	assert.Eq(t, strings.Join(r.SandboxWritable, ","), "/a")
+	assert.Eq(t, strings.Join(r.SandboxWritable, ","), a)
 
 	r, err = Resolve(nil, envOf(nil), Layers{}).SandboxRun()
 	assert.NoErr(t, err)

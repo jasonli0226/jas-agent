@@ -1,3 +1,7 @@
+//go:build !windows
+
+// No sandbox backend runs on Windows and the spec is never built there.
+
 package sandbox
 
 import (
