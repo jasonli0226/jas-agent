@@ -51,6 +51,7 @@ func TestWallNote_Markers(t *testing.T) {
 		for _, w := range spec.Writable {
 			assert.Contains(t, note, w)
 		}
+		assert.Contains(t, note, "blocks reads of ~/.ssh, ~/.aws, the jas home and other deny-listed folders;")
 		if strings.Contains(note, core.PolicyRetryHint) {
 			t.Fatalf("note carries the policy retry hint: %q", note)
 		}

@@ -15,7 +15,7 @@ func wallNote(output string, writable []string) string {
 		if strings.Contains(output, m) {
 			return "sandbox: commands run in a sandbox that allows writes only under " +
 				strings.Join(writable, ", ") +
-				" and blocks reads of secrets; the error may come from it, or from an ordinary permission problem"
+				" and blocks reads of ~/.ssh, ~/.aws, the jas home and other deny-listed folders; the error may come from it, or from an ordinary permission problem"
 		}
 	}
 	return ""
