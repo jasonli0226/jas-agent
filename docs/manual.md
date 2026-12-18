@@ -965,9 +965,11 @@ link across such a folder inside the project fails with `EXDEV`.
 **Landlock** (Linux) re-runs jas as a helper that applies a ruleset and then
 runs the command. It hides the deny-floor folders but **not** project files:
 `.env` and `.jas/sessions` stay readable, which is why `strict` never uses it.
-When a deny folder sits inside the project root (or the root inside one) it
-reports itself unavailable, because a grant of a tree cannot exclude a folder
-in it. Blocking connects to pathname UNIX sockets (the D-Bus session bus,
+When a deny folder overlaps the project root (the jas home, `~/.ssh` or
+`~/.aws` inside the root, or a root of `$HOME`) it reports itself unavailable,
+because a grant of a tree cannot exclude a folder in it; `auto` then uses the
+next backend or runs unsandboxed with its notice, so such a project needs
+bwrap (or Seatbelt) to be sandboxed. Blocking connects to pathname UNIX sockets (the D-Bus session bus,
 ssh-agent) needs ABI 9; below it they stay reachable, and `jas sandbox check`
 lists that under `limits`, with the other protections an older ABI lacks.
 Device ioctls on devices a command opens by path are denied from ABI 5, so
