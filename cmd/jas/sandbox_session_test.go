@@ -222,9 +222,9 @@ func TestRun_SessionStartedRecordsSandbox(t *testing.T) {
 	assert.Eq(t, len(rec["writable"].([]any)), 0)
 }
 
-// Setting the sandbox to off explicitly is the default: the shell runs as
-// it always has, with the inherited temp folder.
-func TestRun_SandboxOffUnchanged(t *testing.T) {
+// Setting the sandbox to off explicitly runs the shell exactly as the
+// default does, with the inherited temp folder and no build cache moved.
+func TestRun_SandboxOffShellMatchesDefault(t *testing.T) {
 	shellOutput := func(extra ...string) string {
 		url, _ := testutil.FakeOpenAI(t, []fake.Turn{
 			{Calls: []fake.Call{{Name: "shell", Args: `{"command":"echo out-$TMPDIR-$GOCACHE"}`}}},
