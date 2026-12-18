@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -110,8 +111,8 @@ func (e Effective) Build() (Run, error) {
 	r.Hints = e["hints"].Raw != "false"
 	r.PromptCache = cmp.Or(e["prompt_cache"].Raw, "auto")
 	r.ScenarioCheck = e["scenario_check"].Raw
-	r.Sandbox = cmp.Or(e["sandbox"].Raw, "off")
-	r.SandboxWritable = splitWritable(e["sandbox_writable"].Raw)
+	sb, _ := e.SandboxRun() // validated above
+	r.Sandbox, r.SandboxWritable = sb.Sandbox, sb.SandboxWritable
 	r.AutoContinue = cmp.Or(e["auto_continue_tasks"].Raw, "ask")
 	for _, p := range strings.Split(e["redact_skip_paths"].Raw, ",") {
 		if p = strings.TrimSpace(p); p != "" {
@@ -125,4 +126,20 @@ func (e Effective) Build() (Run, error) {
 		return r, ErrNoBaseURL
 	}
 	return r, nil
+}
+
+// sandboxKeys are the settings SandboxRun reads.
+var sandboxKeys = []string{"sandbox", "sandbox_writable"}
+
+// SandboxRun is a Run holding only the validated sandbox settings, for a
+// command that needs no model or provider (jas sandbox check).
+func (e Effective) SandboxRun() (Run, error) {
+	for _, k := range Keys {
+		if slices.Contains(sandboxKeys, k.Name) {
+			if err := e.validateKey(k); err != nil {
+				return Run{}, err
+			}
+		}
+	}
+	return Run{Sandbox: cmp.Or(e["sandbox"].Raw, "off"), SandboxWritable: splitWritable(e["sandbox_writable"].Raw)}, nil
 }

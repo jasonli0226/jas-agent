@@ -53,3 +53,21 @@ func TestSandboxWritable_RejectsRelative(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// SandboxRun needs no model: jas sandbox check runs before any is set.
+func TestSandboxRun_NoModelNeeded(t *testing.T) {
+	r, err := Resolve(nil, envOf(map[string]string{"JAS_SANDBOX": "strict", "JAS_SANDBOX_WRITABLE": "/a"}), Layers{}).SandboxRun()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.Sandbox, "strict")
+	assert.Eq(t, strings.Join(r.SandboxWritable, ","), "/a")
+
+	r, err = Resolve(nil, envOf(nil), Layers{}).SandboxRun()
+	assert.NoErr(t, err)
+	assert.Eq(t, r.Sandbox, "off")
+
+	for _, bad := range []map[string]string{{"JAS_SANDBOX": "on"}, {"JAS_SANDBOX_WRITABLE": "build/out"}} {
+		if _, err := Resolve(nil, envOf(bad), Layers{}).SandboxRun(); err == nil {
+			t.Fatalf("%v: no error", bad)
+		}
+	}
+}

@@ -46,7 +46,7 @@ func Resolve(level Level, spec Spec, bs []Backend) (Resolution, error) {
 	}
 	why := reasons(tried)
 	if why == "" {
-		why = "no sandbox backend for " + runtime.GOOS
+		why = noBackendReason()
 	}
 	if level == LevelAuto {
 		return Resolution{
@@ -91,3 +91,9 @@ func reasons(tried []Tried) string {
 func FallbackNotice(why string) string {
 	return fmt.Sprintf("sandbox: no backend available (%s); commands run unsandboxed", why)
 }
+
+// noBackendReason is why nothing confines commands on an OS with no
+// backend at all.
+func noBackendReason() string { return noBackendReasonFor(runtime.GOOS) }
+
+func noBackendReasonFor(goos string) string { return "no sandbox backend for " + goos }

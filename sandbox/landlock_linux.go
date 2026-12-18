@@ -150,10 +150,10 @@ func helperBinary() (string, error) {
 func (l *landlock) probe() (int, error) {
 	abi, err := llsys.LandlockGetABIVersion()
 	if err != nil {
-		return 0, fmt.Errorf("landlock: kernel lacks Landlock: %w", err)
+		return 0, fmt.Errorf("landlock: "+noLandlock+": %w", err)
 	}
 	if abi < 1 {
-		return 0, fmt.Errorf("landlock: kernel lacks Landlock (ABI %d)", abi)
+		return 0, fmt.Errorf("landlock: "+noLandlock+" (ABI %d)", abi)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), landlockProbeTimeout)
 	defer cancel()

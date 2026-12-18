@@ -29,6 +29,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas skill install\|remove\|list` | install the bundled `jas-run` skill where other agents find it |
 | `jas sessions [--prune]` | other jas sessions working in this repo |
 | `jas memory [--path]` | memory dirs, index size and note counts; `--path` prints the project memory dir |
+| `jas sandbox check [--json]` | the shell sandbox a session here would get, and the fix for a missing backend ([`jas sandbox check`](#jas-sandbox-check)) |
 | `jas dream [flags]` | consolidate the profile's memory into a reviewed proposal ([Dreams](#dreams)) |
 | `jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project] [--max-tokens N] [--timeout D]` | draft `.jas/scenario.yaml` from a scan of the repo ([`jas bootstrap`](#jas-bootstrap)) |
 | `jas dream list\|diff\|apply\|discard\|undo` | review, apply, drop or revert a dream ([Dreams](#dreams)) |
@@ -203,6 +204,33 @@ would, counting the project as trusted only when you already trusted it.
 | flag | does |
 |---|---|
 | `--path` | print only the project memory dir (even with memory off) |
+
+### `jas sandbox check`
+
+Reports the shell sandbox a session started here would get. It opens no
+session, reads no key and contacts no provider: it reads the same settings a
+session would (`sandbox`, `sandbox_writable`, the profile; project config
+only when you already trusted the project), builds the same spec, and probes
+this machine's backends.
+
+The report lists the configured `level`; the `backend` `auto` would pick
+here, even when the level is `off` (`none` when nothing fits); what it
+`hides` (`home`, `project`, `ipc`); the build-cache folder (safe to delete);
+the `limits` each available backend cannot enforce here; and each backend
+that is missing or falls short of `strict`, with the reason and, when one
+applies, the fix for your distro (`sudo apt install bubblewrap`, Ubuntu's
+user-namespace restriction, a kernel without Landlock). `project walk:
+partial` means bwrap's walk of the project for deny-pattern files hit its
+cap, so files past it may stay readable. jas never installs anything: run
+the fix yourself.
+
+| flag | does |
+|---|---|
+| `--json` | print the report as one JSON object: `level`, `backend`, `hides`, `cache_dir`, `missing` (each `backend`, `reason`, `fix`), `strict_ok`, `limits`, `partial` |
+
+Exit 0 when `strict` would pass here, 1 when it would not, 2 for a usage
+error or an invalid `sandbox` or `sandbox_writable` (a writable path that
+overlaps a deny folder included).
 
 ### `jas bootstrap`
 
@@ -1406,6 +1434,9 @@ discarded or undone window is not re-dreamed; use `--since` to revisit it.
 | 130 | interrupted (Ctrl+C / SIGTERM / SIGHUP) |
 
 Tool errors are results the model sees; they never set the exit code.
+
+`jas sandbox check` has its own meaning for 0 and 1: `strict` would pass
+here, or would not ([`jas sandbox check`](#jas-sandbox-check)).
 
 ### Provider refusals
 

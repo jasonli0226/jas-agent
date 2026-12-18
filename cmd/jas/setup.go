@@ -214,19 +214,12 @@ func newSetupInput(ctx context.Context, home, root string, files settings.Layers
 // and redactor, and builds the provider. It sets reportRedactor and prints
 // every warning gathered so far. The env has no project context or memory.
 func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
-	home, files, early := in.home, in.files, in.early
-	layers, _ := files.ForProject(in.trusted) // warned below, once the profile layer is in
-	name, profileSrc := settings.ResolveProfile(flags, os.Getenv, layers)
-	settings.EnsureDefaultProfile(home)
-	prof, profW, err := loadProfile(home, name, profileSrc)
+	home := in.home
+	sl, err := loadSessionLayers(flags, in)
 	if err != nil {
 		return nil, err
 	}
-	early = append(early, profW...)
-	files = files.WithProfileChain(prof.name, prof.layer, prof.parentFiles())
-	layers, lw := files.ForProject(in.trusted)
-	early = append(early, lw...)
-	policy := profilePolicy(core.ExecPolicy{Root: in.root, Deny: sessionDenyPatterns(home, in.staleDenies)}, home, prof)
+	files, layers, prof, profileSrc, policy, early := sl.files, sl.layers, sl.prof, sl.profileSrc, sl.policy, sl.early
 	if in.afterProfile != nil {
 		early = append(early, in.afterProfile(policy, prof)...)
 	}
@@ -273,6 +266,36 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 		}
 	}
 	return e, nil
+}
+
+// sessionLayers is what a session's settings resolve from: the config
+// files with the profile chain in, the layers trust lets apply, and the
+// exec policy before settings tune it.
+type sessionLayers struct {
+	files, layers settings.Layers
+	prof          profileState
+	profileSrc    settings.Source
+	policy        core.ExecPolicy
+	early         []string // in.early plus the profile and layer warnings
+}
+
+// loadSessionLayers loads the profile and the layers for in. It reads no
+// key and builds no provider, so a command with no model can use it.
+func loadSessionLayers(flags map[string]string, in setupInput) (sessionLayers, error) {
+	home, files, early := in.home, in.files, in.early
+	layers, _ := files.ForProject(in.trusted) // warned below, once the profile layer is in
+	name, profileSrc := settings.ResolveProfile(flags, os.Getenv, layers)
+	settings.EnsureDefaultProfile(home)
+	prof, profW, err := loadProfile(home, name, profileSrc)
+	if err != nil {
+		return sessionLayers{}, err
+	}
+	early = append(early, profW...)
+	files = files.WithProfileChain(prof.name, prof.layer, prof.parentFiles())
+	layers, lw := files.ForProject(in.trusted)
+	early = append(early, lw...)
+	policy := profilePolicy(core.ExecPolicy{Root: in.root, Deny: sessionDenyPatterns(home, in.staleDenies)}, home, prof)
+	return sessionLayers{files: files, layers: layers, prof: prof, profileSrc: profileSrc, policy: policy, early: early}, nil
 }
 
 // warn prints a redacted, sanitized jas warning to stderr.

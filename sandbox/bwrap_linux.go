@@ -149,7 +149,7 @@ func (b *bwrap) Wrap(cmd *exec.Cmd, spec Spec) error {
 // namespace surfaces here rather than as every command failing.
 func probeBwrap() (bin, helper string, err error) {
 	if bin, err = exec.LookPath("bwrap"); err != nil {
-		return "", "", fmt.Errorf("bwrap not installed: %w", err)
+		return "", "", fmt.Errorf(bwrapNotInstalled+": %w", err)
 	}
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -199,7 +199,7 @@ func runProbe(bin string, args []string) error {
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("bwrap probe failed: %w: %s", err, strings.TrimSpace(stderr.String()))
+		return fmt.Errorf(bwrapProbeFailed+": %w: %s", err, strings.TrimSpace(stderr.String()))
 	}
 	return nil
 }

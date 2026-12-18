@@ -54,15 +54,20 @@ func (e *env) resolveSandbox() error {
 // resolveWith builds the session's spec around the private temp folder tmp
 // and resolves level against this machine's backends.
 func (e *env) resolveWith(level sandbox.Level, tmp, cacheBase string) (sandbox.Resolution, error) {
-	userHome, _ := os.UserHomeDir() // "" fails BuildSpec, which names it
-	spec, err := sandbox.BuildSpec(sandbox.SpecInput{
-		Root: e.root, Home: userHome, JasHome: e.home, TempDir: tmp,
-		Deny: e.policy.Deny, Writable: e.cfg.SandboxWritable, CacheBase: cacheBase,
-	})
+	spec, err := e.sandboxSpec(tmp, cacheBase)
 	if err != nil {
 		return sandbox.Resolution{}, fmt.Errorf("sandbox %s unavailable: %w", level, err)
 	}
 	return sandbox.Resolve(level, spec, backendsFor(spec))
+}
+
+// sandboxSpec is the session's spec around the private temp folder tmp.
+func (e *env) sandboxSpec(tmp, cacheBase string) (sandbox.Spec, error) {
+	userHome, _ := os.UserHomeDir() // "" fails BuildSpec, which names it
+	return sandbox.BuildSpec(sandbox.SpecInput{
+		Root: e.root, Home: userHome, JasHome: e.home, TempDir: tmp,
+		Deny: e.policy.Deny, Writable: e.cfg.SandboxWritable, CacheBase: cacheBase,
+	})
 }
 
 // setSandbox installs a resolved sandbox. Only a session with a backend

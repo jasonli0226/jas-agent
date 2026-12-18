@@ -54,6 +54,7 @@ const usage = `usage:
   jas sessions [--prune]
   jas memory [--path]
   jas bootstrap [--json] [--dry-run]
+  jas sandbox check [--json]
   jas dream [--since D] [--sessions N] [--max-tokens N] [--timeout D] [--json] [--profile NAME]
   jas --version
 
@@ -109,6 +110,8 @@ func dispatch(ctx context.Context, args []string) int {
 		return report(dreamCmd(ctx, args[1:]))
 	case "bootstrap":
 		return report(bootstrapCmd(ctx, args[1:]))
+	case "sandbox":
+		return sandboxCmd(ctx, args[1:], os.Stdout)
 	default:
 		fmt.Fprintf(os.Stderr, "jas: unknown command %q\n%s\n", args[0], usage)
 		return core.ExitUsage

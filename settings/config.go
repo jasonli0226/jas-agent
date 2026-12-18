@@ -90,13 +90,20 @@ func (e Effective) SessionApprove() string {
 // Validate checks every non-default value, naming the key and its source.
 func (e Effective) Validate() error {
 	for _, k := range Keys {
-		v := e[k.Name]
-		if v.Source == SourceDefault || k.Validate == nil {
-			continue
+		if err := e.validateKey(k); err != nil {
+			return err
 		}
-		if err := k.Validate(v.Raw); err != nil {
-			return fmt.Errorf("invalid %s (%s): %w", k.Name, v.Source, err)
-		}
+	}
+	return nil
+}
+
+func (e Effective) validateKey(k KeySpec) error {
+	v := e[k.Name]
+	if v.Source == SourceDefault || k.Validate == nil {
+		return nil
+	}
+	if err := k.Validate(v.Raw); err != nil {
+		return fmt.Errorf("invalid %s (%s): %w", k.Name, v.Source, err)
 	}
 	return nil
 }
