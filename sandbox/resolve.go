@@ -51,7 +51,7 @@ func Resolve(level Level, spec Spec, bs []Backend) (Resolution, error) {
 	if level == LevelAuto {
 		return Resolution{
 			Session: NewSession(level, Spec{}, nil, why),
-			Notice:  fmt.Sprintf("sandbox: no backend available (%s); commands run unsandboxed", why),
+			Notice:  FallbackNotice(why),
 			Tried:   tried,
 		}, nil
 	}
@@ -85,4 +85,9 @@ func reasons(tried []Tried) string {
 		parts = append(parts, msg)
 	}
 	return strings.Join(parts, "; ")
+}
+
+// FallbackNotice is auto's warning that commands run unconfined, and why.
+func FallbackNotice(why string) string {
+	return fmt.Sprintf("sandbox: no backend available (%s); commands run unsandboxed", why)
 }

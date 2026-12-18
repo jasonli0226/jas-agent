@@ -374,3 +374,60 @@ func TestRun_SandboxAutoRealBackends(t *testing.T) {
 		})
 	}
 }
+
+// A /new whose sandbox resolves but whose log then fails to open puts the
+// env's sandbox back: the surviving session's researchers keep its
+// resolution, and the new temp folder is gone.
+func TestChatSession_NewOpenFailureRestoresSandbox(t *testing.T) {
+	e, tmpParent := chatSandboxEnv(t, "auto")
+	useBackends(t, &fakeSandbox{hides: sandbox.CoverHomeProject})
+	b := &chatBackend{e: e}
+	live, err := b.NewSession("m", core.NewQuietUI(), core.AllowAll{})
+	assert.NoErr(t, err)
+	before, beforeTemp, beforeRec := e.policy.Sandbox, e.sandboxTemp, e.sandbox
+
+	home := t.TempDir()
+	assert.NoErr(t, os.WriteFile(filepath.Join(home, sessionsDir), nil, 0o600)) // the log cannot open
+	oldHome := e.home
+	e.home = home
+	_, err = b.NewSession("m", core.NewQuietUI(), core.AllowAll{})
+	if err == nil {
+		t.Fatal("want the new session's log open to fail")
+	}
+	e.home = oldHome
+	if e.policy.Sandbox != before || e.sandboxTemp != beforeTemp || e.sandbox != beforeRec {
+		t.Fatal("a failed open left env on a sandbox no session owns")
+	}
+	entries, err := os.ReadDir(tmpParent)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(entries), 1)
+	assert.Eq(t, filepath.Join(tmpParent, entries[0].Name()), beforeTemp)
+	assert.NoErr(t, live.Close("ok", 0))
+	assertNoTempDirs(t, tmpParent)
+}
+
+// auto falls back with the same notice when the private temp folder cannot
+// be made; required refuses.
+func TestResolveSandbox_TempDirFailure(t *testing.T) {
+	e, _ := chatSandboxEnv(t, "auto")
+	fb := &fakeSandbox{hides: sandbox.CoverHomeProject}
+	useBackends(t, fb)
+	blocker := filepath.Join(t.TempDir(), "file")
+	assert.NoErr(t, os.WriteFile(blocker, nil, 0o600))
+	t.Setenv("XDG_CACHE_HOME", blocker)
+	t.Setenv("HOME", blocker)         // macOS caches live under the home
+	t.Setenv("LocalAppData", blocker) // windows
+	assert.NoErr(t, e.resolveSandbox())
+	assert.Contains(t, e.sandboxNotice, "sandbox: no backend available (private temp folder: ")
+	assert.Contains(t, e.sandboxNotice, "); commands run unsandboxed")
+	if e.policy.Sandbox != nil {
+		t.Fatal("a fallback left the policy sandboxed")
+	}
+	e.cfg.Sandbox = "required"
+	err := e.resolveSandbox()
+	if err == nil || !strings.Contains(err.Error(), "sandbox required unavailable: private temp folder: ") {
+		t.Fatalf("want the usage error, got %v", err)
+	}
+	probes, _ := fb.counts()
+	assert.Eq(t, probes, 0)
+}

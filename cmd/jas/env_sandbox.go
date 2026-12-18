@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/sandbox"
 )
 
@@ -18,8 +19,7 @@ var backendsFor = sandbox.Backends
 // It sets e.policy.Sandbox (nil when nothing confines), e.sandbox for the
 // record, e.sandboxTemp (the private temp folder the session owns, "" when
 // nothing confines) and e.sandboxNotice (auto's fallback warning). A level
-// this machine cannot meet is a usage error. On error env is unchanged, so
-// a live session's researchers keep the sandbox they had.
+// this machine cannot meet is a usage error, and leaves env unchanged.
 func (e *env) resolveSandbox() error {
 	level, err := sandbox.ParseLevel(cmp.Or(e.cfg.Sandbox, string(sandbox.LevelOff))) // a zero Run is off
 	if err != nil {
@@ -36,7 +36,7 @@ func (e *env) resolveSandbox() error {
 		if level != sandbox.LevelAuto {
 			return usageErr("sandbox %s unavailable: %s; run jas sandbox check", level, why)
 		}
-		e.setSandbox(sandbox.NewSession(level, sandbox.Spec{}, nil, why), "", "sandbox: "+why+"; commands run unsandboxed")
+		e.setSandbox(sandbox.NewSession(level, sandbox.Spec{}, nil, why), "", sandbox.FallbackNotice(why))
 		return nil
 	}
 	res, err := e.resolveWith(level, tmp, cacheBase)
@@ -102,18 +102,46 @@ func closeRemoving(close func(string, int) error, dir string) func(string, int) 
 	}
 }
 
-// sessionSandbox resolves the sandbox for a chat session about to open and
-// returns the private temp folder the session owns and its notices. The
-// chat's first session takes the resolution made at start, whose fallback
-// notice was already printed.
-func (b *chatBackend) sessionSandbox() (tmp string, notices []string, err error) {
+// openedSandbox is a chat session's resolved sandbox: the private temp
+// folder the session owns, its notices, and undo for a session that then
+// fails to open.
+type openedSandbox struct {
+	temp    string
+	notices []string
+	// undo puts env's previous sandbox back and removes temp. Without it
+	// the surviving session's researchers would run under a resolution no
+	// session owns, with a temp folder already deleted.
+	undo func() error
+}
+
+// sandboxSaved is env's sandbox, for putting back.
+type sandboxSaved struct {
+	session      *sandbox.Session
+	temp, notice string
+	confine      core.Sandboxer
+}
+
+func (e *env) saveSandbox() sandboxSaved {
+	return sandboxSaved{e.sandbox, e.sandboxTemp, e.sandboxNotice, e.policy.Sandbox}
+}
+
+func (e *env) restoreSandbox(s sandboxSaved) {
+	e.sandbox, e.sandboxTemp, e.sandboxNotice, e.policy.Sandbox = s.session, s.temp, s.notice, s.confine
+}
+
+// sessionSandbox resolves the sandbox for a chat session about to open.
+// The chat's first session takes the resolution made at start, whose
+// fallback notice was already printed.
+func (b *chatBackend) sessionSandbox() (openedSandbox, error) {
 	b.envMu.Lock()
 	defer b.envMu.Unlock()
-	if b.sandboxFresh {
+	prev, fresh := b.e.saveSandbox(), b.sandboxFresh
+	var notices []string
+	if fresh {
 		b.sandboxFresh = false
 	} else {
 		if err := b.e.resolveSandbox(); err != nil {
-			return "", nil, err
+			return openedSandbox{}, err
 		}
 		if n := b.e.sandboxNotice; n != "" {
 			notices = append(notices, n)
@@ -122,7 +150,16 @@ func (b *chatBackend) sessionSandbox() (tmp string, notices []string, err error)
 	if s := b.e.sandbox.Summary(); s != "" {
 		notices = append(notices, s)
 	}
-	return b.e.sandboxTemp, notices, nil
+	temp := b.e.sandboxTemp
+	undo := func() error {
+		b.envMu.Lock()
+		defer b.envMu.Unlock()
+		if !fresh {
+			b.e.restoreSandbox(prev)
+		}
+		return removeSandboxTemp(temp)
+	}
+	return openedSandbox{temp: temp, notices: notices, undo: undo}, nil
 }
 
 // dropFreshSandbox removes the start resolution's temp folder when no
