@@ -198,7 +198,9 @@ func overlaps(path string, denyDirs []string) []string {
 
 // within reports whether child is parent or inside it. It compares
 // case-folded because macOS and Windows filesystems are case-insensitive:
-// ~/.SSH there is ~/.ssh. On Linux that only over-refuses.
+// ~/.SSH there is ~/.ssh. On Linux that only over-refuses,
+// which is safe here; insideAny (bwrap.go) decides what gets hidden and
+// must stay case-sensitive, so do not normalize the two.
 func within(parent, child string) bool {
 	parent, child = strings.ToLower(filepath.Clean(parent)), strings.ToLower(filepath.Clean(child))
 	if parent == child {

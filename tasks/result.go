@@ -40,6 +40,14 @@ func pipefailHintFor(t Task, command string) string {
 // wall note when a sandboxed command failed against the wall, else the
 // pipefail hint. The note reads the same log tail the result shows.
 func (m *Manager) resultHint(t Task, command string) string {
+	var scan string
+	if m.policy.Sandbox != nil && t.Kind == kindShell {
+		scan = m.policy.Sandbox.ScanNote()
+	}
+	return joinHints(m.wallOrPipefailHint(t, command), scan)
+}
+
+func (m *Manager) wallOrPipefailHint(t Task, command string) string {
 	if m.policy.Sandbox != nil && t.Kind == kindShell && t.ExitCode != nil && *t.ExitCode != 0 {
 		if raw, _, err := readTail(t.LogPath, int64(m.policy.OutputLimit())); err == nil {
 			if note := m.policy.Sandbox.WallNote(string(raw)); note != "" {
@@ -48,6 +56,13 @@ func (m *Manager) resultHint(t Task, command string) string {
 		}
 	}
 	return pipefailHintFor(t, command)
+}
+
+func joinHints(a, b string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return a + "; " + b
 }
 
 // resultText is what Deliver hands the agent for a finished task: a header

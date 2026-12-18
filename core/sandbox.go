@@ -15,4 +15,7 @@ type Sandboxer interface {
 	// WallNote is the note for a failed command whose output shows it hit
 	// the sandbox's wall, "" otherwise.
 	WallNote(output string) string
+	// ScanNote is a once-per-session note that the sandbox could not hide
+	// every deny match, "" otherwise. Call it after any finished command.
+	ScanNote() string
 }

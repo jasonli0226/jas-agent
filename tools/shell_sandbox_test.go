@@ -21,6 +21,7 @@ type fakeSandbox struct {
 	mu      sync.Mutex
 	wrapped []*exec.Cmd
 	note    string
+	scan    string
 }
 
 func (f *fakeSandbox) Wrap(cmd *exec.Cmd) error {
@@ -39,6 +40,8 @@ func (f *fakeSandbox) Wrap(cmd *exec.Cmd) error {
 func (f *fakeSandbox) Env(env []string) []string { return append(env, "FAKE_SANDBOX=1") }
 
 func (f *fakeSandbox) WallNote(string) string { return f.note }
+
+func (f *fakeSandbox) ScanNote() string { return f.scan }
 
 func TestRunCommand_UsesPolicySandbox(t *testing.T) {
 	sb := &fakeSandbox{}
@@ -83,4 +86,13 @@ func TestRunCommand_NoNoteWhenSandboxOff(t *testing.T) {
 	r, err := RunCommand(context.Background(), p, "echo 'x: Permission denied'; exit 1", 5*time.Second)
 	assert.NoErr(t, err)
 	assert.Eq(t, r.Output, "x: Permission denied\n"+core.ExitStatusNote(1))
+}
+
+func TestRunCommand_AppendsScanNoteWithWallNote(t *testing.T) {
+	p := core.ExecPolicy{Root: t.TempDir(), Sandbox: &fakeSandbox{note: "N", scan: "S"}}
+	r, err := RunCommand(context.Background(), p, "true", 5*time.Second)
+	assert.NoErr(t, err)
+	if !strings.HasSuffix(r.Output, "N\nS") {
+		t.Fatalf("output %q does not end with both notes", r.Output)
+	}
 }

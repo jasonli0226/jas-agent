@@ -237,6 +237,11 @@ func RunCommand(ctx context.Context, p core.ExecPolicy, cmd string, timeout time
 			}
 		}
 	}
+	if p.Sandbox != nil {
+		if note := p.Sandbox.ScanNote(); note != "" {
+			text += "\n" + note
+		}
+	}
 	return core.Result{Output: text}, nil
 }
 

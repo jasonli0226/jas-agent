@@ -958,7 +958,7 @@ Patterns without a leading `**` (`.env*`, `secrets/**`, `.jas/sessions/**`)
 are always resolved. Patterns that start with `**` (`**/.env`, `**/*.pem`)
 rely on a walk capped at 50,000 entries and one second, which skips `.git`;
 when the cap stops it, `jas sandbox check` reports `project walk: partial`
-and matching files past it may stay readable. Because hidden paths are
+and matching files past it may stay readable; the session also notes it once, in the output of the first command after the cap trips. Because hidden paths are
 mounts, a folder that holds one cannot be renamed (`EBUSY`), and a rename or
 link across such a folder inside the project fails with `EXDEV`.
 

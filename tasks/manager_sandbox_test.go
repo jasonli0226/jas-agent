@@ -13,7 +13,7 @@ import (
 
 // fakeSandbox swaps the command for one that prints "wrapped" and exits 1;
 // WallNote returns note when the output shows the wrapped run.
-type fakeSandbox struct{ note string }
+type fakeSandbox struct{ note, scan string }
 
 func (f fakeSandbox) Wrap(cmd *exec.Cmd) error {
 	sh, err := exec.LookPath("sh")
@@ -24,6 +24,8 @@ func (f fakeSandbox) Wrap(cmd *exec.Cmd) error {
 	cmd.Args = []string{"sh", "-c", "echo wrapped; exit 1"}
 	return nil
 }
+
+func (f fakeSandbox) ScanNote() string { return f.scan }
 
 func (fakeSandbox) Env(env []string) []string { return env }
 
@@ -55,4 +57,13 @@ func TestTaskShell_NoWallNoteWhenSandboxOff(t *testing.T) {
 	if strings.Count(head, "[") != 1 {
 		t.Fatalf("unexpected hint in header %q", head)
 	}
+}
+
+func TestTaskShell_ScanNoteInHeader(t *testing.T) {
+	m, log := newManager(t, func(c *Config) { c.Policy.Sandbox = fakeSandbox{note: "WALL", scan: "SCAN"} })
+	_, err := m.StartShell("echo plain", 0, "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	head, _, _ := strings.Cut(finished(t, log, 0).Result, "\n")
+	assert.Contains(t, head, "[WALL; SCAN]")
 }

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -156,4 +158,49 @@ func TestSessionEnv_PrivateTemp(t *testing.T) {
 	assert.Eq(t, fi.IsDir(), true)
 
 	eqList(t, NewSession(LevelAuto, Spec{TempDir: tmp}, nil, "").Env([]string{"TMPDIR=/tmp"}), "TMPDIR=/tmp")
+}
+
+type partialBackend struct {
+	fakeBackend
+	partial bool
+}
+
+func (b *partialBackend) Partial() bool { return b.partial }
+
+func TestScanNote_OncePerSession(t *testing.T) {
+	s := NewSession(LevelAuto, Spec{}, &partialBackend{partial: true}, "")
+	first := s.ScanNote()
+	assert.Contains(t, first, "project scan stopped at its cap")
+	assert.Contains(t, first, "jas sandbox check")
+	assert.Eq(t, s.ScanNote(), "")
+}
+
+func TestScanNote_WaitsForPartial(t *testing.T) {
+	b := &partialBackend{}
+	s := NewSession(LevelAuto, Spec{}, b, "")
+	assert.Eq(t, s.ScanNote(), "")
+	b.partial = true
+	assert.Contains(t, s.ScanNote(), "project scan")
+}
+
+func TestScanNote_ConcurrentEmitsOnce(t *testing.T) {
+	s := NewSession(LevelAuto, Spec{}, &partialBackend{partial: true}, "")
+	var n atomic.Int32
+	var wg sync.WaitGroup
+	for range 32 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if s.ScanNote() != "" {
+				n.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	assert.Eq(t, int(n.Load()), 1)
+}
+
+func TestScanNote_NoPartialMethodOrBackend(t *testing.T) {
+	assert.Eq(t, NewSession(LevelAuto, Spec{}, &fakeBackend{}, "").ScanNote(), "")
+	assert.Eq(t, NewSession(LevelAuto, Spec{}, nil, "").ScanNote(), "")
 }

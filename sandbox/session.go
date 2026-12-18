@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 )
 
 // Backend is one OS confinement mechanism.
@@ -55,6 +56,9 @@ type Session struct {
 	spec    Spec
 	backend Backend
 	note    string
+	// scanNoted makes the partial-scan note once per session however many
+	// commands run concurrently.
+	scanNoted atomic.Bool
 }
 
 // NewSession builds a session's sandbox; b nil runs commands unconfined.
@@ -115,6 +119,20 @@ func (s *Session) WallNote(output string) string {
 		return ""
 	}
 	return wallNote(output, s.spec.Writable)
+}
+
+// partialReporter is implemented by backends whose project deny scan can
+// stop at a cap.
+type partialReporter interface{ Partial() bool }
+
+// ScanNote is the note, given once per session, that the project scan hit
+// its cap so some `**` deny matches may not be hidden; "" otherwise.
+func (s *Session) ScanNote() string {
+	p, ok := s.backend.(partialReporter)
+	if !ok || !p.Partial() || !s.scanNoted.CompareAndSwap(false, true) {
+		return ""
+	}
+	return "sandbox: the project scan stopped at its cap, so some deny matches (such as **/*.pem) may not be hidden; run jas sandbox check"
 }
 
 // Summary is the chat's start line for the active backend; "" without one.
