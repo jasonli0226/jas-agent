@@ -300,15 +300,37 @@ other jas sessions working in the same repo, including linked worktrees.
 Every run that gets past setup appends a versioned JSONL event log at
 `~/.jas/sessions/<id>/events.jsonl`.
 
-## Shell safety: this is YOLO
+## Shell safety
 
-**The `shell` tool is not sandboxed.** Path confinement and the deny floor
-apply to the file tools only. `shell` gets an allowlisted environment
+**By default the `shell` tool is not sandboxed.** Path confinement and the deny
+floor apply to the file tools only. `shell` gets an allowlisted environment
 (`PATH`, `HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`) but can still reach
 anything your user can: `cat ~/.aws/credentials`, `curl`, `python -c`. jas
 does not pretend to filter command lines. Use `--approve=shell` or
-`--approve=mutating` to review calls, and for isolation run jas inside
-bubblewrap or Docker.
+`--approve=mutating` to review calls.
+
+To confine the commands the model runs, opt in with `--sandbox` or
+`jas config set sandbox auto`:
+
+| level | does |
+|---|---|
+| `off` | default |
+| `auto` | confine when a backend exists; otherwise print a notice and run unconfined |
+| `required` | confine, or exit 2 before the session opens |
+| `strict` | like `required`, but only with a backend that hides home and project secrets and blocks the IPC it can (bwrap on a kernel with Landlock ABI 6, or Seatbelt) |
+
+Linux uses bubblewrap when installed, else Landlock; macOS uses Seatbelt; there
+is no native backend on Windows (run jas inside WSL2). Commands get a
+read-only filesystem except the project, a private temp folder and a build
+cache; `~/.ssh`, `~/.aws` and the jas home are hidden. The network is open.
+Landlock does not hide project files such as `.env`; bwrap leaves the D-Bus
+system bus reachable. `jas sandbox check` shows what this machine would give
+you and how to fix a missing backend. Full limits:
+[manual: Shell sandbox](docs/manual.md#shell-sandbox). `!` commands you type
+yourself are not sandboxed.
+
+Without the sandbox setting, or for a tighter fence (no network, hidden
+`$HOME`), run jas itself inside bubblewrap or Docker.
 
 bubblewrap (read-only root, writable project, network kept for the API):
 
@@ -330,8 +352,10 @@ JAS_API_KEY="$OPENROUTER_API_KEY" bwrap --ro-bind / / --tmpfs "$HOME" \
   jas run --model z-ai/glm-5.3 "..."
 ```
 
-Docker: mount only the project, e.g.
-`docker run --rm -v "$PWD":/work -w /work -e JAS_API_KEY <image-with-jas> jas run "..."`.
+Docker: mount only the project and a jas home, run as yourself, and leave the
+Docker socket out; see [use cases](docs/use-cases.md)
+(CI / scripted use) for a recipe that bind-mounts a static Linux jas binary into a toolchain
+image.
 
 ## Benchmarks
 

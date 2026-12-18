@@ -228,13 +228,26 @@ call instead of hanging. There is no `~/.jas/` in CI, so configure with
 `JAS_*` env vars from the CI secret store.
 
 ```sh
-# Prefer a throwaway container; jas itself is not the sandbox.
-# <image-with-jas>: any image that has the jas binary on PATH.
-docker run --rm -e JAS_BASE_URL -e JAS_MODEL -e JAS_API_KEY \
-  -v "$PWD":/work -w /work <image-with-jas> \
+# Prefer a throwaway container. jas is a static binary (CGO_ENABLED=0), so
+# bind-mount a Linux build into the toolchain image you already use; the
+# container only needs the project, a jas home and the API settings.
+# No Docker socket, and run as yourself so files keep your ownership.
+CGO_ENABLED=0 GOOS=linux go build -o /tmp/jas ./cmd/jas   # or your release binary
+JAS_DIR="$(mktemp -d)"
+docker run --rm --user "$(id -u):$(id -g)" \
+  -e JAS_BASE_URL -e JAS_MODEL -e JAS_API_KEY -e JAS_HOME=/jas-home \
+  -v /tmp/jas:/usr/local/bin/jas:ro \
+  -v "$PWD":/work -v "$JAS_DIR":/jas-home -w /work \
+  golang:1.23 \
   jas run --json "check all TODO comments in src/ and list them with file:line" \
   | jq -c 'select(.type == "tool_result")'
 ```
+
+On a Linux CI host you can also set `sandbox` (`--sandbox=required`) to
+confine the model's shell commands; inside Docker that needs bubblewrap in
+the image and a container allowed to create user namespaces, which default
+Docker profiles often refuse, so the container stays the boundary there. See
+[manual: Shell sandbox](manual.md#shell-sandbox).
 
 Exit contract (design §3): `0` final answer · `1` provider/config/internal
 failure · `2` usage error · `3` context full · `4` turn cap · `5` approval

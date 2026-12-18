@@ -228,9 +228,12 @@ the fix yourself.
 |---|---|
 | `--json` | print the report as one JSON object: `level`, `backend`, `hides`, `cache_dir`, `missing` (each `backend`, `reason`, `fix`), `strict_ok`, `limits`, `partial` |
 
-Exit 0 when `strict` would pass here, 1 when it would not, 2 for a usage
-error or an invalid `sandbox` or `sandbox_writable` (a writable path that
-overlaps a deny folder included).
+Exit 0 when `strict` would pass here, 1 when it would not (also when the
+check itself fails, with no report on stdout), 2 for a usage error or an
+invalid `sandbox` or `sandbox_writable` (a writable path that overlaps a deny
+folder included). Like any session it creates the default profile on a fresh
+`JAS_HOME`; pick another with `JAS_PROFILE` (there is no `--profile` flag
+here).
 
 ### `jas bootstrap`
 
@@ -852,8 +855,8 @@ The approval event for a review carries `stage: "result"`
 `jas run` just labels the result and goes on.
 
 This is a speed bump, not a sandbox: the label asks the model to treat the
-page as data, and your `y` decides what it reads. See #316 for sandboxing; a
-classifier for unattended runs is future work.
+page as data, and your `y` decides what it reads. The [shell sandbox](#shell-sandbox) does not change
+this; a classifier for unattended runs is future work.
 
 ### Always grants
 
@@ -873,9 +876,124 @@ a parent profile's shared skills, a scenario project tool with
 profile's own skill folders gets a skill grant. Prompts for calls with no
 grant show `[y/N]`; `always` typed there allows the call once.
 
-**The `shell` tool is not sandboxed.** See
-[Shell safety](../README.md#shell-safety-this-is-yolo) for bubblewrap and
-Docker recipes.
+### Shell sandbox
+
+By default **the `shell` tool is not sandboxed**: path confinement and the
+deny floor apply to the file tools, and a command can reach anything your
+user can. The `sandbox` setting (or `--sandbox`) opts in to an OS sandbox
+around the commands the model runs. It changes nothing for the file tools and
+leaves the approval ladder and redaction as they are.
+
+| level | does |
+|---|---|
+| `off` | default: no sandbox |
+| `auto` | use the best backend this machine has; when none fits, print a notice (`sandbox: no backend available (…); commands run unsandboxed`) and run unconfined |
+| `required` | use any backend; when none fits, exit 2 before the session opens |
+| `strict` | like `required`, but only a backend that hides both home and project secrets **and** contains IPC (below); exit 2 otherwise |
+
+A level is never met silently with less than it names. An unmet `required`
+or `strict`, or an invalid `sandbox_writable`, is exit 2 for `jas run` and
+for the chat at start; in the chat `/new` and `/resume` refuse the new
+session. The error ends `; run jas sandbox check`
+([`jas sandbox check`](#jas-sandbox-check)). The chat prints one line naming the
+backend, e.g. `sandbox: bwrap (home + project secrets hidden)`;
+`session_started.sandbox` records `level`, `backend`, `hides`, `writable`
+and `note` ([Event log](#event-log)).
+
+**What a sandboxed command gets.**
+
+- Files are read-only everywhere except the project root, a private
+  per-session temp folder, a per-project build-cache folder, the paths in
+  `sandbox_writable`, and a few `/dev` files. The network is not restricted.
+- The deny floor's folders (`~/.ssh`, `~/.aws`, the jas home) cannot be read
+  or written. The rest of `$HOME` stays readable. Project files matching deny
+  patterns (`.env*`, `secrets/**`, `**/*.pem`, `.jas/sessions/**`, …) are
+  hidden on bwrap and Seatbelt, not on Landlock.
+- `TMPDIR`, `TMP` and `TEMP` point at the private temp folder
+  (`<UserCacheDir>/jas/sandbox-tmp/…`), removed when the session ends. The
+  shared `/tmp` is never writable: other programs' sockets (tmux, X11,
+  ssh-agent) live there.
+- `GOCACHE`, `GOMODCACHE`, `npm_config_cache`, `YARN_CACHE_FOLDER`,
+  `PIP_CACHE_DIR` and `XDG_CACHE_HOME`, when not already set, point at
+  folders under `<UserCacheDir>/jas/sandbox-cache/<project id>/`, so builds
+  do not write your home caches. The folder is safe to delete.
+- Only commands the model runs are confined. `!` and `!!` in the chat, a
+  scenario's `check` and the scenario edit check run unsandboxed.
+
+**IPC.** Services outside the sandbox can act for a command: the session
+D-Bus bus, ssh-agent, tmux, X11, a container engine. A backend counts as
+containing IPC when it blocks the ones it can (listed per backend below);
+`strict` needs that. It does not mean every socket on the machine.
+
+**`sandbox_writable`** adds writable paths (absolute or `~/…`; symlinks are
+resolved first). A path is refused, as an invalid setting, when it is or
+contains `/tmp`, the shared `$TMPDIR`, `/run`, `/var/run` or
+`/run/user/<uid>`, or when it overlaps a deny folder. For the same reason a
+project root of `/` or `/var` is refused under any level but `off`. A path
+strictly inside one of those (a project under `/tmp`) is allowed.
+
+| | bwrap (Linux) | Landlock (Linux) | Seatbelt (macOS) |
+|---|---|---|---|
+| needs | `bwrap` installed, user namespaces allowed | a kernel with Landlock | `/usr/bin/sandbox-exec` |
+| hides deny-floor folders | yes | yes | yes |
+| hides project deny-pattern files | yes | **no** | yes |
+| `strict` | yes, when the kernel has Landlock ABI 6 (for the helper that scopes abstract sockets and signals) | never: it hides home only | yes |
+
+jas tries bwrap, then Landlock (Linux), or Seatbelt (macOS).
+
+**bwrap** runs the command in fresh mount and PID namespaces under a
+read-only root, without a controlling terminal. `/dev` and `/proc` are fresh
+namespace mounts a command can write; they reach no host file. Hidden: `/tmp`
+(an empty tmpfs, so `/tmp/.X11-unix` too), `/run/user/<uid>` (the session
+bus, agents), and the container-engine sockets `/run/docker.sock`,
+`/var/run/docker.sock` and `/run/podman/podman.sock` (masked). Not hidden:
+the D-Bus system bus `/run/dbus/system_bus_socket` (polkit gates what a
+command can do through it), and other pathname sockets under your home
+(Docker Desktop's, a gpg-agent) or elsewhere in `/run`. Without Landlock
+ABI 6, abstract sockets (X11) stay reachable and bwrap does not count as
+containing IPC. Project deny patterns are matched before every command.
+Patterns without a leading `**` (`.env*`, `secrets/**`, `.jas/sessions/**`)
+are always resolved. Patterns that start with `**` (`**/.env`, `**/*.pem`)
+rely on a walk capped at 50,000 entries and one second, which skips `.git`;
+when the cap stops it, `jas sandbox check` reports `project walk: partial`
+and matching files past it may stay readable. Because hidden paths are
+mounts, a folder that holds one cannot be renamed (`EBUSY`), and a rename or
+link across such a folder inside the project fails with `EXDEV`.
+
+**Landlock** (Linux) re-runs jas as a helper that applies a ruleset and then
+runs the command. It hides the deny-floor folders but **not** project files:
+`.env` and `.jas/sessions` stay readable, which is why `strict` never uses it.
+When a deny folder sits inside the project root (or the root inside one) it
+reports itself unavailable, because a grant of a tree cannot exclude a folder
+in it. Blocking connects to pathname UNIX sockets (the D-Bus session bus,
+ssh-agent) needs ABI 9; below it they stay reachable, and `jas sandbox check`
+lists that under `limits`, with the other protections an older ABI lacks.
+Device ioctls on devices a command opens by path are denied from ABI 5, so
+GPU, KVM and FUSE tools may fail.
+
+**Seatbelt** (macOS) runs each command under `sandbox-exec` with a generated
+profile. It hides the same files as bwrap. It denies AppleEvents, launchd
+launch requests, and UNIX socket connects outside the project root and the
+private temp folder (name resolution and syslog excepted), so sockets the
+project creates still work. Copies of `launchctl`, `osascript` and `open` are
+not blocked by the exec denies. A folder that holds hidden paths cannot be
+removed, renamed or have its mode changed from inside the sandbox. This
+backend is exercised only by macOS CI.
+
+**Windows** has no native backend: `auto` prints the notice and runs
+unconfined, `required` and `strict` exit 2. Run jas inside WSL2 to use bwrap
+or Landlock.
+
+A command the sandbox stops usually shows `Permission denied`,
+`Operation not permitted` or `Read-only file system`; the result then ends
+with a note naming the writable paths. Ordinary permission problems print
+the same text, so the note says the error may not come from the sandbox. A
+command that needs another writable path (a cache or build output outside
+the project) needs it in `sandbox_writable`.
+
+Not covered: the network, anything the project root or a writable path
+holds, `$HOME` outside the deny floor, and what the model writes into the
+project that you later run unsandboxed.
 
 ## Tools
 

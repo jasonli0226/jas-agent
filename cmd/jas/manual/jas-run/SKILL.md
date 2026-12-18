@@ -48,6 +48,13 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   default, `shell`, `mutating`). In a headless run a prompt cannot be
   answered, so prefer `never` and rely on the deny floor, or expect
   exit 5.
+- `--sandbox <level>` (`off` default, `auto`, `required`, `strict`)
+  confines the model's shell commands on Linux (bwrap or Landlock) and
+  macOS (Seatbelt). `auto` runs unconfined with a notice when no backend
+  fits; `required` and `strict` exit 2 before the session opens. The
+  network stays open, and Landlock does not hide project files, so use
+  `strict` when project secrets matter. `jas sandbox check` shows what the
+  machine gives.
 - Budgets: `--max-turns N`, `--max-tokens N`, `--timeout D` (e.g.
   `30m`). Hitting a budget stops the run with exit 7 (or 4 at the turn
   cap).

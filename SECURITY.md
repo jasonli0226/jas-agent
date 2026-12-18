@@ -32,8 +32,13 @@ machine. Of particular interest:
   non-interactive mode.
 
 Out of scope: what the model itself writes or runs when you approved it —
-the `shell` tool is documented as unsandboxed (`README` → "Shell safety:
-this is YOLO"); if you need isolation, run jas in a container.
+the `shell` tool is unsandboxed unless you set `sandbox` (`README` → "Shell
+safety"). The sandbox is in scope: a command escaping a backend's documented
+guarantees (reading the deny floor or hidden project files, writing outside
+the writable paths, reaching a socket the backend says it blocks) is a
+report. What each backend does not hide or block is listed in the manual
+(Shell sandbox) and is not a bug. For isolation beyond that, run jas in a
+container.
 
 ## Disclosure
 
