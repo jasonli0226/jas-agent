@@ -18,11 +18,12 @@ const envCaseFold = false
 // shellInvocation describes the shell used for the tool description.
 func shellInvocation() string { return "sh -c" }
 
-// procTree is the shell's process group: the child runs in its own group so
-// cancel and cleanup can kill the whole tree.
+// procTree is the shell's own process group (Setpgid, or the session a
+// sandbox wrapper creates instead), so pgid == pid and cancel and cleanup
+// can kill the whole tree.
 type procTree struct{ pid int }
 
-// attach records the started shell; its group already exists (Setpgid).
+// attach records the started shell; its group already exists.
 func (t *procTree) attach(p *os.Process) error {
 	t.pid = p.Pid
 	return nil

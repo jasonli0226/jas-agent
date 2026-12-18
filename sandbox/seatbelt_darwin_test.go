@@ -18,6 +18,21 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
+// requireSeatbelt skips only where sandbox-exec is absent: a probe that
+// fails with the binary present would otherwise turn every Seatbelt test
+// into a skip and leave CI green with Seatbelt disabled.
+func requireSeatbelt(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat(sandboxExec); err != nil {
+		t.Skipf("no %s: %v", sandboxExec, err)
+	}
+	if err := newSeatbelt().Available(); err != nil {
+		t.Fatalf("seatbelt unavailable although %s exists: %v", sandboxExec, err)
+	}
+}
+
+func TestSeatbelt_ProbeAccepted(t *testing.T) { requireSeatbelt(t) }
+
 type seatbeltTree struct {
 	home, root, outside string
 	spec                Spec
@@ -25,9 +40,7 @@ type seatbeltTree struct {
 
 func newSeatbeltTree(t *testing.T) seatbeltTree {
 	t.Helper()
-	if err := newSeatbelt().Available(); err != nil {
-		t.Skipf("seatbelt unavailable: %v", err)
-	}
+	requireSeatbelt(t)
 	tmp, err := filepath.EvalSymlinks(t.TempDir())
 	assert.NoErr(t, err)
 	tr := seatbeltTree{
