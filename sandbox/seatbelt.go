@@ -44,6 +44,7 @@ func seatbeltProfile(spec Spec) string {
 	var b strings.Builder
 	b.WriteString("(version 1)\n(allow default)\n")
 	b.WriteString(seatbeltIPCRules(spec))
+	b.WriteString(seatbeltProcessRules)
 	b.WriteString("(deny file-write*)\n(allow file-write*")
 	for _, w := range spec.Writable {
 		fmt.Fprintf(&b, "\n  (subpath %s)", sbplString(w))
@@ -61,8 +62,25 @@ func seatbeltProfile(spec Spec) string {
 	for _, re := range parentDenies(spec) {
 		b.WriteString(dirWriteDeny(re) + "\n")
 	}
+	b.WriteString(seatbeltTTYRules)
 	return b.String()
 }
+
+// seatbeltProcessRules keep a command from inspecting processes outside
+// its own sandbox (KERN_PROCARGS2 shows jas's environment, API keys
+// included) or signalling them (SIGSTOP freezes jas). The command's
+// descendants inherit its sandbox, so job control still works. The allows
+// name no files, and they precede the file rules, after which no allow
+// may follow.
+const seatbeltProcessRules = "(deny process-info* (target others))\n(allow process-info* (target same-sandbox))\n" +
+	"(deny signal (target others))\n(allow signal (target same-sandbox))\n"
+
+// seatbeltTTYRules make other terminals' followers unreadable and
+// unwritable (reading one races its shell for a password) and refuse tty
+// ioctls, so TIOCSTI cannot push keystrokes into jas's prompt. They come
+// last: SBPL applies the last matching rule.
+const seatbeltTTYRules = `(deny file-read* file-write* (regex #"^/dev/ttys[0-9]+$"))` + "\n" +
+	`(deny file-ioctl (regex #"^/dev/(tty|ttys[0-9]+)$"))` + "\n"
 
 // seatbeltLaunchers start or drive programs outside the sandbox through
 // launchd or AppleEvents.
@@ -104,7 +122,8 @@ func seatbeltIPCRules(spec Spec) string {
 // and that should surface in Available, not as every command failing.
 func seatbeltProbeProfile() string {
 	const probe = "/jas-seatbelt-probe"
-	return "(version 1)(allow default)" + seatbeltIPCRules(Spec{Root: probe}) + dirWriteDeny("^"+probe+"$")
+	return "(version 1)(allow default)" + seatbeltIPCRules(Spec{Root: probe}) + dirWriteDeny("^"+probe+"$") +
+		seatbeltProcessRules + seatbeltTTYRules
 }
 
 // dirWriteDeny denies writing a directory entry whose path matches re.

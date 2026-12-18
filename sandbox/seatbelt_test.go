@@ -106,7 +106,7 @@ func TestSeatbeltProfile_DenyAfterWriteAllow(t *testing.T) {
 	for _, s := range []string{`(subpath "/proj")`, `(subpath "/tmp")`, `(literal "/dev/null")`, `(literal "/dev/tty")`, `(subpath "/dev/fd")`} {
 		assert.Contains(t, p[allow:deny], s)
 	}
-	assert.Eq(t, strings.Count(p, "(deny file-read* file-write*"), 2)
+	assert.Eq(t, strings.Count(strings.TrimSuffix(p, seatbeltTTYRules), "(deny file-read* file-write*"), 2)
 }
 
 // A root inside a deny folder stays first in Writable; the folder's deny
@@ -493,4 +493,39 @@ func TestSeatbeltProbe_CarriesIPCForms(t *testing.T) {
 	for _, want := range []string{"(remote unix-socket)", "(allow network-outbound (subpath ", `(literal "/private/var/run/mDNSResponder")`, "(deny appleevent-send)", "(deny process-exec (literal ", "(vnode-type DIRECTORY)"} {
 		assert.Contains(t, p, want)
 	}
+}
+
+// A command may neither inspect nor signal processes outside its own
+// sandbox (jas's environment holds API keys; SIGSTOP would freeze it), nor
+// touch another terminal or push keystrokes with a tty ioctl. The process
+// rules precede the file rules, so no allow follows a file deny; the tty
+// rules come last so no allow reopens what they deny.
+func TestSeatbeltProfile_ContainsHost(t *testing.T) {
+	p := seatbeltProfile(Spec{Root: "/proj", Writable: []string{"/proj"}, DenyDirs: []string{"/Users/a/.ssh"}})
+	readSBPL(t, p)
+	proc := strings.Index(p, seatbeltProcessRules)
+	if proc < 0 || proc > strings.Index(p, "(deny file-write*)") {
+		t.Fatalf("process rules missing or after the file rules:\n%s", p)
+	}
+	if !strings.HasSuffix(p, seatbeltTTYRules) {
+		t.Fatalf("tty rules missing or not last:\n%s", p)
+	}
+	for _, want := range []string{
+		"(deny process-info* (target others))\n(allow process-info* (target same-sandbox))",
+		"(deny signal (target others))\n(allow signal (target same-sandbox))",
+		`(deny file-read* file-write* (regex #"^/dev/ttys[0-9]+$"))`,
+		`(deny file-ioctl (regex #"^/dev/(tty|ttys[0-9]+)$"))`,
+	} {
+		assert.Contains(t, p, want)
+	}
+}
+
+// The probe carries the process and tty rules' forms too: a macOS that
+// rejects one must make the backend unavailable, never run commands
+// without them.
+func TestSeatbeltProbe_CarriesHostForms(t *testing.T) {
+	p := seatbeltProbeProfile()
+	readSBPL(t, p)
+	assert.Contains(t, p, seatbeltProcessRules)
+	assert.Contains(t, p, seatbeltTTYRules)
 }

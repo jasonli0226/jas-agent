@@ -6,12 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"syscall"
 )
 
 // seatbelt confines commands with sandbox-exec and a per-command SBPL
 // profile. sandbox-exec applies the profile and then execs the command in
-// the same process, so the caller's process group and its group kill on
-// cancel still cover the whole tree.
+// the same process, so the group Wrap's new session makes, and the
+// caller's group kill on cancel, still cover the whole tree.
 type seatbelt struct{}
 
 func newSeatbelt() Backend { return seatbelt{} }
@@ -39,8 +40,13 @@ func (seatbelt) Available() error {
 	return nil
 }
 
-// Wrap rewrites only cmd.Path and cmd.Args, keeping SysProcAttr, Cancel,
-// Env and Dir as the caller set them.
+// Wrap rewrites cmd.Path and cmd.Args and starts the command in a new
+// session, keeping Cancel, Env and Dir as the caller set them. Security
+// invariant: the command has no controlling terminal, so it cannot open
+// /dev/tty and TIOCSTI keystrokes into jas's prompt; the profile's tty
+// ioctl deny backs this up. The session leader's group id is its pid, so
+// a group kill by pid still reaches the whole tree. Setpgid is cleared:
+// setpgid on a session leader fails with EPERM.
 func (seatbelt) Wrap(cmd *exec.Cmd, spec Spec) error {
 	if len(cmd.Args) == 0 {
 		return errors.New("seatbelt: empty command")
@@ -50,5 +56,11 @@ func (seatbelt) Wrap(cmd *exec.Cmd, spec Spec) error {
 	}
 	cmd.Args = seatbeltArgs(cmd.Path, cmd.Args, seatbeltProfile(spec))
 	cmd.Path = sandboxExec
+	attr := syscall.SysProcAttr{}
+	if cmd.SysProcAttr != nil {
+		attr = *cmd.SysProcAttr
+	}
+	attr.Setsid, attr.Setpgid, attr.Pgid, attr.Setctty, attr.Foreground = true, false, 0, false, false
+	cmd.SysProcAttr = &attr
 	return nil
 }
