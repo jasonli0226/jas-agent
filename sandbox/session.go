@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -116,16 +117,31 @@ func (s *Session) WallNote(output string) string {
 	return wallNote(output, s.spec.Writable)
 }
 
+// Summary is the chat's start line for the active backend; "" without one.
+func (s *Session) Summary() string {
+	if s.backend == nil {
+		return ""
+	}
+	what := "home secrets hidden"
+	if s.backend.Hides() == CoverHomeProject {
+		what = "home + project secrets hidden"
+	}
+	return fmt.Sprintf("sandbox: %s (%s)", s.backend.Name(), what)
+}
+
 // Record is the sandbox object of session_started and session_resumed.
+// Without a backend nothing is confined, so writable lists nothing rather
+// than paths that would read as the only ones a command can write.
 func (s *Session) Record() map[string]any {
-	backend, hides, writable := backendNone, []string{}, slices.Clone(s.spec.Writable)
+	backend, hides := backendNone, []string{}
+	var writable []string
 	if s.backend != nil {
 		backend = s.backend.Name()
 		hides = coverageNames(s.backend.Hides())
 		if s.backend.ContainsIPC() {
 			hides = append(hides, "ipc")
 		}
-		writable = append(writable, s.backend.Surfaces()...)
+		writable = slices.Concat(s.spec.Writable, s.backend.Surfaces())
 	}
 	if writable == nil {
 		writable = []string{}

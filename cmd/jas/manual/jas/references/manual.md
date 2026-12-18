@@ -1395,7 +1395,7 @@ discarded or undone window is not re-dreamed; use `--since` to revisit it.
 |---|---|
 | 0 | the model gave a final answer |
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
-| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`; the chat shows a notice and runs without it), a model id the endpoint refused in the last 7 days or that OpenRouter does not list (`jas run`, before the session opens; [Provider refusals](#provider-refusals)) |
+| 2 | usage error: bad flags, invalid setting, missing model or key, a profile chain that does not resolve (missing parent, loop, more than 3), an invalid `.jas/scenario.yaml` (`jas run`; the chat shows a notice and runs without it), a model id the endpoint refused in the last 7 days or that OpenRouter does not list (`jas run`, before the session opens; [Provider refusals](#provider-refusals)), a `sandbox` level this machine cannot meet or an invalid `sandbox_writable` (`jas run` and the chat before the session opens, `/new` and `/resume` refuse the new session; stderr ends `; run jas sandbox check`) |
 | 3 | context full (`jas dream` still writes its partial proposal) |
 | 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal), or stopped as stuck by the [loop stop](#loop-stop) (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
@@ -1445,7 +1445,7 @@ one bumps `v`.
 
 | type | payload |
 |---|---|
-| `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain` |
+| `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain`; sandbox (`jas run` and the chat: `level`, `backend` (`none` when off or no backend fits), `hides` (`home`, `project`, `ipc`), `writable` (every path a command can write; empty without a backend), `note` (why a stronger backend was not used)) |
 | `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`) |
 | `user_message` | content; `steer: true` for steering text |
 | `turn_started` | — |

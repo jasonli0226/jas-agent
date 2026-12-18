@@ -58,10 +58,14 @@ func (b *chatBackend) NewSession(model string, ui core.UI, gate core.Gate) (*tui
 	if err != nil {
 		return nil, err
 	}
+	tmp, sbNotices, err := b.sessionSandbox() // before the log opens: a refused level leaves no session
+	if err != nil {
+		return nil, err
+	}
 	path := filepath.Join(b.e.home, sessionsDir, core.NewSessionID(time.Now()), eventsFile)
 	log, err := core.OpenEventLog(path, nil, b.e.red.Redact)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, removeSandboxTemp(tmp))
 	}
 	rec := b.record(path)
 	memNotices := b.loadSessionMemory()
@@ -70,12 +74,13 @@ func (b *chatBackend) NewSession(model string, ui core.UI, gate core.Gate) (*tui
 	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.NewSession(c)
 	if err != nil {
-		err = errors.Join(err, rec.close(), log.Close())
+		err = errors.Join(err, rec.close(), log.Close(), removeSandboxTemp(tmp))
 		removeUnstartedSession(path)
 		return nil, err
 	}
 	live := b.live(provName, path, model, log, s, c.Budget, rec, tk, nil)
-	live.Notices = memNotices
+	live.Close = closeRemoving(live.Close, tmp)
+	live.Notices = append(sbNotices, memNotices...)
 	if n := b.EffortNotice(model); n != "" {
 		live.Notices = append(live.Notices, n)
 	}
@@ -117,6 +122,10 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	if err != nil {
 		return nil, nil, errors.Join(err, log.Close())
 	}
+	tmp, sbNotices, err := b.sessionSandbox() // the current setting, as a new session would
+	if err != nil {
+		return nil, nil, errors.Join(err, log.Close())
+	}
 	rec := b.record(path)
 	memNotices := b.loadSessionMemory() // a resumed session sees the current index
 	c, tk := b.configProv(prov, provName, baseURL, bare, log, ui, gate, sessionTasks(path, st.MaxTaskID+1, st.PendingTasks, st.TaskEvents))
@@ -124,9 +133,9 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.ResumeSession(c, st)
 	if err != nil {
-		return nil, nil, errors.Join(err, rec.close(), log.Close())
+		return nil, nil, errors.Join(err, rec.close(), log.Close(), removeSandboxTemp(tmp))
 	}
-	notices := append(slices.Clone(st.Notices), memNotices...)
+	notices := slices.Concat(st.Notices, sbNotices, memNotices)
 	if notice != "" {
 		notices = append(notices, notice)
 	}
@@ -136,7 +145,9 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	if active := b.e.activeProfile(); st.Profile != "" && st.Profile != active {
 		notices = append(notices, fmt.Sprintf("session was on profile %q; continuing on %q", st.Profile, active))
 	}
-	return b.live(provName, path, model, log, s, c.Budget, rec, tk, st.TaskEvents), notices, nil
+	live := b.live(provName, path, model, log, s, c.Budget, rec, tk, st.TaskEvents)
+	live.Close = closeRemoving(live.Close, tmp)
+	return live, notices, nil
 }
 
 // sessionTasks is where the task manager of the session logging to path

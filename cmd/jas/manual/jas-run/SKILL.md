@@ -72,7 +72,7 @@ The exit code is the contract:
 |---|---|
 | 0 | the model gave a final answer |
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
-| 2 | usage error: bad flags, invalid setting, invalid `.jas/scenario.yaml`, missing model or key, a model id the endpoint refused in the last 7 days (reason in `~/.jas/provider-rejects.json`) or that OpenRouter does not list; no session is opened |
+| 2 | usage error: bad flags, invalid setting, invalid `.jas/scenario.yaml`, missing model or key, a model id the endpoint refused in the last 7 days (reason in `~/.jas/provider-rejects.json`) or that OpenRouter does not list, a `sandbox` level this machine cannot meet (stderr ends `; run jas sandbox check`); no session is opened |
 | 3 | context full |
 | 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same failing call with the same error 5 times, or 6 denied calls in a row (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
@@ -87,6 +87,9 @@ The exit code is the contract:
 - The full event log is at `~/.jas/sessions/<id>/events.jsonl` (`JAS_HOME`
   moves `~/.jas`); with `--json` the same lines are on stdout. Tool
   errors the model saw are events too; they never set the exit code.
+- `session_started.sandbox` records the shell sandbox the run had:
+  `level`, `backend` (`none` when off or none fits), `hides`, `writable`
+  and a `note` on why a stronger backend was not used.
 - Run from the project root: file tools are confined to the project,
   and project context is what the task usually needs.
 

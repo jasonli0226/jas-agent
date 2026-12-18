@@ -179,6 +179,9 @@ func (e *env) sessionMeta(model string) map[string]any {
 	if mem := e.mem.meta(); mem != nil {
 		meta["memory"] = mem
 	}
+	if e.sandbox != nil {
+		meta["sandbox"] = e.sandbox.Record()
+	}
 	return e.withProfileReceipt(meta)
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/memory"
 	"github.com/jasonli0226/jas-agent/providers"
+	"github.com/jasonli0226/jas-agent/sandbox"
 	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/skills"
@@ -49,6 +50,11 @@ type env struct {
 	mem             memoryState
 	scenario        *scenario.Scenario // nil: none, untrusted or invalid
 	scenarioErr     error              // set when the trusted file is invalid
+	// sandbox is the session's resolved sandbox, for the record; nil until
+	// resolveSandbox runs, which only model sessions with a shell do.
+	sandbox       *sandbox.Session
+	sandboxTemp   string // the private temp folder the session owns
+	sandboxNotice string // auto's fallback warning
 }
 
 // prepare resolves settings from flags, env and the Claude-style config

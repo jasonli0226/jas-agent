@@ -69,11 +69,22 @@ func chatCmd(ctx context.Context, args []string) error {
 		e.warn(scenarioErrNotice(e.scenarioErr))
 	}
 	e.warnUnknownWindow(e.cfg.Model)
-	return chatExit(ctx, tui.Run(ctx, &chatBackend{e: e, memFresh: true}, tui.Options{
+	if err := e.resolveSandbox(); err != nil { // before the chat starts: an unmet level is a usage error
+		return err
+	}
+	if e.sandboxNotice != "" {
+		e.warn(e.sandboxNotice)
+	}
+	b := &chatBackend{e: e, memFresh: true, sandboxFresh: true}
+	err = tui.Run(ctx, b, tui.Options{
 		Level: e.level, Model: e.cfg.Model, Root: e.root, Windows: runtime.GOOS == "windows", Version: version,
 		Continue: ca.cont, Name: ca.name, Now: time.Now, Redact: e.red.Redact,
 		Hints: e.cfg.Hints, WebTools: e.cfg.WebTools,
-	}, os.Stdin, os.Stdout))
+	}, os.Stdin, os.Stdout)
+	if derr := b.dropFreshSandbox(); derr != nil {
+		e.warn(derr.Error())
+	}
+	return chatExit(ctx, err)
 }
 
 // chatExit maps the program being killed by a cancelled ctx (a signal) to the
@@ -184,6 +195,9 @@ type chatBackend struct {
 	// memFresh is true while env's memory is the one prepare just loaded:
 	// the chat's first session starts on it without loading it again.
 	memFresh bool
+	// sandboxFresh is true while env's sandbox is the one resolved at
+	// start: the chat's first session takes it without probing again.
+	sandboxFresh bool
 	// wrote is set when a write or edit succeeds; TakeTouched resets it.
 	wrote atomic.Bool
 	// checkLog is the live session's log, for /check's check_ran.

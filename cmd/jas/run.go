@@ -54,6 +54,17 @@ func runCmd(ctx context.Context, args []string) error {
 	if err := e.invalidScenario(); err != nil { // before the log opens: an invalid file is a usage error
 		return err
 	}
+	if err := e.resolveSandbox(); err != nil { // before the log opens: an unmet level is a usage error
+		return err
+	}
+	defer func() {
+		if err := removeSandboxTemp(e.sandboxTemp); err != nil {
+			e.warn(err.Error())
+		}
+	}()
+	if e.sandboxNotice != "" {
+		e.warn(e.sandboxNotice)
+	}
 	if err := e.checkModel(ctx, e.provider); err != nil { // before the log opens: a refused model is a usage error
 		return err
 	}
