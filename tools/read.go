@@ -56,6 +56,7 @@ func (Read) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (
 		}
 		return errResult("read %s: %v", a.Path, err)
 	}
+	p.Stamps.Record(full, data)
 	// Redact key blocks over the whole file: a slice may start after BEGIN.
 	data = []byte(core.RedactPrivateKeys(string(data)))
 	first := max(a.Offset, 1)

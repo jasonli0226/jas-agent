@@ -11,6 +11,13 @@ import (
 	"github.com/jasonli0226/jas-agent/skills"
 )
 
+// sessionPolicy is e.policy with the file stamps of one new session.
+func (e *env) sessionPolicy() core.ExecPolicy {
+	p := e.policy
+	p.Stamps = core.NewFileStamps()
+	return p
+}
+
 // profilePolicy sets the read exceptions for ps's skills: the active
 // profile's skills directory, its parents' (nearest first), and the exact
 // home deny pattern the lifts drop. JasHome enables the home write lift:

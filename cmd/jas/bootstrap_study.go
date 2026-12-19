@@ -76,7 +76,7 @@ func runStudy(ctx context.Context, e *env, base scenario.Result, ba bootstrapArg
 	ui = core.NewRedactingUI(ui, e.red.Redact)
 	events := core.NewUILog(log.events, ui)
 
-	policy := core.ExecPolicy{Root: e.root, Deny: sessionDenyPatterns(e.home, e.staleDenies), MaxOutput: e.cfg.MaxToolOutput, RedactSkip: e.cfg.RedactSkipPaths}
+	policy := core.ExecPolicy{Root: e.root, Deny: sessionDenyPatterns(e.home, e.staleDenies), MaxOutput: e.cfg.MaxToolOutput, RedactSkip: e.cfg.RedactSkipPaths, Stamps: core.NewFileStamps()}
 	study := scenario.NewStudy(base, policy)
 	exec := &core.Executor{
 		Reg: core.NewRegistry(study.Tools()...), Policy: policy,

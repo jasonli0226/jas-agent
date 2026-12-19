@@ -1032,7 +1032,7 @@ from a sandboxed command, and tools such as `gh` keep their tokens there.
 | `read` | read a file (also skill directories, hidden skills included), each line prefixed with its number and a tab (`cat -n` style); `offset` and `limit` pick a line range. A repeat of a read of the same file and range whose output is unchanged, while that earlier result is still in the history (not compacted or elided), returns a one-line note (`unchanged since your read of <path> N turns ago (same range)`) instead; the next identical read returns the content | — |
 | `ls` | list a directory | — |
 | `grep` | search file contents (`path:line:text`, at most 200 matches); `context` N (at most 10) adds N lines around each match as `path-line-text`, with `--` between separate groups | — |
-| `write` | create or overwrite a file (atomic) | `mutating` |
+| `write` | create or overwrite a file (atomic). Overwriting a file this session has read, written or edited is refused when its content changed since (another session, process or you edited it): the model must read it again and redo the change. Changes the session made through `shell` count as outside changes | `mutating` |
 | `edit` | replace text in a file (atomic) | `mutating` |
 | `shell` | run a command (`sh -c`; `cmd` on Windows), allowlisted env | `shell` |
 | `web_fetch`, `web_search` | fetch a page / search the web (only with `web_tools=true`). Results start with an untrusted label; the chat reviews them at `shell` and `mutating` ([Reviewing web results](#reviewing-web-results)) | — |

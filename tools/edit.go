@@ -112,6 +112,7 @@ func (e Edit) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage)
 		}
 		return errResult("edit %s: %v", pl.path, err)
 	}
+	p.Stamps.Record(pl.full, []byte(pl.updated))
 	return core.Result{
 		Output: "edited " + pl.path,
 		Change: pl.change(),

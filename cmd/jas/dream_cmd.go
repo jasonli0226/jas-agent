@@ -317,7 +317,7 @@ func dreamModelPass(ctx context.Context, e *env, da dreamArgs, in dreamInputs, c
 	log = core.NewUILog(log, ui)
 
 	guard := dream.Guard{Proposed: in.proposed, Redact: e.red.Redact}
-	policy := core.ExecPolicy{Root: in.ws, Deny: sessionDenyPatterns(e.home, e.staleDenies), MaxOutput: e.cfg.MaxToolOutput, RedactSkip: e.cfg.RedactSkipPaths}
+	policy := core.ExecPolicy{Root: in.ws, Deny: sessionDenyPatterns(e.home, e.staleDenies), MaxOutput: e.cfg.MaxToolOutput, RedactSkip: e.cfg.RedactSkipPaths, Stamps: core.NewFileStamps()}
 	exec := &core.Executor{
 		Reg: dreamRegistry(in.proposed, changes), Policy: policy,
 		Log: log, Filter: e.red.Filter, Redact: e.red.Redact,

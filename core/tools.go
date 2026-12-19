@@ -98,6 +98,9 @@ type ExecPolicy struct {
 	// floor still applies inside (.env, secrets/**, id_rsa*). Symlink and
 	// alias rules: see homeLifts.
 	JasHome string
+	// Stamps is shared by every copy of one session's policy; nil disables
+	// the stale-write check.
+	Stamps *FileStamps
 	// liftHome is set only by readRoot/ProfileScope on a read scope rooted
 	// inside a profile lift (ProfileSkills, InheritedSkills or
 	// ProfileMemory); it lifts all of them.

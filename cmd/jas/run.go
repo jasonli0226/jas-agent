@@ -103,7 +103,7 @@ func runCmd(ctx context.Context, args []string) error {
 
 	exec := &core.Executor{
 		Reg:    core.NewRegistry(e.scenarioTools(e.interactive)...),
-		Policy: e.policy,
+		Policy: e.sessionPolicy(),
 		Gate: &core.Approver{
 			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive, Redact: red.Redact,
 		},

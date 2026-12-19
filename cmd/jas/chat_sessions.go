@@ -170,7 +170,8 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 	e := b.e
 	ui = core.NewRedactingUI(ui, e.red.Redact)
 	log = core.NewUILog(log, ui)
-	tc.Policy, tc.Log, tc.Redact = e.policy, log, e.red.Redact
+	policy := e.sessionPolicy()
+	tc.Policy, tc.Log, tc.Redact = policy, log, e.red.Redact
 	var tk *tasks.Manager
 	tc.Research = b.researchFactory(prov, b.currentModel(model, &tk), gate)
 	tk = tasks.New(tc)
@@ -179,7 +180,7 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 	b.publishMemoryGuard()
 	exec := &core.Executor{
 		Reg:    core.NewRegistry(toolset...),
-		Policy: e.policy, Gate: gate, Log: log, Filter: e.red.Filter, Redact: e.red.Redact,
+		Policy: policy, Gate: gate, Log: log, Filter: e.red.Filter, Redact: e.red.Redact,
 		WriteGuard: b.checkMemoryWrite, WritePrecheck: b.precheckMemoryWrite,
 	}
 	e.wireScenario(exec, log)
