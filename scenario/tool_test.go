@@ -90,11 +90,11 @@ func TestTool_AlwaysAsk(t *testing.T) {
 
 func TestTool_RefuseHeadless(t *testing.T) {
 	headless := NewTool(testTools, false).(core.Refuser)
-	assert.Eq(t, headless.Refuse(json.RawMessage(`{"name":"migrate"}`)),
+	assert.Eq(t, headless.Refuse(core.ExecPolicy{}, json.RawMessage(`{"name":"migrate"}`)),
 		"project tool migrate needs approval every time and this run cannot ask; run it yourself or use the chat")
-	assert.Eq(t, headless.Refuse(json.RawMessage(`{"name":"build"}`)), "")
+	assert.Eq(t, headless.Refuse(core.ExecPolicy{}, json.RawMessage(`{"name":"build"}`)), "")
 	chat := NewTool(testTools, true).(core.Refuser)
-	assert.Eq(t, chat.Refuse(json.RawMessage(`{"name":"migrate"}`)), "")
+	assert.Eq(t, chat.Refuse(core.ExecPolicy{}, json.RawMessage(`{"name":"migrate"}`)), "")
 }
 
 func TestTool_Command(t *testing.T) {

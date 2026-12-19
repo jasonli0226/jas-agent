@@ -16,8 +16,8 @@ type projectTool struct {
 	always bool
 }
 
-func (p *projectTool) Refuse(json.RawMessage) string  { return p.refuse }
-func (p *projectTool) AlwaysAsk(json.RawMessage) bool { return p.always }
+func (p *projectTool) Refuse(ExecPolicy, json.RawMessage) string { return p.refuse }
+func (p *projectTool) AlwaysAsk(json.RawMessage) bool            { return p.always }
 
 func projectCall(name string) providers.ContentBlock {
 	return providers.ContentBlock{Type: providers.BlockToolUse, ToolUseID: "1", Name: "project",

@@ -102,7 +102,7 @@ func (p *projectTool) Command(args json.RawMessage) string {
 
 // Refuse implements core.Refuser: a run that cannot ask refuses an
 // approve: always tool instead of stopping on it.
-func (p *projectTool) Refuse(args json.RawMessage) string {
+func (p *projectTool) Refuse(_ core.ExecPolicy, args json.RawMessage) string {
 	if p.canAsk || !p.AlwaysAsk(args) {
 		return ""
 	}

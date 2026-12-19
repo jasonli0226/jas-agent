@@ -84,3 +84,14 @@ func TestEdit_AfterExternalChangeKeepsBoth(t *testing.T) {
 	assert.Eq(t, readBack(t, p, "TASKS.md"), "T1 [x]\nT2 [x]\nT3 [ ]\n")
 	assert.Eq(t, call(t, Write{}, p, `{"path":"TASKS.md","content":"done\n"}`).IsError, false)
 }
+
+func TestWrite_RefusesStaleBeforeTheGate(t *testing.T) {
+	p := stampedPolicy(t)
+	write(t, p, "TASKS.md", tasks)
+	assert.Eq(t, Write{}.Refuse(p, []byte(`{"path":"TASKS.md","content":"x"}`)), "")
+	call(t, Read{}, p, `{"path":"TASKS.md"}`)
+	assert.Eq(t, Write{}.Refuse(p, []byte(`{"path":"TASKS.md","content":"x"}`)), "")
+	write(t, p, "TASKS.md", "T1 [ ]\nT2 [x]\nT3 [ ]\n")
+	assert.Contains(t, Write{}.Refuse(p, []byte(`{"path":"TASKS.md","content":"x"}`)), "changed on disk")
+	assert.Eq(t, Write{}.Refuse(p, []byte(`{"path":"new.txt","content":"x"}`)), "")
+}

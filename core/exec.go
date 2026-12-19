@@ -258,13 +258,13 @@ type AlwaysAsker interface {
 // Refuser is a tool that can refuse a call before the approval gate; a
 // non-empty reason is the call's tool error and nothing runs.
 type Refuser interface {
-	Refuse(args json.RawMessage) string
+	Refuse(p ExecPolicy, args json.RawMessage) string
 }
 
 // refusal is the tool's own reason to refuse s before the gate, or "".
 func (r *run) refusal(s *slot) string {
 	if f, ok := s.tool.(Refuser); ok {
-		return f.Refuse(s.call.Input)
+		return f.Refuse(r.e.Policy, s.call.Input)
 	}
 	return ""
 }

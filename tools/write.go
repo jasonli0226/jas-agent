@@ -96,7 +96,7 @@ func (Write) plan(ctx context.Context, p core.ExecPolicy, args json.RawMessage) 
 				}
 				return fail("write %s: %v", a.Path, err)
 			case p.Stamps.Stale(full, old):
-				return fail("write %s: file changed on disk since this session last read, wrote or edited it; read it again and redo the change on the current content", a.Path)
+				return fail("%s", staleMsg(a.Path))
 			// Without a stamp the old file is read only for the diff: a read
 			// failure (ctx ending is caught below) just means no diff.
 			case err == nil && info.Size() <= core.MaxDiffSource:
@@ -131,6 +131,31 @@ func (w Write) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage
 	}
 	p.Stamps.Record(pl.full, []byte(pl.content))
 	return core.Result{Output: fmt.Sprintf("wrote %s (%d bytes)", pl.path, len(pl.content)), Change: pl.change}, nil
+}
+
+// Refuse implements core.Refuser: a stale overwrite is refused before the
+// approval gate, so no one is asked to approve a write that cannot run.
+// plan checks again, since the file can change while the prompt is open.
+func (Write) Refuse(p core.ExecPolicy, args json.RawMessage) string {
+	var a struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(args, &a) != nil {
+		return ""
+	}
+	full, err := p.Resolve(a.Path)
+	if err != nil || !p.Stamps.Seen(full) {
+		return ""
+	}
+	data, err := os.ReadFile(full)
+	if err != nil || !p.Stamps.Stale(full, data) {
+		return ""
+	}
+	return staleMsg(a.Path)
+}
+
+func staleMsg(path string) string {
+	return "write " + path + ": file changed on disk since this session last read, wrote or edited it; read it again and redo the change on the current content"
 }
 
 // Preview reports what Call would change, without writing.
