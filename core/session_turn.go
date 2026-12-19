@@ -121,7 +121,9 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 			m.stop, m.stuck = "", nil // new direction from the user
 		}
 	}
-	s.elide()
+	if !s.wrapUpNext(m) {
+		s.elide()
+	}
 	return false, "", 0, ""
 }
 
@@ -239,6 +241,19 @@ func (s *Session) request(ctx context.Context, m *msgState, w *wrapUp) (provider
 		streamErr = doneErr
 	}
 	return msg, uses, streamErr
+}
+
+// wrapUpNext reports that the next request is a turn-cap or stuck wrap-up
+// and the history fits without elision. An elision pass there would rewrite
+// the cached prefix of the last request (#335). Up to half the window never
+// reaches the compaction threshold or the context-full stop.
+func (s *Session) wrapUpNext(m *msgState) bool {
+	c := s.c
+	if !c.WrapUp || c.Budget == nil || c.Budget.Count(s.messages) > c.Budget.EffWindow()/2 {
+		return false
+	}
+	stuck := m.stop != "" && !strings.HasPrefix(m.stop, WaitingPrefix)
+	return stuck || m.turns+1 == c.MaxTurns
 }
 
 // elide replaces old tool results with stubs when the budget says so.
