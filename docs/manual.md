@@ -1235,14 +1235,67 @@ as a `◆ skill <name>` row. `disable-model-invocation: true` hides a skill
 from the model (it stays runnable as `/skill:<name>`).
 
 jas reinstalls its built-in skills under `<UserCacheDir>/jas/manual/` at
-every start: `jas` (this manual) and `skill-creator` (how to write, improve
+every start: `jas` (this manual), `skill-creator` (how to write, improve
 and test a skill: where it goes, the frontmatter rules above, and a
-`jas run --json` trigger check). A same-named profile or project skill
-overrides either.
+`jas run --json` trigger check) and `security-audit` (see
+[Security audit](#security-audit)). A same-named profile or project skill
+overrides any of them.
 
 A project skill symlinked outside the project is skipped; a user skill
 symlinked outside the jas home loads with a warning, since read-only tools can
 then open that directory.
+
+### Security audit
+
+The built-in `security-audit` skill audits a project in any language and
+reports without changing it. Run it read-only:
+
+```sh
+jas run --read-only "security audit of this repository"
+```
+
+The model maps the project (entry points, authentication, input handling,
+queries, secrets, infrastructure files), checks each control of a checklist
+as PASS, FAIL or N/A with file and line, checks dependencies, and ends with a
+findings table (rule, severity, location, issue, fix), a summary and one last
+line:
+
+```
+AUDIT: PASS|FAIL critical=N high=N medium=N low=N
+```
+
+`FAIL` means a critical or high finding. The checklist is a short OWASP ASVS
+Level 1 subset; a project replaces it with `.jas/audit-checklist.md`, or the
+prompt names another list.
+
+Dependencies are checked by the strongest source the run has, named on the
+report's `Dependencies:` line:
+
+1. **A scanner report** the prompt names. jas bundles no scanner; install one
+   where the audit runs: `osv-scanner` reads most lockfiles (Go, npm, PyPI,
+   Cargo, Maven, NuGet, RubyGems, …), and language tools such as
+   `govulncheck`, `npm audit` or `pip-audit` add detail. The model explains
+   each match and checks whether the code uses the affected package.
+2. **A web lookup**, with `web_tools` on and no report: for each direct
+   dependency in the lockfiles, the deps.dev version API, then the OSV
+   advisory. It covers Go, npm, PyPI, Cargo, Maven and NuGet, direct
+   dependencies only.
+3. **Neither**: no vulnerability IDs; dependencies are listed as unverified.
+
+The model's review is not a scanner: a vulnerability ID in the report comes
+from a scanner report or a fetched advisory. `--read-only` removes the tools
+that write or run commands, and the deny floor keeps `.env*`, `secrets/**`
+and `*.pem` unread; neither is a sandbox.
+
+In CI, run the scanner first and fail the job on the `AUDIT:` line:
+
+```yaml
+- run: osv-scanner scan --format json -r . > osv.json || true
+- run: |
+    jas run --read-only --trust-project --timeout 20m \
+      "security audit of this repository; scanner report in osv.json" | tee audit.md
+    ! grep -q '^AUDIT: FAIL' audit.md
+```
 
 ## Profiles
 

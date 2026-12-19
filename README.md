@@ -250,10 +250,12 @@ the `read` tool when a task matches. `/skill:<name>` runs one directly.
 - **Writes.** `write` and `edit` stay confined to the project, except that
   they may add or change skills in the active profile's `skills/` folder,
   always after a prompt.
-- **Built-in.** jas installs `jas` (its own manual) and `skill-creator`
+- **Built-in.** jas installs `jas` (its own manual), `skill-creator`
   (writes, improves and tests a skill: ask "make a skill for our release
-  steps"), refreshed from the binary at every start. A same-named profile or
-  project skill shadows either. A third, `jas-run`, teaches *other* agents
+  steps") and `security-audit` (a read-only vulnerability audit for any
+  language: `jas run --read-only "security audit of this repository"`),
+  refreshed from the binary at every start. A same-named profile or project
+  skill shadows any of them. A third, `jas-run`, teaches *other* agents
   how to delegate a bounded job to `jas run`: run
   `jas skill install` to put it where Claude Code, pi and other Agent Skills
   clients discover it.

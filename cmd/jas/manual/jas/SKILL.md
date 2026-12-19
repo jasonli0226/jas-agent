@@ -186,13 +186,14 @@ start folder and each parent up to `<root>`, nearest first (behind the
 project trust prompt), then user: the
 active profile's `~/.jas/profiles/<name>/skills`, then each parent it
 `extends`, then jas's built-in skills under `<UserCacheDir>/jas/manual` (this
-manual and `skill-creator`). `~/.agents/skills`, `~/.claude/skills` and `~/.config/jas/skills`
+manual, `skill-creator` and `security-audit`). `~/.agents/skills`, `~/.claude/skills` and `~/.config/jas/skills`
 are no longer read.
 Only name and description reach the system prompt; the model reads the full
 `SKILL.md` when a task matches. On a name clash the first found wins.
 `disable-model-invocation: true` hides a skill from the model (it stays
 runnable as `/skill:<name>`). To write or fix a skill, use the built-in
-`skill-creator` skill.
+`skill-creator` skill; for a security audit, `security-audit` under
+`jas run --read-only` (manual: Security audit).
 
 ## Memory and dreams
 

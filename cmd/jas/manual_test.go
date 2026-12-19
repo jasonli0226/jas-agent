@@ -45,7 +45,7 @@ func TestBuiltinSkills_Valid(t *testing.T) {
 	for _, s := range got {
 		names = append(names, s.Name)
 	}
-	assert.Eq(t, strings.Join(names, ","), "jas,jas-run,skill-creator")
+	assert.Eq(t, strings.Join(names, ","), "jas,jas-run,security-audit,skill-creator")
 }
 
 func TestInstallManualSkills(t *testing.T) {
@@ -174,4 +174,18 @@ func TestRun_ReadsManualSkillAtTildeCatalogPath(t *testing.T) {
 	}
 	assert.Contains(t, string(got[2]), "Approval")
 	assert.NotContains(t, errOut, "denied")
+}
+
+// auditLine is the security-audit skill's last report line; the manual's CI
+// recipe fails a job by grepping it, so the two must not drift (#435).
+const auditLine = "AUDIT: PASS|FAIL critical=N high=N medium=N low=N"
+
+func TestSecurityAuditSkill_AuditLine(t *testing.T) {
+	skill, err := manualSkills.ReadFile("manual/security-audit/SKILL.md")
+	assert.NoErr(t, err)
+	assert.Contains(t, string(skill), auditLine)
+	manual, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual.md"))
+	assert.NoErr(t, err)
+	assert.Contains(t, string(manual), auditLine)
+	assert.Contains(t, string(manual), `grep -q '^AUDIT: FAIL'`)
 }

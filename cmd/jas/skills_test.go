@@ -159,8 +159,8 @@ func TestRun_SessionStartedListsSkills(t *testing.T) {
 			continue
 		}
 		sk := m["skills"].([]any)
-		// meta plus jas's built-in jas, jas-run and skill-creator, under the cache dir.
-		assert.Eq(t, len(sk), 4)
+		// meta plus jas's built-in jas, jas-run, security-audit and skill-creator, under the cache dir.
+		assert.Eq(t, len(sk), 5)
 		var meta map[string]any
 		for _, e := range sk {
 			e := e.(map[string]any)
