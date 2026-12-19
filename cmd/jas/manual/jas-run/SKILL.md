@@ -63,6 +63,10 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   holding back a time reserve before `--timeout` expires — instead of
   stopping mid-work; `--compact` summarizes old history when the context
   fills.
+- `--read-only` for an audit or review that must not change the tree: the
+  model gets only `read`, `ls` and `grep` (plus the web tools when
+  `web_tools` is on) and cannot write, edit or run commands; the scenario
+  check is skipped, and `session_started` records `read_only: true`.
 - Model and config come from `~/.jas/config.json`; override with
   `--model <provider/model>`, `--provider <name>` (a preset such as
   `openrouter`, `openai` or `deepseek`, or a `providers.<name>` entry),

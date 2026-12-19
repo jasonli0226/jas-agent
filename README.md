@@ -113,6 +113,7 @@ jas run --trust-project "..."                       # load AGENTS.md without ask
 jas run --max-tokens 200000 --timeout 30m "..."     # hard caps for CI (exit 7)
 jas run --compact "..."                             # compact long runs like the chat
 jas run --wrap-up --max-turns 40 "..."              # answer at the cap instead of stopping
+jas run --read-only "audit ..."                     # read, ls and grep only: no edits or commands
 jas sessions                                        # other jas sessions in this repo
 ```
 

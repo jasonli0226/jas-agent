@@ -266,3 +266,79 @@ func TestRun_WrapUpAnswersAtTurnCap(t *testing.T) {
 	assert.Eq(t, string(wrap.Tools), string(first.Tools))
 	assert.Contains(t, string(got[1]), "turn limit")
 }
+
+// requestTools is the tool names a recorded chat-completions request sent.
+func requestTools(t *testing.T, body []byte) []string {
+	t.Helper()
+	var req struct {
+		Tools []struct {
+			Function struct{ Name string } `json:"function"`
+		} `json:"tools"`
+	}
+	assert.NoErr(t, json.Unmarshal(body, &req))
+	var names []string
+	for _, tl := range req.Tools {
+		names = append(names, tl.Function.Name)
+	}
+	return names
+}
+
+// TestRun_ReadOnlyTools: --read-only sends only read, ls and grep, even with
+// a trusted scenario naming project tools, records read_only on
+// session_started and tells the model (#433).
+func TestRun_ReadOnlyTools(t *testing.T) {
+	proj := t.TempDir()
+	writeScenario(t, proj, "tools:\n  build:\n    run: go build\n")
+	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}})
+	out, errOut, code := runJasIn(t, proj, runEnv(t, url), "run", "--json", "--trust-project", "--read-only", "q")
+	assert.Eq(t, code, 0)
+	assert.Eq(t, strings.Join(requestTools(t, bodies()[0]), ","), "grep,ls,read")
+	assert.Contains(t, systemPrompt(t, bodies()[0]), "This run is read-only")
+	assert.Eq(t, jsonEvents(t, out)[0]["read_only"], true)
+	assert.Contains(t, errOut, "not registered")
+}
+
+// Web tools stay under --read-only when web_tools is on: a vulnerability
+// scan needs advisory lookups, and they do not write the tree.
+func TestRun_ReadOnlyKeepsWebTools(t *testing.T) {
+	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}})
+	_, _, code := runJas(t, append(runEnv(t, url), "JAS_WEB_TOOLS=true"), "run", "--read-only", "q")
+	assert.Eq(t, code, 0)
+	assert.Eq(t, strings.Join(requestTools(t, bodies()[0]), ","), "grep,ls,read,web_fetch,web_search")
+}
+
+// The scenario check never runs under --read-only: it may write, and a fix
+// round would have no tools to fix with.
+func TestRun_ReadOnlySkipsCheck(t *testing.T) {
+	proj := t.TempDir()
+	writeScenario(t, proj, "check: echo ran > checked\n")
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}, {Text: "b"}})
+	for _, extra := range [][]string{nil, {"--no-check"}} {
+		args := append([]string{"run", "--json", "--trust-project", "--read-only"}, extra...)
+		out, _, code := runJasIn(t, proj, runEnv(t, url), append(args, "q")...)
+		assert.Eq(t, code, 0)
+		for _, ev := range jsonEvents(t, out) {
+			if ev["type"] == "check_ran" {
+				t.Fatalf("check ran under --read-only: %v", ev)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(proj, "checked")); err == nil {
+			t.Fatal("check command ran")
+		}
+	}
+}
+
+// Without the flag the toolset and receipt are unchanged.
+func TestRun_NotReadOnlyByDefault(t *testing.T) {
+	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}})
+	out, _, code := runJas(t, runEnv(t, url), "run", "--json", "q")
+	assert.Eq(t, code, 0)
+	names := strings.Join(requestTools(t, bodies()[0]), ",")
+	for _, n := range []string{"write", "edit", "shell"} {
+		assert.Contains(t, names, n)
+	}
+	if _, ok := jsonEvents(t, out)[0]["read_only"]; ok {
+		t.Fatal("read_only set without --read-only")
+	}
+	assert.NotContains(t, systemPrompt(t, bodies()[0]), "This run is read-only")
+}

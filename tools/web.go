@@ -12,6 +12,16 @@ func Web(searchBaseURL string) []core.Tool {
 	}
 }
 
+// ReadOnlySessionTools is the toolset for jas run --read-only: the read-only
+// tools, plus web tools when web is true.
+func ReadOnlySessionTools(web bool, searchBaseURL string) []core.Tool {
+	out := ReadOnly()
+	if web {
+		out = append(out, Web(searchBaseURL)...)
+	}
+	return out
+}
+
 // SessionTools is the toolset for chat and jas run: read/mutating tools,
 // plus web tools when web is true.
 func SessionTools(web bool, searchBaseURL string) []core.Tool {

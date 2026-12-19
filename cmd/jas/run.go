@@ -15,6 +15,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/settings"
+	"github.com/jasonli0226/jas-agent/tools"
 )
 
 const (
@@ -37,7 +38,10 @@ type runArgs struct {
 	compact   bool          // --compact: auto-compaction as in the chat
 	wrapUp    bool          // --wrap-up: ask for a final answer at the turn or token cap
 	noCheck   bool          // --no-check: skip the scenario's end-of-run check
+	readOnly  bool          // --read-only: no write, edit, shell or project tool
 }
+
+const readOnlyNote = "This run is read-only: you have no tools that write files or run commands. Report findings and proposed changes instead of making them."
 
 // reportRedactor masks the resolved API key in top-level error messages.
 var reportRedactor *core.Redactor
@@ -102,7 +106,7 @@ func runCmd(ctx context.Context, args []string) error {
 	defer rec.Close()
 
 	exec := &core.Executor{
-		Reg:    core.NewRegistry(e.scenarioTools(e.interactive)...),
+		Reg:    core.NewRegistry(ra.tools(e)...),
 		Policy: e.sessionPolicy(),
 		Gate: &core.Approver{
 			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive, Redact: red.Redact,
@@ -115,7 +119,9 @@ func runCmd(ctx context.Context, args []string) error {
 		exec.Touched = touchHook(rec, e.root)
 	}
 	var check func(context.Context, int) (string, bool)
-	if e.scenario != nil && e.scenario.Check != "" && !ra.noCheck {
+	// Under --read-only the check is skipped: it may write, and a fix round
+	// would have no tools to fix with.
+	if e.scenario != nil && e.scenario.Check != "" && !ra.noCheck && !ra.readOnly {
 		check = runCheckHook(e, log, trackChanges(exec, e.root))
 	}
 	e.warnUnknownWindow(e.cfg.Model)
@@ -129,9 +135,14 @@ func runCmd(ctx context.Context, args []string) error {
 	if sc := e.scenarioMeta(); sc != nil {
 		meta["scenario"] = sc
 	}
+	system := e.pc.system
+	if ra.readOnly {
+		meta["read_only"] = true
+		system = core.BuildSystem(system, readOnlyNote)
+	}
 	_, err = core.Run(ctx, core.RunConfig{
 		Provider: e.provider,
-		Model:    e.cfg.Model, Prompt: ra.prompt, System: e.pc.system,
+		Model:    e.cfg.Model, Prompt: ra.prompt, System: system,
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
 		Budget:      e.budget(e.cfg.Model),
 		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: ra.tokenPool(e.cfg),
@@ -145,7 +156,19 @@ func runCmd(ctx context.Context, args []string) error {
 }
 
 // runOnlyFlags are jas run flags that are not stored settings.
-var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true}
+var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true}
+
+// tools is the run's toolset: the scenario toolset, or with --read-only only
+// the read-only and opted-in web tools.
+func (ra runArgs) tools(e *env) []core.Tool {
+	if !ra.readOnly {
+		return e.scenarioTools(e.interactive)
+	}
+	if e.projectTool(false) != nil {
+		e.warn("--read-only: the scenario's project tools are not registered")
+	}
+	return tools.ReadOnlySessionTools(e.cfg.WebTools, e.cfg.SearchBaseURL)
+}
 
 // tokenPool is the --max-tokens cap, or nil when none was given.
 func (ra runArgs) tokenPool(cfg settings.Run) *core.TokenPool {
@@ -209,6 +232,7 @@ func parseRun(args []string) (runArgs, error) {
 	fs.BoolVar(&ra.compact, "compact", false, "summarize older history when the context fills up, as the chat does")
 	fs.BoolVar(&ra.wrapUp, "wrap-up", false, "at the turn or token cap, ask for a final answer instead of stopping without one")
 	fs.BoolVar(&ra.noCheck, "no-check", false, "skip the end-of-run check from .jas/scenario.yaml")
+	fs.BoolVar(&ra.readOnly, "read-only", false, "register only read, ls and grep (plus web tools when on): no write, edit, shell or project tool")
 	for _, k := range settings.Keys {
 		if k.Flag {
 			fs.String(strings.ReplaceAll(k.Name, "_", "-"), "", k.Name+" (overrides "+k.EnvName()+" and stored config)")
