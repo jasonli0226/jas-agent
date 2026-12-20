@@ -3,8 +3,8 @@ package core_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
-	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -195,15 +195,40 @@ func TestRun_CheckCancelledTurnsLeft(t *testing.T) {
 	assert.Eq(t, lastEnded(t, evs)["status"].(string), "interrupted")
 }
 
+// expiringCtx reports context.DeadlineExceeded once expire is called, so a
+// test can make --timeout fire at an exact point of the run: a wall-clock
+// deadline can pass before the first model request on a loaded CI runner.
+type expiringCtx struct {
+	context.Context
+	done chan struct{}
+	once sync.Once
+}
+
+func newExpiringCtx() *expiringCtx {
+	return &expiringCtx{Context: context.Background(), done: make(chan struct{})}
+}
+
+func (c *expiringCtx) expire()               { c.once.Do(func() { close(c.done) }) }
+func (c *expiringCtx) Done() <-chan struct{} { return c.done }
+
+func (c *expiringCtx) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
+
 // --timeout expiring during the round-1 check is a budget stop (exit 7).
 func TestRun_CheckTimedOut(t *testing.T) {
 	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "never"}})
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
+	ctx := newExpiringCtx()
 	c := &checkScript{fails: []bool{true}, fix: "F"}
-	r.cfg.Check = func(ctx context.Context, round int) (string, bool) {
-		<-ctx.Done()
-		return c.check(ctx, round)
+	r.cfg.Check = func(runCtx context.Context, round int) (string, bool) {
+		ctx.expire()
+		<-runCtx.Done()
+		return c.check(runCtx, round)
 	}
 	_, err := core.Run(ctx, r.cfg)
 	assert.Eq(t, exitCode(t, err), core.ExitBudget)
