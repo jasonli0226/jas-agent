@@ -407,6 +407,26 @@ line, so CI can fail on it:
 
 `--read-only` is not a sandbox and not offline: with web tools on, a fetch can
 carry repository text out, so leave them off for a local-only review.
+The same flag gives a pull-request review job. Write the diff to a file,
+let the model read it and the code around it, and keep the report as an
+artifact or post it as a comment:
+
+```yaml
+- uses: actions/checkout@v4
+  with: {fetch-depth: 0}            # the base branch is needed for the diff
+- run: git diff origin/${{ github.base_ref }}...HEAD > pr.diff
+- run: |
+    jas run --read-only --timeout 15m \
+      "review the change in pr.diff: bugs, missing tests, security issues; cite file:line" \
+      > review.md
+```
+
+Leave `--trust-project` off for pull requests from forks: the PR author
+controls `AGENTS.md`, project skills and the scenario, so a trusted fork can
+steer the review. The diff itself is still untrusted text the model reads.
+Unlike the security audit, a free-form review has no pass/fail line; gate
+on the audit, and treat the review as advice.
+
 Reference: [manual → Security audit](manual.md#security-audit).
 
 **Done when:** the report cites file and line for every finding, and

@@ -16,7 +16,7 @@ English | [简体中文](README.zh-CN.md) | 繁體中文
 - [安裝](#安裝)
 - [快速上手](#快速上手)
 - [聊天](#聊天)
-- [配置、技能、Web 工具、審批、Shell 安全](#配置技能web-工具審批shell-安全)
+- [配置、技能、Web 工具、CI、審批、Shell 安全](#配置技能web-工具ci審批shell-安全)
 - [文件](#文件)
 - [許可證](#許可證)
 
@@ -159,7 +159,7 @@ jas sessions                                        # 本倉庫裡的其他 jas 
 首次會幫上忙時顯示一行 `tip:` 提示來教一條命令（`hints=false` 關閉）。
 所有按鍵和命令：[手冊 → Chat](docs/manual.md#chat)（英文）。
 
-## 配置、技能、Web 工具、審批、Shell 安全
+## 配置、技能、Web 工具、CI、審批、Shell 安全
 
 以下主題細節較多且更新頻繁，未翻譯；請閱讀英文[手冊](docs/manual.md)與
 [providers 指南](docs/providers.md)：
@@ -169,6 +169,8 @@ jas sessions                                        # 本倉庫裡的其他 jas 
 - **技能（Skills）** — Agent Skills 的載入、信任與內建技能
   （[手冊 → Project context and skills](docs/manual.md#project-context-and-skills)）
 - **Web 工具（預設關閉）** — `web_fetch` / `web_search` 的開啟方式與安全影響
+- **CI** — 無終端執行、預算上限、`--read-only` 安全稽核與 PR 審查
+  （[In CI](README.md#in-ci)）
 - **審批與退出碼** — `--approve never|shell|mutating`、`always` 授權規則、
   `jas run` 的完整退出碼表（[手冊 → Approvals](docs/manual.md#approvals)、
   [Exit codes](docs/manual.md#exit-codes)）

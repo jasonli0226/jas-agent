@@ -17,6 +17,7 @@ The project is jas-agent; the command it installs is `jas`.
 - [Configuration](#configuration)
 - [Skills](#skills)
 - [Web tools (opt-in)](#web-tools-opt-in)
+- [In CI](#in-ci)
 - [Approvals and exit codes](#approvals-and-exit-codes)
 - [Shell safety](#shell-safety)
 - [Benchmarks](#benchmarks)
@@ -315,6 +316,33 @@ built-in default, the session approve level rises to `shell` (an explicit
 reads it, while `jas run` keeps only the label. Tool output still goes
 through redaction. `git_clone` is
 not shipped yet.
+
+## In CI
+
+`jas run` needs no terminal and no `~/.jas/`: configure it with `JAS_*` env
+vars from the CI secret store, cap it with `--max-tokens` and `--timeout`
+(exit 7), and read the exit code. `--read-only` makes review jobs safe to
+run on every push, since the model gets only `read`, `ls` and `grep`:
+
+```sh
+# security audit: fails the job on a critical or high finding
+jas run --read-only --trust-project --timeout 20m \
+  "security audit of this repository" | tee audit.md
+! grep -q '^AUDIT: FAIL' audit.md
+
+# pull-request review, kept as an artifact or posted as a comment
+git diff origin/main...HEAD > pr.diff
+jas run --read-only --timeout 15m "review the change in pr.diff; cite file:line" > review.md
+
+# a fix job: exit 6 if the scenario check still fails after one fix round
+jas run --json --trust-project --max-tokens 300000 \
+  "make the failing tests in pkg/api pass" > events.jsonl
+```
+
+Leave `--trust-project` off for pull requests from forks, whose authors
+control `AGENTS.md` and the scenario. Recipes, the container setup and the
+full exit contract: [use cases → CI](docs/use-cases.md#4-ci--scripted-use-jas-run---json--shipped)
+and [read-only audits and reviews](docs/use-cases.md#9-read-only-audits-and-reviews---read-only-security-audit--shipped).
 
 ## Approvals and exit codes
 
