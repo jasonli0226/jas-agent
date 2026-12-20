@@ -516,6 +516,59 @@ Reference: [providers.md](providers.md), [manual → Profiles](manual.md#profile
 **Done when:** the same task runs against a hosted and a local model with
 only a flag or profile changed.
 
+## 14. Recurring jobs (skills + `jas run` — shipped)
+
+**Who:** a developer who runs the same review or scan again and again, by
+hand and in CI. **Job:** stop retyping a long prompt, the way an npm script
+saves retyping a command.
+
+The prompt goes in a skill with `disable-model-invocation: true`, so only
+you trigger it; `jas run` expands `/skill:<name>`, and text after the name
+appends to the prompt:
+
+```markdown
+<!-- .agents/skills/review/SKILL.md -->
+---
+name: review
+description: review the diff against HEAD
+disable-model-invocation: true
+---
+Review the diff against HEAD. Do not modify files. Report findings with
+severity, file and line.
+```
+
+```sh
+jas run --read-only --timeout 15m "/skill:review"
+jas run --read-only --timeout 15m "/skill:review focus on the auth package"
+```
+
+The same skill runs as `/skill:review` in the chat. Where the skill lives
+decides where the job works:
+
+- **One project:** `.agents/skills/` in the repo, committed. Project skills
+  need trust, so a CI step passes `--trust-project` (not for pull requests
+  from forks; see use case 9). Without trust the skill is not loaded and
+  `jas run` exits 2 on the unknown name.
+- **Every project:** the profile's `skills/` folder
+  (`~/.jas/profiles/<name>/skills/`), which follows you into any repo with
+  no trust prompt. The built-in `security-audit` skill already works this
+  way: `jas run --read-only "/skill:security-audit"`.
+
+The flags stay on the command line. A shell alias shortens them on your
+machine; in CI the workflow file holds the full line once:
+
+```yaml
+- run: jas run --read-only --trust-project --timeout 15m --json "/skill:review" > review.jsonl
+```
+
+Named tasks that keep the prompt and flags together in
+`.jas/scenario.yaml` are parked (#452) until retyping flags or finding
+the jobs becomes a real problem.
+
+**Done when:** a recurring job is one short `jas run` line, the same in the
+terminal and in CI, and its prompt is reviewed like any other file in the
+repo.
+
 ## Anti-use-cases (what jas deliberately isn't)
 
 - **Not an IDE plugin.** No LSP/editor integration; a future RPC mode over
