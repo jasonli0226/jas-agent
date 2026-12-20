@@ -13,7 +13,8 @@ const draftHeader = "# drafted by jas bootstrap %s — review, then trust\n" +
 	"# Nothing here is active until you trust this project on the next jas start.\n"
 
 // Render writes d as scenario YAML: the header, then each field with its
-// evidence as a line comment. Empty fields are left out.
+// evidence as a line comment. Empty fields are left out of the YAML and
+// shown as commented examples after it.
 func Render(d Draft, date string) ([]byte, error) {
 	root := &yaml.Node{Kind: yaml.MappingNode}
 	add := func(key string, val *yaml.Node) { root.Content = append(root.Content, scalar(key), val) }
@@ -76,6 +77,7 @@ func Render(d Draft, date string) ([]byte, error) {
 	if err := enc.Close(); err != nil {
 		return nil, err
 	}
+	buf.WriteString(template(d))
 	return buf.Bytes(), nil
 }
 

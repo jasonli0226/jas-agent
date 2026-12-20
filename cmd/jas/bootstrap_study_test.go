@@ -307,7 +307,7 @@ func TestStudy_RemovedListed(t *testing.T) {
 	}
 	assert.Contains(t, out, "removed by the model:")
 	assert.Contains(t, out, "check: "+studyCheck)
-	assert.NotContains(t, string(readScenario(t, repo, "scenario.yaml")), "check:")
+	assert.NotContains(t, string(readScenario(t, repo, "scenario.yaml")), "check: "+studyCheck)
 }
 
 func TestStudy_Interrupt(t *testing.T) {

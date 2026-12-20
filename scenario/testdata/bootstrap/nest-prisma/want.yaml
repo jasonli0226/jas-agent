@@ -10,3 +10,7 @@ generated:
 tools:
   generate: {run: npx prisma generate, description: regenerate the Prisma client} # package.json, prisma/schema.prisma
   migrate: {run: npx prisma migrate dev, description: create and apply a dev migration, approve: always} # package.json, prisma/schema.prisma
+
+# Other keys this file can hold (uncomment to use; see the Scenarios section of the jas manual):
+# edit_check:  # fast per-file check after a write or edit; {file} is the edited path
+#   - {glob: "**/*.py", run: "ruff check {file}"}

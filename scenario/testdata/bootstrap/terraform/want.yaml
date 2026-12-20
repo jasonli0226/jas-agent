@@ -4,3 +4,11 @@ types: [infra] # infra: main.tf
 stacks: [terraform] # terraform: main.tf
 tools:
   plan: {run: terraform plan, description: show the infrastructure changes} # main.tf
+
+# Other keys this file can hold (uncomment to use; see the Scenarios section of the jas manual):
+# check: make test  # the verdict command, run after a change
+# edit_check:  # fast per-file check after a write or edit; {file} is the edited path
+#   - {glob: "**/*.py", run: "ruff check {file}"}
+# protect: [migrations/**]  # write and edit refuse these paths
+# generated:  # files a tool writes; edits are refused, the model runs regenerate
+#   - {path: package-lock.json, regenerate: npm install --package-lock-only}

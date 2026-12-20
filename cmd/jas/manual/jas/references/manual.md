@@ -286,6 +286,12 @@ report's `llm_used` and `fallback_reason` say whether the model ran.
 - **Lockfiles** become `generated` entries with their regenerate command
   (`package-lock.json`, `yarn.lock` (Berry or classic), `pnpm-lock.yaml`,
   `Cargo.lock`, `uv.lock`).
+- **Commented template.** After the drafted keys, the draft lists a
+  commented example, with a short note, for each key the draft left empty
+  (`stacks`, `check`, `edit_check`, `protect`, `generated`, `tools`), so
+  even an empty repo's draft shows what the file can hold. Comments are
+  inert: they change neither validation nor what runs, and the model study
+  does not see them. Uncomment and edit an example to use it.
 - **Never overwrites.** When `.jas/scenario.yaml` exists (even one that does
   not parse), it is left unchanged: the draft goes to
   `.jas/scenario.draft.yaml` (replacing an earlier draft) and the report

@@ -1,3 +1,14 @@
 # drafted by jas bootstrap 2026-01-02 — review, then trust
 # Nothing here is active until you trust this project on the next jas start.
 types: [other]
+
+# Other keys this file can hold (uncomment to use; see the Scenarios section of the jas manual):
+# stacks: [go, postgres]  # free text, for the prompt
+# check: make test  # the verdict command, run after a change
+# edit_check:  # fast per-file check after a write or edit; {file} is the edited path
+#   - {glob: "**/*.py", run: "ruff check {file}"}
+# protect: [migrations/**]  # write and edit refuse these paths
+# generated:  # files a tool writes; edits are refused, the model runs regenerate
+#   - {path: package-lock.json, regenerate: npm install --package-lock-only}
+# tools:  # named commands the model runs through the project tool
+#   build: {run: make build, description: build the app}

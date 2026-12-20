@@ -9,3 +9,6 @@ generated:
   - {path: package-lock.json, regenerate: npm install --package-lock-only --no-audit --no-fund} # package-lock.json
 tools:
   build: {run: npm run build, description: build the app} # package.json:4
+
+# Other keys this file can hold (uncomment to use; see the Scenarios section of the jas manual):
+# protect: [migrations/**]  # write and edit refuse these paths

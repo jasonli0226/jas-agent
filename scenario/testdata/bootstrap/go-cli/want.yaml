@@ -3,3 +3,12 @@
 types: [cli] # cli: go.mod, cmd
 stacks: [go] # go: go.mod
 check: go build ./... && go test ./... # go.mod
+
+# Other keys this file can hold (uncomment to use; see the Scenarios section of the jas manual):
+# edit_check:  # fast per-file check after a write or edit; {file} is the edited path
+#   - {glob: "**/*.py", run: "ruff check {file}"}
+# protect: [migrations/**]  # write and edit refuse these paths
+# generated:  # files a tool writes; edits are refused, the model runs regenerate
+#   - {path: package-lock.json, regenerate: npm install --package-lock-only}
+# tools:  # named commands the model runs through the project tool
+#   build: {run: make build, description: build the app}

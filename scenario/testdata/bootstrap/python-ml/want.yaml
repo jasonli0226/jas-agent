@@ -9,3 +9,7 @@ protect:
   - data/raw/** # data/raw
 generated:
   - {path: uv.lock, regenerate: uv lock} # uv.lock
+
+# Other keys this file can hold (uncomment to use; see the Scenarios section of the jas manual):
+# tools:  # named commands the model runs through the project tool
+#   build: {run: make build, description: build the app}

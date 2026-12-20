@@ -99,7 +99,7 @@ func TestRender_EvidenceComments(t *testing.T) {
 			t.Errorf("render missing %q:\n%s", want, s)
 		}
 	}
-	if strings.Contains(s, "edit_check") || strings.Contains(s, "generated") {
+	if live, _, _ := strings.Cut(s, templateHeader); strings.Contains(live, "edit_check") || strings.Contains(live, "generated") {
 		t.Errorf("empty fields rendered:\n%s", s)
 	}
 	_, err = Parse(b)
