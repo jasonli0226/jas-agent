@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -31,7 +32,7 @@ type WebFetch struct {
 
 func (WebFetch) Name() string { return "web_fetch" }
 func (WebFetch) Description() string {
-	return "Fetch a URL over HTTP(S) and return the page body as plain text (HTML tags stripped). Use for documentation and public pages; not for authenticated or binary content."
+	return "Fetch a URL over HTTP(S) and return the page body as plain text (HTML tags stripped, links kept as [text](url)). Use for documentation and public pages; not for authenticated or binary content."
 }
 func (WebFetch) Kind() core.Kind { return core.ReadOnly }
 
@@ -104,16 +105,17 @@ func (t WebFetch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMess
 		}
 		return errResult("web_fetch: HTTP %d from %s", resp.StatusCode, host)
 	}
+	final := u
+	if resp.Request != nil && resp.Request.URL != nil {
+		final = resp.Request.URL
+	}
 	ct := resp.Header.Get("Content-Type")
 	text := string(body)
 	if looksLikeHTML(ct, body) {
-		text = htmlToText(body)
+		text = htmlToText(body, final)
 	}
 	out := Truncate([]byte(strings.TrimSpace(text)+truncated), p.OutputLimit())
-	origin := u.String()
-	if resp.Request != nil && resp.Request.URL != nil {
-		origin = resp.Request.URL.String()
-	}
+	origin := final.String()
 	return core.Result{Output: out, Origin: origin}, nil
 }
 
@@ -134,24 +136,49 @@ func looksLikeHTML(ct string, body []byte) bool {
 }
 
 // htmlToText strips tags to readable plain text, dropping script/style/noscript.
-func htmlToText(body []byte) string {
+// Anchors become [text](href) with href resolved against base (or the page's
+// <base href>) so the model can follow links it finds on the page.
+func htmlToText(body []byte, base *url.URL) string {
 	doc, err := html.Parse(strings.NewReader(string(body)))
 	if err != nil {
 		return string(body)
 	}
-	var b strings.Builder
+	base = documentBase(doc, base)
+	var b bytes.Buffer
+	inLink := false
+	// Inside a link, block breaks become spaces so [text](href) stays on one line.
+	breakLine := func() {
+		if inLink {
+			if last := b.Bytes()[b.Len()-1]; last != '[' && last != ' ' {
+				b.WriteByte(' ')
+			}
+		} else {
+			b.WriteByte('\n')
+		}
+	}
 	var walk func(*html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
 			switch strings.ToLower(n.Data) {
 			case "script", "style", "noscript", "svg", "template":
 				return
+			case "a":
+				if href := linkTarget(n, base); href != "" && !inLink {
+					writeLink(&b, href, func() {
+						inLink = true
+						for c := n.FirstChild; c != nil; c = c.NextSibling {
+							walk(c)
+						}
+						inLink = false
+					})
+					return
+				}
 			case "br", "hr":
-				b.WriteByte('\n')
+				breakLine()
 			case "p", "div", "section", "article", "header", "footer", "main",
 				"li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre":
 				if b.Len() > 0 {
-					b.WriteByte('\n')
+					breakLine()
 				}
 			}
 		}
@@ -165,8 +192,8 @@ func htmlToText(body []byte) string {
 			t = strings.TrimSpace(t)
 			if t != "" {
 				if b.Len() > 0 {
-					last := b.String()[b.Len()-1]
-					if last != '\n' && last != ' ' {
+					last := b.Bytes()[b.Len()-1]
+					if last != '\n' && last != ' ' && last != '[' {
 						b.WriteByte(' ')
 					}
 				}
@@ -180,7 +207,7 @@ func htmlToText(body []byte) string {
 			switch strings.ToLower(n.Data) {
 			case "p", "div", "section", "article", "li", "tr",
 				"h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre":
-				b.WriteByte('\n')
+				breakLine()
 			}
 		}
 	}
@@ -194,4 +221,75 @@ func htmlToText(body []byte) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// writeLink wraps what body writes in [..](href), or leaves nothing when the
+// anchor has no text (an image-only link would otherwise print "[](href)").
+func writeLink(b *bytes.Buffer, href string, body func()) {
+	if b.Len() > 0 {
+		if last := b.Bytes()[b.Len()-1]; last != '\n' && last != ' ' {
+			b.WriteByte(' ')
+		}
+	}
+	start := b.Len()
+	b.WriteByte('[')
+	body()
+	for b.Len() > start+1 && b.Bytes()[b.Len()-1] == ' ' {
+		b.Truncate(b.Len() - 1)
+	}
+	if b.Len() == start+1 {
+		b.Truncate(start)
+		return
+	}
+	b.WriteString("](" + href + ")")
+}
+
+// linkTarget returns the anchor's absolute href, or "" for fragment-only
+// links and schemes the model cannot fetch or should not see (javascript:).
+func linkTarget(n *html.Node, base *url.URL) string {
+	raw := strings.TrimSpace(attr(n, "href"))
+	if raw == "" || strings.HasPrefix(raw, "#") {
+		return ""
+	}
+	ref, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	if base != nil {
+		ref = base.ResolveReference(ref)
+	}
+	switch ref.Scheme {
+	case "http", "https", "mailto":
+		return ref.String()
+	}
+	return ""
+}
+
+// documentBase applies the first <base href>, resolved against the page URL.
+func documentBase(doc *html.Node, page *url.URL) *url.URL {
+	var found *url.URL
+	var find func(*html.Node)
+	find = func(n *html.Node) {
+		if found != nil {
+			return
+		}
+		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "base") {
+			href := strings.TrimSpace(attr(n, "href"))
+			if u, err := url.Parse(href); err == nil && href != "" {
+				if page != nil {
+					u = page.ResolveReference(u)
+				}
+				found = u
+				return
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			find(c)
+		}
+	}
+	find(doc)
+	if found != nil && found.IsAbs() {
+		return found
+	}
+	return page
 }

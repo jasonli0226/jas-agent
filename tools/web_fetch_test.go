@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -146,4 +147,42 @@ func TestWebFetch_HTTPErrorNamesAnsweringHost(t *testing.T) {
 	r := call(t, WebFetch{Client: a.Client()}, core.ExecPolicy{}, `{"url":`+mustJSON(a.URL)+`}`)
 	assert.Eq(t, r.IsError, true)
 	assert.Contains(t, r.Output, "HTTP 404 from "+strings.TrimPrefix(b.URL, "http://"))
+}
+
+func TestHTMLToText_Links(t *testing.T) {
+	base, _ := url.Parse("https://example.com/docs/page")
+	cases := []struct{ name, in, want string }{
+		{"absolute", `<p>See <a href="https://go.dev/x">Go</a> now</p>`, "See [Go](https://go.dev/x) now"},
+		{"relative", `<a href="next">Next</a>`, "[Next](https://example.com/docs/next)"},
+		{"root-relative", `<a href="/about">About</a>`, "[About](https://example.com/about)"},
+		{"nested inline", `<a href="/a"><b>Bold</b> link</a>`, "[Bold link](https://example.com/a)"},
+		{"no text drops brackets", `x <a href="/img"><img src="i.png"></a> y`, "x y"},
+		{"fragment only keeps text", `<a href="#top">Top</a>`, "Top"},
+		{"javascript keeps text", `<a href="javascript:alert(1)">Click</a>`, "Click"},
+		{"no href keeps text", `<a name="n">Anchor</a>`, "Anchor"},
+		{"base element", `<head><base href="https://cdn.example.org/v2/"></head><a href="api">API</a>`, "[API](https://cdn.example.org/v2/api)"},
+		{"block inside link", `<ul><li><a href="/c"><div><h3>Card</h3><p>Desc</p></div></a></li><li>Next</li></ul>`, "[Card Desc](https://example.com/c)\nNext"},
+		{"mailto", `<a href="mailto:a@b.c">Mail</a>`, "[Mail](mailto:a@b.c)"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Eq(t, htmlToText([]byte(c.in), base), c.want)
+		})
+	}
+}
+
+func TestWebFetch_LinksResolveAgainstFinalURL(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/old", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/new/dir/", http.StatusFound)
+	})
+	mux.HandleFunc("/new/dir/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(`<html><body><a href="sib">Sib</a></body></html>`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	r := call(t, WebFetch{Client: srv.Client()}, core.ExecPolicy{}, `{"url":`+mustJSON(srv.URL+"/old")+`}`)
+	assert.Contains(t, r.Output, "[Sib]("+srv.URL+"/new/dir/sib)")
 }
