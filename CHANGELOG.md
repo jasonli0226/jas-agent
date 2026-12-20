@@ -6,6 +6,9 @@ All notable changes to this project are documented in this file. The format is b
 ### Fixed
 - `jas run` expands a task that starts with `/skill:<name>` as the chat does, so skills hidden from the model are reachable from scripts; an unknown skill name exits 2 (#451).
 - `web_fetch` refuses loopback, private, link-local (including cloud metadata) and other local addresses, checked after DNS and on every redirect, so a prompt-injected fetch cannot reach the machine or its network (#444).
+- The sandbox keeps one entry per build-cache variable: with `GOCACHE` (or another cache variable) set twice, the writable value wins instead of whichever one the program's `getenv` picked (#424).
+- `write`'s stale check before the approval prompt no longer blocks on a seen path that became a FIFO or device (#424).
+- The Ctrl+T panel and `/tasks` say `background tasks are unavailable in this session` instead of `no background tasks` when the session has no task manager (#424).
 
 ## [1.6.0] — 2026-12-20
 ### Added
