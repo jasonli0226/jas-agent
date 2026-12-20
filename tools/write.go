@@ -147,6 +147,11 @@ func (Write) Refuse(p core.ExecPolicy, args json.RawMessage) string {
 	if err != nil || !p.Stamps.Seen(full) {
 		return ""
 	}
+	// Refuse runs without a ctx: opening a FIFO or device would block the
+	// caller, so those are left to plan, which fails them.
+	if info, err := os.Stat(full); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
 	data, err := os.ReadFile(full)
 	if err != nil || !p.Stamps.Stale(full, data) {
 		return ""
