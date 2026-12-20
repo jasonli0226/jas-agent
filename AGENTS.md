@@ -64,6 +64,7 @@ from another agent (#288); managed background tasks in the chat (#247).
   or mentions an unbuilt or removed feature.
 - `README.zh-CN.md` and `README.zh-TW.md` are summary translations, English
   authoritative. When a change touches the README's Commands, Quick start or
-  Chat sections, update both and bump the date in their header note;
-  detail-only sections stay untranslated. `TestReadmes_ListEverySubcommand`
+  Chat sections, update both and set the commit in their header note to
+  the README commit they now match (`git diff <commit> -- README.md` shows
+  what is left to translate); detail-only sections stay untranslated. `TestReadmes_ListEverySubcommand`
   fails when any of the three READMEs misses a `jas` subcommand.
