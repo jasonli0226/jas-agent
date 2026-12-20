@@ -277,7 +277,9 @@ func TestReload_KeepsTasks(t *testing.T) {
 func TestTasks_NoManager(t *testing.T) {
 	c := newTestChat(t, newTestBackend(t))
 	c.submit("/tasks")
-	assert.Contains(t, c.printedText(), "no background tasks")
+	assert.Contains(t, c.printedText(), tasksOffHint)
+	c.key("ctrl+t")
+	assert.Contains(t, c.view(), tasksOffHint+"  (Ctrl+T collapse)")
 	c.submit("/bg ! x")
 	assert.Contains(t, c.m.hint, "unavailable")
 }

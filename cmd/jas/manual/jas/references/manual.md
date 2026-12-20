@@ -457,7 +457,7 @@ tool row.
 | Up / Down | recall earlier input (from the first or last line of the input) |
 | Ctrl+L | clear the screen and reprint the banner; the session and the terminal scrollback are kept |
 | Ctrl+O | expand or collapse the latest tool output (Up/Down scroll it) |
-| Ctrl+T | show or hide the background tasks: one `/tasks` row each, the newest 8, updated live |
+| Ctrl+T | show or hide the background tasks: one `/tasks` row each, the newest 8, updated live; says so when the session has no background tasks |
 | Ctrl+C | clear the input; on an empty input, stop a running `!` command; otherwise twice quits |
 | `/` | open the command menu (Up/Down move, Tab or Enter complete, Esc hide) |
 
@@ -497,7 +497,7 @@ in the transcript is the full text the model gets.
 | `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail); if a turn ran since the check, or the chat is busy, `y` says so and sends nothing (`/check` again). Without a check it prints `no check: add check: to .jas/scenario.yaml`. While a check runs, `/check` again (or Esc) stops it and prints `check stopped`. Logs `check_ran` with `round` 1 |
 | `/bg <prompt>` | start a background researcher on the prompt (`by: owner`): a read-only agent whose report goes to the agent when it ends. Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
 | `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints both forms; `/bg !!` is refused (a task's result always goes to the agent). Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
-| `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview), or the first 40 lines of a researcher's report laid out like a reply (a longer one ends with a note naming its file, `tasks/<n>.md`); `/tasks stop <n>` stops it |
+| `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`, or `background tasks are unavailable in this session` when the session has none); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview), or the first 40 lines of a researcher's report laid out like a reply (a longer one ends with a note naming its file, `tasks/<n>.md`); `/tasks stop <n>` stops it |
 | `/session` | session file, tokens used, context use |
 | `/cost` | token breakdown for the session and the last turn: `in N (C cached, P%; W cache write) · out N (R reasoning) tokens`; cached, cache-write and reasoning parts show only when the provider reported them. A background task that finishes during the last turn adds its in and out tokens to that turn's line. Tokens only, no prices |
 | `/thinking` | show or hide the model's thinking |

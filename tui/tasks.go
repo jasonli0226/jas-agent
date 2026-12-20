@@ -83,7 +83,7 @@ func (m *Model) onTaskStarted(msg taskStartedMsg) tea.Cmd {
 // ("/tasks stop 1").
 func (m *Model) cmdTasks(arg string) tea.Cmd {
 	if m.live == nil || m.live.Tasks == nil {
-		return m.notice(noTasksNotice)
+		return m.notice(tasksOffHint)
 	}
 	fields := strings.Fields(arg)
 	switch {
@@ -163,10 +163,11 @@ func (m *Model) taskPanelView() string {
 	if !m.taskPanel {
 		return ""
 	}
-	var list []tasks.Task
-	if t := m.liveTasks(); t != nil {
-		list = t.List()
+	t := m.liveTasks()
+	if t == nil {
+		return dimStyle.Render(tasksOffHint + "  (Ctrl+T collapse)")
 	}
+	list := t.List()
 	if len(list) == 0 {
 		return dimStyle.Render("no background tasks  (Ctrl+T collapse)")
 	}
