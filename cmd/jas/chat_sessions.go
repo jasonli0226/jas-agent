@@ -70,6 +70,7 @@ func (b *chatBackend) NewSession(model string, ui core.UI, gate core.Gate) (*tui
 	rec := b.record(path)
 	memNotices := b.loadSessionMemory()
 	c, tk := b.configProv(prov, provName, baseURL, bare, log, ui, gate, sessionTasks(path, 1, nil, nil))
+	withSessionID(c.Meta, path)
 	rec.attach(&c, b.e.root)
 	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.NewSession(c)
@@ -129,6 +130,7 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	rec := b.record(path)
 	memNotices := b.loadSessionMemory() // a resumed session sees the current index
 	c, tk := b.configProv(prov, provName, baseURL, bare, log, ui, gate, sessionTasks(path, st.MaxTaskID+1, st.PendingTasks, st.TaskEvents))
+	withSessionID(c.Meta, path)
 	rec.attach(&c, b.e.root)
 	b.trackWrites(c.Exec) // after attach, which sets Touched
 	s, err := core.ResumeSession(c, st)

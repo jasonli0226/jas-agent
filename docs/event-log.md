@@ -164,7 +164,9 @@ an existing file logs added lines only. An `edit` logs no diff.
   (`jas run --name`), `record_path`, `reasoning_effort` (the setting, when
   set), `read_only` (`true` under `jas run --read-only`), `memory`, `dream`,
   `scenario` and `sandbox` (below), `bootstrap` (`{root}`, on
-  `jas bootstrap`'s own log), `profile_hash` and `profile_chain` (below).
+  `jas bootstrap`'s own log), `profile_hash` and `profile_chain` (below),
+  `session_id` (the `<id>` directory name; `jas run` and the chat write it,
+  logs from before #434 and `jas dream` / `jas bootstrap` logs lack it).
 - Logs from before profiles shipped lack `profile`. Readers treat it as
   missing, not as an error.
 - Logs from the removed farm (before #290) may carry `farm_id`, `role`,

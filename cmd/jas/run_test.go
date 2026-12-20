@@ -9,12 +9,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/providers"
@@ -49,6 +51,23 @@ func runJasIn(t *testing.T, dir string, env []string, args ...string) (stdout, s
 		t.Fatalf("run: %v", err)
 	}
 	return so.String(), se.String(), code
+}
+
+func TestCLI_RunJSONSessionID(t *testing.T) {
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "hi"}})
+	home := testutil.TempHome(t)
+	out, errOut, code := runJas(t, []string{"JAS_MODEL=m", "JAS_BASE_URL=" + url, "JAS_API_KEY=test", "JAS_HOME=" + home}, "run", "--json", "say hi")
+	assert.Eq(t, code, 0)
+	first, _, _ := strings.Cut(out, "\n")
+	var ev map[string]any
+	assert.NoErr(t, json.Unmarshal([]byte(first), &ev))
+	assert.Eq(t, ev["type"].(string), core.EvSessionStarted)
+	id, _ := ev["session_id"].(string)
+	if !regexp.MustCompile(`^\d{8}T\d{6}-[0-9a-f]{6}$`).MatchString(id) {
+		t.Fatalf("session_id = %q; stderr: %s", id, errOut)
+	}
+	_, err := os.Stat(filepath.Join(home, sessionsDir, id, eventsFile))
+	assert.NoErr(t, err)
 }
 
 func TestCLI_RunJSONEmitsEvents(t *testing.T) {

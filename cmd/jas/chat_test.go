@@ -110,6 +110,24 @@ func TestChatBackend_NewSessionMetaMatchesRun(t *testing.T) {
 	assert.Eq(t, saved.Path, filepath.Join(b.e.home, sessionsDir, saved.ID, eventsFile))
 }
 
+// session_started and session_resumed name the session, so a reader of the
+// log alone can find its receipt (#434).
+func TestChatBackend_OpeningEventsCarrySessionID(t *testing.T) {
+	b := &chatBackend{e: testEnv(t, fake.Turn{Text: "a"}, fake.Turn{Text: "b"})}
+	saved := saveSession(t, b, "m")
+	live, _, err := b.Resume(saved.Path, core.NewQuietUI(), core.AllowAll{})
+	assert.NoErr(t, err)
+	assert.NoErr(t, live.Close("ok", 0))
+	var ids []string
+	for _, ev := range testutil.ReadEvents(t, saved.Path) {
+		if ev["type"] == core.EvSessionStarted || ev["type"] == core.EvSessionResumed {
+			id, _ := ev["session_id"].(string)
+			ids = append(ids, id)
+		}
+	}
+	assert.Eq(t, strings.Join(ids, " "), saved.ID+" "+saved.ID)
+}
+
 // A qualified model's session logs the provider it resolved to, and a /model
 // switch logs the same provider and base_url next to the bare model (#97).
 func TestChatBackend_QualifiedModelLogsProvider(t *testing.T) {

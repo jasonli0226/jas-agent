@@ -1719,7 +1719,7 @@ one bumps `v`.
 
 | type | payload |
 |---|---|
-| `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain`, `read_only` (`true` under `jas run --read-only`); sandbox (`jas run` and the chat: `level`, `backend` (`none` when off or no backend fits), `hides` (`home`, `project`, `ipc`), `writable` (every path a command can write; empty without a backend), `note` (why a stronger backend was not used)) |
+| `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain`, `read_only` (`true` under `jas run --read-only`), `session_id` (the `<id>` in the log path; `jas run` and the chat); sandbox (`jas run` and the chat: `level`, `backend` (`none` when off or no backend fits), `hides` (`home`, `project`, `ipc`), `writable` (every path a command can write; empty without a backend), `note` (why a stronger backend was not used)) |
 | `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`) |
 | `user_message` | content; `steer: true` for steering text |
 | `turn_started` | — |
