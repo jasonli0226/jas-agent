@@ -3,11 +3,24 @@
 > A tiny, fast coding-agent harness in Go. Inline chat, a JSONL audit trail,
 > and CI-friendly `jas run`.
 
+English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
+
 The project is jas-agent; the command it installs is `jas`.
 
-**Status:** v1 — `jas` (chat), `jas run`, `jas config`, `jas auth`,
-`jas profile`, `jas sessions`, `jas memory`, `jas dream`, `jas bootstrap`. See
-[docs/design.md](docs/design.md).
+## Contents
+
+- [The pitch](#the-pitch)
+- [Install](#install)
+- [Quick start](#quick-start)
+- [Chat](#chat)
+- [Configuration](#configuration)
+- [Skills](#skills)
+- [Web tools (opt-in)](#web-tools-opt-in)
+- [Approvals and exit codes](#approvals-and-exit-codes)
+- [Shell safety](#shell-safety)
+- [Benchmarks](#benchmarks)
+- [Design](#design)
+- [License](#license)
 
 ## The pitch
 
@@ -47,8 +60,8 @@ them:
   output
 
 OpenAI-compatible endpoints (OpenRouter, OpenAI, DeepSeek, Groq and other
-presets, vLLM, ollama) and native Anthropic Messages (experimental); MCP client *(planned
-v2)*. The model is the brain; jas is the nervous system.
+presets, vLLM, ollama) and native Anthropic Messages (experimental); MCP client
+*(planned)*. The model is the brain; jas is the nervous system.
 
 jas and pi do different jobs: pi goes deep on interactive coding product
 surface; jas keeps chat and project setup on a CI-grade harness (event log,
@@ -365,15 +378,6 @@ image.
 `make bench` runs the cold-start check (`bench/coldstart.sh`); it makes no
 model calls and needs no API key. `make perf` runs the gated cold-start test
 (`JAS_PERF_TESTS=1`).
-
-## Demo
-
-![jas chat: ask for a multi-file refactor, watch it write code and tests, run !go test, then git diff --stat](docs/demo.gif)
-
-To re-record it, install [vhs](https://github.com/charmbracelet/vhs) (it also
-needs `ttyd` and `ffmpeg`), build `bin/jas`, and run `vhs demo.tape` from the
-repo root. It makes real model calls on a throwaway copy of `bench/fixture`;
-the key comes from `jas auth add openrouter` (or `OPENROUTER_API_KEY`).
 
 ## Design
 
