@@ -273,7 +273,6 @@ func parseRun(args []string) (runArgs, error) {
 	return ra, nil
 }
 
-// settingsHome returns the jas home dir ($JAS_HOME or ~/.jas).
 // withSessionID names the session in an opening event's payload, so a
 // caller reading only the --json stream can find its receipt.
 func withSessionID(meta map[string]any, logPath string) {
@@ -282,6 +281,7 @@ func withSessionID(meta map[string]any, logPath string) {
 	}
 }
 
+// settingsHome returns the jas home dir ($JAS_HOME or ~/.jas).
 func settingsHome() (string, error) {
 	h := settings.Home()
 	if h == "" {

@@ -245,7 +245,8 @@ tamper-evidence, keep the log or its SHA-256 somewhere the run cannot
 write, such as CI artifact storage.
 
 Exit codes: 0 OK; 1 `verify` found a failing problem, or the summary met
-a newer event version; 2 usage error or log not found.
+a newer event version or a file with no readable event; 2 usage error or
+log not found.
 
 ### `jas memory`
 

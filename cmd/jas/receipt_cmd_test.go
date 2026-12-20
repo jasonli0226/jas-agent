@@ -109,4 +109,7 @@ func TestCLI_ReceiptErrors(t *testing.T) {
 	assert.NoErr(t, os.WriteFile(notLog, []byte("# hi\n"), 0o600))
 	_, _, code = runJas(t, receiptEnv(home), "receipt", "verify", notLog)
 	assert.Eq(t, code, 1)
+	_, errOut, code = runJas(t, receiptEnv(home), "receipt", notLog)
+	assert.Eq(t, code, 1)
+	assert.Contains(t, errOut, "no readable event")
 }

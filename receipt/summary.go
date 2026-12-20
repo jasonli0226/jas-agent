@@ -2,6 +2,7 @@ package receipt
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"time"
 
@@ -109,13 +110,18 @@ func (o open) totals() tokens {
 	return t
 }
 
-// Summarize reads a session log and derives its Summary. It fails only on a
-// read error or an event from a newer schema version.
+// ErrNoEvents means the file holds no readable event: it is not a jas log.
+var ErrNoEvents = errors.New("no readable event")
+
+// Summarize reads a session log and derives its Summary. It fails on a read
+// error, an event from a newer schema version, or a file with no readable
+// event.
 func Summarize(r io.Reader) (Summary, error) {
 	s := Summary{ToolResults: map[string]int{}, Checks: []Check{}}
 	var sum tokens
 	var cur open
 	var verr error
+	events := 0
 	unreadable, err := eachEvent(r, func(line int, h header, raw []byte) bool {
 		if h.V > core.EventVersion {
 			verr = &NewerVersionError{Line: line, V: h.V}
@@ -123,6 +129,7 @@ func Summarize(r io.Reader) (Summary, error) {
 		}
 		var p payload
 		_ = json.Unmarshal(raw, &p) // the header already parsed; a payload field of an odd type stays zero
+		events++
 		if s.StartedAt == "" {
 			s.StartedAt = h.TS
 		}
@@ -166,6 +173,9 @@ func Summarize(r io.Reader) (Summary, error) {
 	}
 	if verr != nil {
 		return Summary{}, verr
+	}
+	if events == 0 {
+		return Summary{}, ErrNoEvents
 	}
 	sum.add(cur.totals())
 	s.Turns, s.PromptTokens, s.CompletionTokens = sum.Turns, sum.PromptTokens, sum.CompletionTokens

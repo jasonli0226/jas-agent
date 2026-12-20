@@ -44,7 +44,7 @@ func receiptCmd(args []string, stdout io.Writer) error {
 	}
 	s, err := receipt.Summarize(f)
 	var nv *receipt.NewerVersionError
-	if errors.As(err, &nv) {
+	if errors.As(err, &nv) || errors.Is(err, receipt.ErrNoEvents) {
 		return &core.ExitError{Code: core.ExitFailure, Reason: fmt.Sprintf("%s: %v", path, err)}
 	}
 	if err != nil {

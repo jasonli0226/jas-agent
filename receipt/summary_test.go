@@ -179,3 +179,10 @@ func TestSummarize_NewerVersion(t *testing.T) {
 	assert.Eq(t, nv.Line, 2)
 	assert.Eq(t, nv.V, 2)
 }
+
+func TestSummarize_NotALog(t *testing.T) {
+	_, err := Summarize(strings.NewReader("# README\nhello\n"))
+	if !errors.Is(err, ErrNoEvents) {
+		t.Fatalf("err = %v, want ErrNoEvents", err)
+	}
+}
