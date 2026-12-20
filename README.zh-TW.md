@@ -5,7 +5,7 @@
 
 English | [简体中文](README.zh-CN.md) | 繁體中文
 
-> 本文是英文版的摘要翻譯，以[英文版](README.md)為準（基於 `040da06`）。
+> 本文是英文版的摘要翻譯，以[英文版](README.md)為準（基於 `07dd23b`）。
 
 專案名為 jas-agent，安裝後的命令是 `jas`。
 
@@ -47,6 +47,7 @@ jas 是一個單一靜態 Go 二進位制，用於日常程式設計，並自帶
   （見[手冊](docs/manual.md#dreams)，英文）。
 - **可見** — 每一步都是帶版本號的 JSONL 事件（審計 + 恢復）
 - **CI 就緒** — `jas run --json`、穩定退出碼、金鑰拒絕/脫敏
+- **有防護** — 審批階梯、拒絕底線和脫敏，可選的 shell 沙箱（`--sandbox`），以及用於審計和審查的 `jas run --read-only`
 - **精簡** — 快取友好的提示詞、並行讀取、有上限且省略的工具輸出
 
 支援 OpenAI 相容端點（OpenRouter、OpenAI、DeepSeek、Groq 及其他預設、vLLM、
