@@ -5,18 +5,19 @@
 
 English | 简体中文 | [繁體中文](README.zh-TW.md)
 
-> 简体中文版可能滞后，以[英文版](README.md)为准。（更新于 2026-12-15。）
+> 这是英文版的摘要翻译：配置、技能、审批等细节只在英文版和手册里。可能滞后，以[英文版](README.md)为准。（更新于 2026-12-20。）
 
 项目名为 jas-agent，安装后的命令是 `jas`。
 
 ## 目录
 
 - [简介](#简介)
+- [命令](#命令)
 - [安装](#安装)
 - [快速上手](#快速上手)
 - [聊天](#聊天)
 - [配置、技能、Web 工具、审批、Shell 安全](#配置技能web-工具审批shell-安全)
-- [设计](#设计)
+- [文档](#文档)
 - [许可证](#许可证)
 
 ## 简介
@@ -54,7 +55,25 @@ jas 是神经系统。
 
 jas 和 pi 各司其职：pi 深耕交互式编程产品界面；jas 让聊天和项目初始化跑在
 CI 级的框架上（事件日志、退出码），可供脚本或另一个代理调用。按任务选用即可 ——
-见 design §14 和 [docs/use-cases.md](docs/use-cases.md)（英文）。
+见 [design §14](docs/design.md#14-jas-vs-pi) 和 [docs/use-cases.md](docs/use-cases.md)（英文）。
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `jas` | 在本项目里打开内联聊天；第一次运行会引导配置 |
+| `jas run "task"` | 一次性任务，供脚本、CI 和其他代理调用（`--json`、退出码） |
+| `jas config set\|get\|unset\|list\|init` | 分层设置 |
+| `jas auth add\|list\|rm\|rotate` | API key（以 0600 保存，或保存环境变量引用） |
+| `jas profile list\|use\|new\|show` | 按名组织的技能、`AGENTS.md` 和设置 |
+| `jas skill install\|remove\|list` | 把 `jas-run` 技能安装到其他代理能找到的位置 |
+| `jas sessions` | 本仓库里的其他 jas 会话，包括 worktree |
+| `jas memory` | 代理按配置档和项目记住的内容 |
+| `jas dream` | 提出一次记忆清理；用 `list\|diff\|apply\|discard\|undo` 审查 |
+| `jas bootstrap` | 从仓库起草 `.jas/scenario.yaml`（也可起草 `AGENTS.md`） |
+| `jas sandbox check` | 本机能给会话提供的 shell 沙箱 |
+
+各命令的 flag：[手册 → Commands](docs/manual.md#commands)（英文）。
 
 ## 安装
 
@@ -156,18 +175,26 @@ jas sessions                                        # 本仓库里的其他 jas 
 - **Shell 安全** — `shell` 工具默认不沙箱；`--sandbox` 级别、bubblewrap /
   Landlock / Seatbelt、Docker 加固方案
 
-## 设计
+## 文档
 
-完整设计见 [docs/design.md](docs/design.md)（英文）；jas 与 pi 的对比是 §14。
-实际使用场景见 [docs/use-cases.md](docs/use-cases.md)（英文）—— 交互式结对编程、
-一次性 `jas run`、项目初始化（提案）和学习→场景（`jas bootstrap`）、CI 运行，
-以及 jas 刻意不做的事。核心 bets：
+以下文档均为英文：
 
-1. 小核心，一切可插拔 —— 共 6 个接口（§3）
+- **[手册](docs/manual.md)** — 每条命令、flag、设置、聊天命令、退出码和事件类型
+- **[Providers](docs/providers.md)** — OpenRouter、ollama、本地服务、OpenAI 及其他预设、
+  原生 Anthropic、Microsoft Foundry
+- **[使用场景](docs/use-cases.md)** — 结对编程、一次性和 CI 运行、由其他代理委派、
+  只读审计、项目初始化与 `jas bootstrap`，以及 jas 刻意不做的事
+- **[事件日志](docs/event-log.md)** — `--json` 背后带版本号的 JSONL 约定
+- **[设计](docs/design.md)** — 架构与范围；jas 与 pi 的对比见
+  [§14](docs/design.md#14-jas-vs-pi)。设计评审决定：
+  [#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13)
+- **[更新日志](CHANGELOG.md)** · **[贡献指南](CONTRIBUTING.md)** · **[安全](SECURITY.md)**
+
+核心理念：
+
+1. 小核心，一切可插拔 —— 共 6 个接口（[design §3](docs/design.md#3-architecture)）
 2. 内联聊天和 `jas run` 共享同一套框架（工具、审批、事件日志）
 3. JSONL 事件日志 = 检查点/恢复 + 审计，无需额外机制
-
-设计评审决定：[#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13)。
 
 ## 许可证
 

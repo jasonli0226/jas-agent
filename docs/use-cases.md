@@ -1,17 +1,16 @@
 # Use cases
 
-Concrete situations where jas fits — mapped to what actually ships in v1 vs
-later cuts. The design doc (§4–§6) defines scope; this doc shows the intent
-behind it. Each section names who it's for, the job to be done, and what
+Concrete situations where jas fits, each marked shipped or proposed. The
+design doc (§4–§6) defines scope; this doc shows the intent behind it. Each section names who it's for, the job to be done, and what
 "done" looks like.
 
 Owner day-to-day use (updated 2026-11-03 Asia/Tokyo): **interactive pair
 programming**, **starting a project from instructions**, and **studying an
 existing repo to draft a scenario**. CI/`--json` stays a first-class
-strength: `jas run` is the door a script, CI or another agent uses. The farm
-was removed (#290).
+strength: `jas run` is the door a script, CI or another agent uses (use cases
+4 and 8). The farm was removed (#290).
 
-## 1. Interactive pair programming (`jas` chat — v1)
+## 1. Interactive pair programming (`jas` chat — shipped)
 
 **Who:** a developer working in a repo. **Job:** pair with the agent in the
 terminal — ask, steer, approve edits, keep going — without leaving the same
@@ -42,7 +41,7 @@ programming over the coding harness — tools, approvals, and the event log are
 the product, not open-ended conversation. For how that differs from pi's
 interactive surface, see design §14.
 
-## 2. One-shot coding tasks (`jas run` — v1)
+## 2. One-shot coding tasks (`jas run` — shipped)
 
 **Who:** a solo dev in a weekend loop. **Job:** get a reviewed change without
 leaving the terminal.
@@ -66,7 +65,7 @@ jas run --approve=mutating "upgrade the deprecated io/ioutil calls in pkg/"
   `--model` and `JAS_*` env vars override for one run (design §10).
 - The versioned JSONL event log (`~/.jas/sessions/<id>/events.jsonl`) is the
   audit trail: every tool call, every result, every token count.
-- Project conventions come free: v1 loads `AGENTS.md`/`CLAUDE.md` from the
+- Project conventions come free: jas loads `AGENTS.md`/`CLAUDE.md` from the
   project root, after a one-time trust prompt per project (design §3).
 
 **Done when:** the header-comment task finishes in ≤3 turns (design §7),
@@ -160,7 +159,7 @@ jas dream apply                         # nothing changes until you apply
 and remembered preferences without you repeating them. Reference:
 [manual → Profiles, Memory, Dreams](manual.md#profiles).
 
-## 3. Batch work across a repo (v1, one at a time)
+## 3. Batch work across a repo (shipped, one run at a time)
 
 **Who:** a maintainer clearing mechanical debt. **Job:** many small, similar
 changes with an audit trail per run.
@@ -200,11 +199,11 @@ jq -s 'map(select(.type == "tool_result") | .call_id) as $done
 **Done when (proposed):** `jas resume <id>` continues a `jas run` from the
 log; no mutating tool call from before the crash ever runs twice.
 
-### 3.2 Context-full and turn-cap stops (v1)
+### 3.2 Context-full and turn-cap stops (shipped)
 
 **Who:** the same dev, on a long task. **Job:** fail loudly, not silently.
 
-v1 tracks prompt tokens against the model's context window (from the built-in
+jas tracks prompt tokens against the model's context window (from the built-in
 catalog, or `jas config set models.<name>.context_window …`). Past a threshold
 it elides old tool results in one chunk (last K verbatim, rest stubbed), which
 keeps the prompt cache warm; `--compact` also summarizes older history, as
@@ -216,7 +215,7 @@ one.
 **Done when:** a context-full stop exits 3 and a turn-cap stop exits 4, each
 with a clear message — and the CI contract in §4 holds.
 
-## 4. CI / scripted use (`jas run --json` — v1)
+## 4. CI / scripted use (`jas run --json` — shipped)
 
 **Who:** a CI author wrapping agent runs in a pipeline. **Job:** machine-
 readable runs with a clean failure contract.
@@ -262,16 +261,13 @@ the model sees them as results. The last event, `session_ended`, carries the
 same code.
 The event stream is the same JSONL written to the session log — one format for
 humans (terminal) and machines (CI, scripts); its contract is
-[event-log.md](event-log.md). This is the seam the v2 RPC mode will
-formalize. Cap a CI run with `--max-tokens N --timeout 30m` (exit 7).
+[event-log.md](event-log.md), and it is the seam a future RPC mode would
+formalize (design §5). Cap a CI run with `--max-tokens N --timeout 30m` (exit 7).
 
 Untrusted context files are skipped in CI unless `--trust-project` is passed —
 fine for your own repo, think twice for third-party PRs.
 
-The same contract serves a **parent agent** (Claude Code, pi, another jas)
-that delegates a bounded job instead of a pipeline: run
-`jas skill install` once to teach it the flags, exit codes and event log
-(the bundled `jas-run` skill, [manual → jas skill](manual.md#jas-skill)).
+The same contract serves a parent agent instead of a pipeline (use case 8).
 
 **Done when:** the secrets fixture test from design §11 passes under `--json`
 in CI — zero secret values in the transcript and event log.
@@ -354,10 +350,156 @@ file from the repo (use case 2b).
 **Done when:** a first-time contributor gets the trust prompt, and a
 `jas run` that leaves the check failing exits 6 after its fix round.
 
+## 8. Delegation from another agent (`jas-run` skill — shipped)
+
+**Who:** a developer whose main agent is Claude Code, pi or another jas.
+**Job:** hand a bounded coding job to a cheaper or differently configured
+model and get back a result the parent can check, not a wall of chat.
+
+```sh
+jas skill install                  # put the jas-run skill where agents find it
+jas skill list                     # installed (current) / (stale) per target
+```
+
+The bundled `jas-run` skill teaches the parent the `jas run` contract: the
+flags, the exit codes and where the event log lives. The parent then runs
+something like:
+
+```sh
+jas run --json --max-tokens 300000 --timeout 20m \
+  "make TestParseConfig pass without changing its assertions"
+```
+
+and branches on the exit code (0 done, 6 the scenario `check` still fails,
+7 a budget cap, …) instead of parsing prose. `--json` gives it every tool
+call and result if it wants to verify; a scenario `check` makes "done" mean
+the project's own test command passed. `jas skill install` refreshes a stale
+copy after an upgrade. Reference: [manual → jas skill](manual.md#jas-skill).
+
+**Done when:** the parent delegates, reads the exit code, and only opens the
+event log on a non-zero exit.
+
+## 9. Read-only audits and reviews (`--read-only`, `security-audit` — shipped)
+
+**Who:** a maintainer or CI author who wants a review, not a change.
+**Job:** let the model read the whole repo and report, with no way to edit
+files or run commands.
+
+```sh
+jas run --read-only "security audit of this repository"
+jas run --read-only "review the error handling in pkg/store and list gaps"
+```
+
+`--read-only` registers only `read`, `ls` and `grep` (plus the web tools when
+`web_tools` is on): no `write`, `edit`, `shell` or scenario project tools, and
+the end-of-run `check` is skipped. The built-in `security-audit` skill turns
+the first prompt into a checklist audit (a short OWASP ASVS Level 1 subset, or
+the project's `.jas/audit-checklist.md`) that ends with one machine-readable
+line, so CI can fail on it:
+
+```yaml
+- run: osv-scanner scan --format json -r . > osv.json || true
+- run: |
+    jas run --read-only --trust-project --timeout 20m \
+      "security audit of this repository; scanner report in osv.json" | tee audit.md
+    ! grep -q '^AUDIT: FAIL' audit.md
+```
+
+`--read-only` is not a sandbox and not offline: with web tools on, a fetch can
+carry repository text out, so leave them off for a local-only review.
+Reference: [manual → Security audit](manual.md#security-audit).
+
+**Done when:** the report cites file and line for every finding, and
+`git status` is clean after the run.
+
+## 10. Unattended runs with a shell sandbox (`--sandbox` — shipped)
+
+**Who:** someone running `jas run` at `approve=never` (the default) on a
+laptop or CI host. **Job:** keep the model's shell commands away from
+`~/.ssh`, `~/.aws` and the rest of the home directory without building a
+container.
+
+```sh
+jas sandbox check                   # what this machine would give, and the fix
+jas run --sandbox=required "..."    # confine, or exit 2 before the session opens
+jas config set sandbox auto         # confine when a backend exists
+```
+
+Linux uses bubblewrap or Landlock and macOS uses Seatbelt; commands get a
+read-only filesystem except the project, a private temp folder and a build
+cache. `strict` insists on a backend that also hides project secrets and
+blocks the IPC it can. The network stays open, and `!` commands you type are
+not sandboxed. Reference: [manual → Shell sandbox](manual.md#shell-sandbox).
+
+**Done when:** `jas sandbox check` reports the backend you expect, and a run
+at `required` either confines every `shell` call or never starts.
+
+## 11. Long work while you keep pairing (background tasks — shipped)
+
+**Who:** a developer in the chat with a slow test suite or an open question.
+**Job:** keep talking to the agent while a build runs or a researcher reads.
+
+```text
+/bg ! go test -race ./...           # your command, in the background
+/bg how does the retry logic in pkg/client handle 429s?   # read-only researcher
+/tasks                              # list, show or stop them (Ctrl+T: task panel)
+```
+
+The agent can start the same tasks itself (`task_shell`, `task_research`).
+A finished task's result reaches the agent once; `auto_continue_tasks`
+decides whether the chat asks first (default), starts a turn on its own, or
+holds the result for your next message. Chat only: `jas run` has no
+background tasks. Reference:
+[manual → Background tasks](manual.md#background-tasks).
+
+**Done when:** you can keep steering the main conversation while a task runs,
+and its result arrives exactly once.
+
+## 12. Several sessions in one repo (`jas sessions` — shipped)
+
+**Who:** a developer running two jas sessions at once, in one checkout or in
+linked worktrees. **Job:** know who is touching what, and never lose an edit
+to a stale overwrite.
+
+```sh
+jas sessions                        # title, branch, files touched, heartbeat
+jas sessions --prune                # drop records of dead sessions
+```
+
+Each session writes a small status record under `.jas/sessions/`
+(git-excluded). `write` refuses to overwrite a file the session has seen when
+its content changed since, whether another session, a process or you changed
+it; the model must read it again and redo the change.
+
+**Done when:** a second session's edit to a shared file is never silently
+overwritten.
+
+## 13. Choosing the model per job (providers, profiles — shipped)
+
+**Who:** a developer who uses a frontier model for design work, a cheap one
+for mechanical runs, and a local one for private code. **Job:** switch
+without re-configuring each time.
+
+```sh
+jas config set provider ollama      # local model, no key
+jas run --model z-ai/glm-5.3 "..."  # one-run override
+jas --profile client-a              # its own model, skills and AGENTS.md
+```
+
+OpenAI-compatible endpoints (OpenRouter, OpenAI, DeepSeek, Groq and other
+presets, vLLM, ollama) and native Anthropic Messages (experimental) share
+one config; per-provider keys live in `auth.json`. `reasoning_effort` caps a
+reasoning model's thinking in every session. Endpoints come only from your
+global config, flags or env, so a cloned repo cannot redirect your key.
+Reference: [providers.md](providers.md), [manual → Profiles](manual.md#profiles).
+
+**Done when:** the same task runs against a hosted and a local model with
+only a flag or profile changed.
+
 ## Anti-use-cases (what jas deliberately isn't)
 
-- **Not an IDE plugin.** No LSP/editor integration — that's what the v2 RPC
-  mode enables others to build.
+- **Not an IDE plugin.** No LSP/editor integration; a future RPC mode over
+  the event log is the seam others could build one on.
 - **Not an open-ended general chat product.** Interactive chat **is** a core
   feature (§1), but it is task-shaped pair programming over the same harness
   as `jas run` (same tools, approvals, event log) — not a social chatbot or
@@ -365,10 +507,10 @@ file from the repo (use case 2b).
 - **Not a file-tree cookie-cutter.** Blueprints / `jas new` were dropped
   (design §8). Init today is chat + `AGENTS.md` / skills; reusable *agent*
   policy is scenarios (`jas bootstrap` drafts one).
-- **Not autonomous infra.** Shell is YOLO-mode in v1 (documented; containerize
-  if you care). jas doesn't manage servers, deploy, or hold production keys.
+- **Not autonomous infra.** The shell is unconfined by default (documented;
+  opt into `--sandbox` or a container, use case 10). jas doesn't manage servers, deploy, or hold production keys.
 - **Not a secret store.** Secrets never enter the transcript (§9), but jas is
-  not a vault — blind secret access (v2) proxies *declared* keys only.
+  not a vault — blind secret access (planned) would proxy *declared* keys only.
 - **Not "pi, but better."** Different jobs: pi optimizes interactive coding
   product depth; jas keeps chat + project setup on a CI-grade receipt that a
   script or another agent can call. Pick by the job (design §14).

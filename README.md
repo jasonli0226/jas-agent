@@ -9,7 +9,8 @@ The project is jas-agent; the command it installs is `jas`.
 
 ## Contents
 
-- [The pitch](#the-pitch)
+- [What it does](#what-it-does)
+- [Commands](#commands)
 - [Install](#install)
 - [Quick start](#quick-start)
 - [Chat](#chat)
@@ -19,10 +20,10 @@ The project is jas-agent; the command it installs is `jas`.
 - [Approvals and exit codes](#approvals-and-exit-codes)
 - [Shell safety](#shell-safety)
 - [Benchmarks](#benchmarks)
-- [Design](#design)
+- [Documentation](#documentation)
 - [License](#license)
 
-## The pitch
+## What it does
 
 jas is a single static Go binary for day-to-day coding with a receipt. One
 harness, two doors:
@@ -66,7 +67,26 @@ presets, vLLM, ollama) and native Anthropic Messages (experimental); MCP client
 jas and pi do different jobs: pi goes deep on interactive coding product
 surface; jas keeps chat and project setup on a CI-grade harness (event log,
 exit codes) that a script or another agent can call. Use whichever fits the
-job — see design §14 and [docs/use-cases.md](docs/use-cases.md).
+job — see [design §14](docs/design.md#14-jas-vs-pi) and
+[docs/use-cases.md](docs/use-cases.md).
+
+## Commands
+
+| command | does |
+|---|---|
+| `jas` | inline chat in this project; the first run onboards you |
+| `jas run "task"` | one-shot task for scripts, CI and other agents (`--json`, exit codes) |
+| `jas config set\|get\|unset\|list\|init` | layered settings |
+| `jas auth add\|list\|rm\|rotate` | API keys (stored 0600, or as an env-var reference) |
+| `jas profile list\|use\|new\|show` | named bundles of skills, `AGENTS.md` and settings |
+| `jas skill install\|remove\|list` | install the `jas-run` skill where other agents find it |
+| `jas sessions` | other jas sessions in this repo, worktrees included |
+| `jas memory` | what the agent remembers, per profile and project |
+| `jas dream` | propose a memory cleanup; `list\|diff\|apply\|discard\|undo` to review it |
+| `jas bootstrap` | draft `.jas/scenario.yaml` (and optionally `AGENTS.md`) from the repo |
+| `jas sandbox check` | the shell sandbox this machine would give a session |
+
+Flags for each: [manual → Commands](docs/manual.md#commands).
 
 ## Install
 
@@ -379,19 +399,29 @@ image.
 model calls and needs no API key. `make perf` runs the gated cold-start test
 (`JAS_PERF_TESTS=1`).
 
-## Design
+## Documentation
 
-Full design in [docs/design.md](docs/design.md); how jas compares with pi is
-§14. Real-world use in
-[docs/use-cases.md](docs/use-cases.md) — interactive pair programming, one-shot
-`jas run`, project init (proposed) and study→scenario (`jas bootstrap`), CI runs, and
-what jas deliberately isn't. Core bets:
+- **[Manual](docs/manual.md)** — every command, flag, setting, chat command,
+  exit code and event type
+- **[Providers](docs/providers.md)** — OpenRouter, ollama, local servers,
+  OpenAI and other presets, native Anthropic, Microsoft Foundry
+- **[Use cases](docs/use-cases.md)** — pair programming, one-shot and CI runs,
+  delegation from another agent, read-only audits, project init and
+  `jas bootstrap`, and what jas deliberately isn't
+- **[Event log](docs/event-log.md)** — the versioned JSONL contract behind
+  `--json`
+- **[Design](docs/design.md)** — architecture and scope; how jas compares
+  with pi is [§14](docs/design.md#14-jas-vs-pi). Design-review decisions:
+  [#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13)
+- **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)** ·
+  **[Security](SECURITY.md)**
 
-1. Small core, pluggable everything — 6 interfaces total (§3)
+Core bets:
+
+1. Small core, pluggable everything — 6 interfaces total
+   ([design §3](docs/design.md#3-architecture))
 2. Inline chat and `jas run` share one harness (tools, approvals, event log)
 3. JSONL event log = checkpoint/resume + audit, no extra machinery
-
-Design-review decisions: [#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13).
 
 ## License
 

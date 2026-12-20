@@ -118,6 +118,30 @@ func TestManualSkill_SummaryListsCommands(t *testing.T) {
 		}
 	}
 
+	for _, sub := range dispatchSubcommands(t) {
+		if !strings.Contains(summary, "`jas "+sub) {
+			t.Errorf("manual/jas/SKILL.md is missing subcommand `jas %s`", sub)
+		}
+	}
+}
+
+// The READMEs are the first place a reader looks for what jas can do, and the
+// translations have no other check to catch them falling behind.
+func TestReadmes_ListEverySubcommand(t *testing.T) {
+	root := filepath.Join("..", "..")
+	subs := dispatchSubcommands(t)
+	for _, name := range []string{"README.md", "README.zh-CN.md", "README.zh-TW.md"} {
+		text := readFile(t, filepath.Join(root, name))
+		for _, sub := range subs {
+			if !strings.Contains(text, "`jas "+sub) {
+				t.Errorf("%s is missing subcommand `jas %s`", name, sub)
+			}
+		}
+	}
+}
+
+func dispatchSubcommands(t *testing.T) []string {
+	t.Helper()
 	src := readFile(t, "main.go")
 	start := strings.Index(src, "func dispatch(")
 	if start < 0 {
@@ -128,15 +152,13 @@ func TestManualSkill_SummaryListsCommands(t *testing.T) {
 	if end < 0 {
 		t.Fatal("end of dispatch not found in main.go")
 	}
-	body = body[:end]
-	for _, m := range regexp.MustCompile(`case "(\w+)":`).FindAllStringSubmatch(body, -1) {
-		if m[1] == "version" {
-			continue
-		}
-		if !strings.Contains(summary, "`jas "+m[1]) {
-			t.Errorf("manual/jas/SKILL.md is missing subcommand `jas %s`", m[1])
+	var subs []string
+	for _, m := range regexp.MustCompile(`case "(\w+)":`).FindAllStringSubmatch(body[:end], -1) {
+		if m[1] != "version" {
+			subs = append(subs, m[1])
 		}
 	}
+	return subs
 }
 
 // TestDocs_NoFarmFeature fails when the user-facing docs still present the
@@ -145,6 +167,8 @@ func TestDocs_NoFarmFeature(t *testing.T) {
 	root := filepath.Join("..", "..")
 	for _, path := range []string{
 		filepath.Join(root, "README.md"),
+		filepath.Join(root, "README.zh-CN.md"),
+		filepath.Join(root, "README.zh-TW.md"),
 		filepath.Join(root, "docs", "use-cases.md"),
 		manualPath,
 		filepath.Join("manual", "jas", "SKILL.md"),

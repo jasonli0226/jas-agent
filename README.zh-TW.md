@@ -5,18 +5,19 @@
 
 English | [简体中文](README.zh-CN.md) | 繁體中文
 
-> 繁體中文版由簡體中文版自動轉換，可能滯後，以[英文版](README.md)為準。（更新於 2026-12-15。）
+> 這是英文版的摘要翻譯，由簡體中文版轉換：設定、技能、審批等細節只在英文版和手冊裡。可能滯後，以[英文版](README.md)為準。（更新於 2026-12-20。）
 
 專案名為 jas-agent，安裝後的命令是 `jas`。
 
 ## 目錄
 
 - [簡介](#簡介)
+- [命令](#命令)
 - [安裝](#安裝)
 - [快速上手](#快速上手)
 - [聊天](#聊天)
 - [配置、技能、Web 工具、審批、Shell 安全](#配置技能web-工具審批shell-安全)
-- [設計](#設計)
+- [文件](#文件)
 - [許可證](#許可證)
 
 ## 簡介
@@ -54,7 +55,25 @@ jas 是神經系統。
 
 jas 和 pi 各司其職：pi 深耕互動式程式設計產品介面；jas 讓聊天和專案初始化跑在
 CI 級的框架上（事件日誌、退出碼），可供指令碼或另一個代理呼叫。按任務選用即可 ——
-見 design §14 和 [docs/use-cases.md](docs/use-cases.md)（英文）。
+見 [design §14](docs/design.md#14-jas-vs-pi) 和 [docs/use-cases.md](docs/use-cases.md)（英文）。
+
+## 命令
+
+| 命令 | 作用 |
+|---|---|
+| `jas` | 在本專案裡打開內聯聊天；第一次執行會引導設定 |
+| `jas run "task"` | 一次性任務，供指令碼、CI 和其他代理呼叫（`--json`、退出碼） |
+| `jas config set\|get\|unset\|list\|init` | 分層設定 |
+| `jas auth add\|list\|rm\|rotate` | API key（以 0600 儲存，或儲存環境變數引用） |
+| `jas profile list\|use\|new\|show` | 按名組織的技能、`AGENTS.md` 和設定 |
+| `jas skill install\|remove\|list` | 把 `jas-run` 技能安裝到其他代理能找到的位置 |
+| `jas sessions` | 本倉庫裡的其他 jas 會話，包括 worktree |
+| `jas memory` | 代理按配置檔和專案記住的內容 |
+| `jas dream` | 提出一次記憶清理；用 `list\|diff\|apply\|discard\|undo` 審查 |
+| `jas bootstrap` | 從倉庫起草 `.jas/scenario.yaml`（也可起草 `AGENTS.md`） |
+| `jas sandbox check` | 本機能給會話提供的 shell 沙箱 |
+
+各命令的 flag：[手冊 → Commands](docs/manual.md#commands)（英文）。
 
 ## 安裝
 
@@ -151,23 +170,31 @@ jas sessions                                        # 本倉庫裡的其他 jas 
   （[手冊 → Project context and skills](docs/manual.md#project-context-and-skills)）
 - **Web 工具（預設關閉）** — `web_fetch` / `web_search` 的開啟方式與安全影響
 - **審批與退出碼** — `--approve never|shell|mutating`、`always` 授權規則、
-  `jas run` 的完整退出碼錶（[手冊 → Approvals](docs/manual.md#approvals)、
+  `jas run` 的完整退出碼表（[手冊 → Approvals](docs/manual.md#approvals)、
   [Exit codes](docs/manual.md#exit-codes)）
 - **Shell 安全** — `shell` 工具預設不沙箱；`--sandbox` 級別、bubblewrap /
   Landlock / Seatbelt、Docker 加固方案
 
-## 設計
+## 文件
 
-完整設計見 [docs/design.md](docs/design.md)（英文）；jas 與 pi 的對比是 §14。
-實際使用場景見 [docs/use-cases.md](docs/use-cases.md)（英文）—— 互動式結對程式設計、
-一次性 `jas run`、專案初始化（提案）和學習→場景（`jas bootstrap`）、CI 執行，
-以及 jas 刻意不做的事。核心 bets：
+以下文件均為英文：
 
-1. 小核心，一切可插拔 —— 共 6 個介面（§3）
+- **[手冊](docs/manual.md)** — 每條命令、flag、設定、聊天命令、退出碼和事件類型
+- **[Providers](docs/providers.md)** — OpenRouter、ollama、本地服務、OpenAI 及其他預設、
+  原生 Anthropic、Microsoft Foundry
+- **[使用場景](docs/use-cases.md)** — 結對程式設計、一次性和 CI 執行、由其他代理委派、
+  唯讀稽核、專案初始化與 `jas bootstrap`，以及 jas 刻意不做的事
+- **[事件日誌](docs/event-log.md)** — `--json` 背後帶版本號的 JSONL 約定
+- **[設計](docs/design.md)** — 架構與範圍；jas 與 pi 的對比見
+  [§14](docs/design.md#14-jas-vs-pi)。設計評審決定：
+  [#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13)
+- **[更新日誌](CHANGELOG.md)** · **[貢獻指南](CONTRIBUTING.md)** · **[安全](SECURITY.md)**
+
+核心理念：
+
+1. 小核心，一切可插拔 —— 共 6 個介面（[design §3](docs/design.md#3-architecture)）
 2. 內聯聊天和 `jas run` 共享同一套框架（工具、審批、事件日誌）
 3. JSONL 事件日誌 = 檢查點/恢復 + 審計，無需額外機制
-
-設計評審決定：[#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13)。
 
 ## 許可證
 
