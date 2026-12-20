@@ -58,6 +58,10 @@ func runCmd(ctx context.Context, args []string) error {
 	if err := e.invalidScenario(); err != nil { // before the log opens: an invalid file is a usage error
 		return err
 	}
+	prompt, err := e.runPrompt(ra.prompt) // before the log opens: an unknown skill is a usage error
+	if err != nil {
+		return err
+	}
 	if err := e.resolveSandbox(); err != nil { // before the log opens: an unmet level is a usage error
 		return err
 	}
@@ -142,7 +146,7 @@ func runCmd(ctx context.Context, args []string) error {
 	}
 	_, err = core.Run(ctx, core.RunConfig{
 		Provider: e.provider,
-		Model:    e.cfg.Model, Prompt: ra.prompt, System: system,
+		Model:    e.cfg.Model, Prompt: prompt, System: system,
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
 		Budget:      e.budget(e.cfg.Model),
 		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: ra.tokenPool(e.cfg),

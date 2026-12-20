@@ -219,3 +219,31 @@ func TestTrustLabel_NamesProjectSkills(t *testing.T) {
 	assert.Eq(t, trustLabel("", named("a", "b", "c", "d", "e", "f", "g"), "", nil),
 		"7 project skills (a, b, c, d, e and 2 more)")
 }
+
+// jas run expands /skill:<name> as the chat does, so a hidden skill is
+// reachable from a script (#451).
+func TestRun_SkillPrefixExpanded(t *testing.T) {
+	userHome := t.TempDir()
+	writeSkill(t, profileSkills(userHome), "audit",
+		"Use when auditing\ndisable-model-invocation: true", "AUDIT-BODY-6120\n")
+	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "done"}})
+	_, errOut, code := runJas(t, jasEnv(userHome, url), "run", "/skill:audit check the repo")
+	assert.Eq(t, code, 0)
+	assert.NotContains(t, errOut, "unknown skill")
+	req := string(bodies()[0])
+	assert.Contains(t, req, `Use the \"audit\" skill for this request.`)
+	assert.Contains(t, req, "AUDIT-BODY-6120")
+	assert.Contains(t, req, "check the repo")
+	assert.NotContains(t, req, "/skill:audit")
+}
+
+func TestRun_UnknownSkillIsUsageError(t *testing.T) {
+	userHome := t.TempDir()
+	writeSkill(t, profileSkills(userHome), "audit", "Use when auditing", "body\n")
+	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "done"}})
+	_, errOut, code := runJas(t, jasEnv(userHome, url), "run", "/skill:audti go")
+	assert.Eq(t, code, 2)
+	assert.Contains(t, errOut, `unknown skill "audti"`)
+	assert.Contains(t, errOut, "audit")
+	assert.Eq(t, len(bodies()), 0)
+}

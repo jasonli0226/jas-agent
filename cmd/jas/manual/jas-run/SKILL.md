@@ -32,7 +32,9 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
 ```
 
 - The task is the single positional argument: state the goal, the
-  files, and the command that proves it done.
+  files, and the command that proves it done. A task starting with
+  `/skill:<name>` runs that skill with the rest as its input (exit 2 on
+  an unknown name), including one hidden from the model.
 - `--json` streams the event log as JSONL on stdout (same events jas
   writes to `~/.jas/sessions/<id>/events.jsonl`).
 - `--trust-project` loads the project's own context (`AGENTS.md` /

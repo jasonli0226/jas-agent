@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/settings"
@@ -282,14 +283,42 @@ func (b *chatBackend) SkillFiles() map[string]string {
 
 // SkillPrompt is the user message that invokes skill name with text.
 func (b *chatBackend) SkillPrompt(name, text string) (string, bool) {
-	i := slices.IndexFunc(b.e.pc.skills, func(s skills.Skill) bool { return s.Name == name })
+	return b.e.skillPrompt(name, text)
+}
+
+// skillPrompt is the user message for /skill:<name> [text], in the chat and
+// in jas run.
+func (e *env) skillPrompt(name, text string) (string, bool) {
+	i := slices.IndexFunc(e.pc.skills, func(s skills.Skill) bool { return s.Name == name })
 	if i < 0 {
 		return "", false
 	}
-	s := b.e.pc.skills[i]
+	s := e.pc.skills[i]
 	p := fmt.Sprintf("Use the \"%s\" skill for this request. Its instructions (%s):\n\n%s", s.Name, skills.DisplayPath(s.Location, catalogHome()), strings.TrimSpace(string(s.Content)))
 	if text = strings.TrimSpace(text); text != "" {
 		p += "\n\n" + text
 	}
-	return b.e.red.Redact(p), true
+	return e.red.Redact(p), true
+}
+
+// runPrompt expands a leading /skill:<name> in a jas run task; an unknown
+// name is a usage error rather than literal text sent to the model.
+func (e *env) runPrompt(task string) (string, error) {
+	rest, ok := strings.CutPrefix(task, "/skill:")
+	if !ok {
+		return task, nil
+	}
+	name, text := rest, ""
+	if i := strings.IndexFunc(rest, unicode.IsSpace); i >= 0 {
+		name, text = rest[:i], rest[i:]
+	}
+	p, ok := e.skillPrompt(name, text)
+	if !ok {
+		names := make([]string, 0, len(e.pc.skills))
+		for _, s := range e.pc.skills {
+			names = append(names, s.Name)
+		}
+		return "", usageErr("unknown skill %q (skills: %s)", name, strings.Join(names, ", "))
+	}
+	return p, nil
 }

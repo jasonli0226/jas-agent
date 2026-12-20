@@ -67,6 +67,10 @@ and `ps`. Use `jas auth add` or `JAS_API_KEY`.
 
 `jas run [flags] "task"`
 
+A task that starts with `/skill:<name>` runs that skill, as in the chat: the
+skill's instructions and the rest of the task become the prompt. An unknown
+name exits 2 before the session opens.
+
 | flag | does |
 |---|---|
 | `--json` | stream the event log as JSONL on stdout ([Event log](#event-log)) |
@@ -1238,7 +1242,7 @@ subfolder skill wins a name clash with a root one. When a subfolder holds
 project skills, the trust decision is recorded for the deepest such folder,
 so a session started there or below shares it, and one started at the root
 keeps its own.
-`/skill:<name>` runs one directly; in the chat, a read of a `SKILL.md` shows
+`/skill:<name>` runs one directly, in the chat or as a `jas run` task; in the chat, a read of a `SKILL.md` shows
 as a `◆ skill <name>` row. `disable-model-invocation: true` hides a skill
 from the model (it stays runnable as `/skill:<name>`).
 
