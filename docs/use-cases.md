@@ -1,8 +1,8 @@
 # Use cases
 
 Concrete situations where jas fits, each marked shipped or proposed. The
-design doc (§4–§6) defines scope; this doc shows the intent behind it. Each section names who it's for, the job to be done, and what
-"done" looks like.
+design doc (§4–§6) defines scope; this doc shows the intent behind it. Each
+section names who it's for, the job to be done, and what "done" looks like.
 
 Owner day-to-day use (updated 2026-11-03 Asia/Tokyo): **interactive pair
 programming**, **starting a project from instructions**, and **studying an
@@ -528,7 +528,8 @@ only a flag or profile changed.
   (design §8). Init today is chat + `AGENTS.md` / skills; reusable *agent*
   policy is scenarios (`jas bootstrap` drafts one).
 - **Not autonomous infra.** The shell is unconfined by default (documented;
-  opt into `--sandbox` or a container, use case 10). jas doesn't manage servers, deploy, or hold production keys.
+  opt into `--sandbox` or a container, use case 10). jas doesn't manage
+  servers, deploy, or hold production keys.
 - **Not a secret store.** Secrets never enter the transcript (§9), but jas is
   not a vault — blind secret access (planned) would proxy *declared* keys only.
 - **Not "pi, but better."** Different jobs: pi optimizes interactive coding
