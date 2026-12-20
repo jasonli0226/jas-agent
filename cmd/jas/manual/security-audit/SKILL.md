@@ -76,6 +76,7 @@ End your answer with this report, in this order:
 | Rule | Severity | Location | Issue | Fix |
 |------|----------|----------|-------|-----|
 | ASVS 5.3.4 | high | src/db/users.py:42 | query built from request input | use a parameterized query |
+| ASVS 3.4.1 | medium | src/app.py:18 | session cookie set without `Secure` | set the `Secure` attribute |
 
 ## Needs a human look
 
