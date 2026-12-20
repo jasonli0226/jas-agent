@@ -217,7 +217,9 @@ func TestSessionEnv_OverridesInheritedCacheOutsideWritable(t *testing.T) {
 		filepath.Join(base, "home", ".cache", "go-build"),
 		"",
 		"relative/cache",
+		"off",
 		root + "-sibling",
+		root + string(filepath.Separator) + ".." + string(filepath.Separator) + "x",
 	} {
 		env := s.Env([]string{"GOCACHE=" + inherited})
 		if !slices.Contains(env, want) {
@@ -241,5 +243,23 @@ func TestSessionEnv_KeepsInheritedCacheInsideWritable(t *testing.T) {
 	env := s.Env([]string{own})
 	if !slices.Contains(env, own) || slices.Contains(env, "GOCACHE="+filepath.Join(cache, "go-build")) {
 		t.Fatalf("owner's in-root GOCACHE not kept: %q", env)
+	}
+}
+
+func TestSessionEnv_DuplicateCacheVarKeepsOnlyWritable(t *testing.T) {
+	base := t.TempDir()
+	root, cache := filepath.Join(base, "proj"), filepath.Join(base, "cache")
+	s := NewSession(LevelAuto, Spec{Root: root, CacheDir: cache, Writable: []string{root, cache}}, &fakeBackend{}, "")
+	own := "GOCACHE=" + filepath.Join(root, ".cache", "go")
+	outside := "GOCACHE=" + filepath.Join(base, "home", ".cache", "go-build")
+
+	for _, in := range [][]string{{outside, own}, {own, outside}} {
+		var got []string
+		for _, kv := range s.Env(in) {
+			if strings.HasPrefix(kv, "GOCACHE=") {
+				got = append(got, kv)
+			}
+		}
+		eqList(t, got, own)
 	}
 }

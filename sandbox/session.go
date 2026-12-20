@@ -97,13 +97,15 @@ func (s *Session) Env(env []string) []string {
 	if s.spec.CacheDir != "" {
 		_ = os.MkdirAll(s.spec.CacheDir, 0o700)
 		for _, v := range cacheVars {
-			if !s.hasWritableVar(env, v.name) {
-				out = slices.DeleteFunc(out, func(kv string) bool {
-					k, _, _ := strings.Cut(kv, "=")
-					return sameVar(k, v.name)
-				})
-				out = append(out, v.name+"="+filepath.Join(s.spec.CacheDir, v.sub))
+			val, ok := s.writableVar(env, v.name)
+			if !ok {
+				val = filepath.Join(s.spec.CacheDir, v.sub)
 			}
+			out = slices.DeleteFunc(out, func(kv string) bool {
+				k, _, _ := strings.Cut(kv, "=")
+				return sameVar(k, v.name)
+			})
+			out = append(out, v.name+"="+val)
 		}
 	}
 	if s.spec.TempDir != "" {
@@ -189,24 +191,24 @@ func coverageNames(c Coverage) []string {
 	return []string{}
 }
 
-// hasWritableVar reports whether env sets name to an absolute path inside
-// a folder commands can write; Windows variable names ignore case. An empty
-// or relative value is not writable: its meaning depends on the command's
-// working directory.
-func (s *Session) hasWritableVar(env []string, name string) bool {
+// writableVar returns env's value for name when it is an absolute path
+// inside a folder commands can write; Windows variable names ignore case. An
+// empty or relative value is not writable: its meaning depends on the
+// command's working directory. Env keeps only the returned entry, since with
+// duplicates the one a program reads depends on its getenv.
+func (s *Session) writableVar(env []string, name string) (string, bool) {
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
 		if !sameVar(k, name) || !filepath.IsAbs(v) {
 			continue
 		}
-		v = absClean(v)
 		for _, w := range s.spec.Writable {
-			if within(w, v) {
-				return true
+			if within(w, absClean(v)) {
+				return v, true
 			}
 		}
 	}
-	return false
+	return "", false
 }
 
 func sameVar(a, b string) bool {

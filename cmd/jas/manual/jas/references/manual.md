@@ -933,9 +933,10 @@ and `note` ([Event log](#event-log)).
   your home caches. A value you already export is kept only when it is an
   absolute path inside a folder commands can write (the project, the
   private temp or cache folder, a `sandbox_writable` grant); one that is
-  unset, empty, relative or elsewhere (such as `GOCACHE=~/.cache/go-build`
-  in your dotfiles, inside the read-only home) is replaced. The folder is
-  safe to delete.
+  unset, empty, relative (including `GOCACHE=off`) or elsewhere (such as
+  `GOCACHE=~/.cache/go-build` in your dotfiles, inside the read-only home)
+  is replaced. A variable set more than once keeps one entry: the first
+  writable value, else the session folder. The folder is safe to delete.
 - Only commands the model runs are confined. `!` and `!!` in the chat, a
   scenario's `check` and the scenario edit check run unsandboxed.
 
