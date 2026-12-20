@@ -220,7 +220,8 @@ func requestText(req providers.Request) string {
 	var sb strings.Builder
 	for _, msg := range req.Messages {
 		for _, b := range msg.Content {
-			sb.WriteString(b.Text + "\n")
+			sb.WriteString(b.Text)
+			sb.WriteString("\n")
 		}
 	}
 	return sb.String()
