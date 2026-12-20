@@ -133,3 +133,33 @@ func TestBootstrapCheck_RejectsOtherFlags(t *testing.T) {
 		}
 	}
 }
+
+func TestBootstrapCheck_JSONErrorRedacted(t *testing.T) {
+	const key = "sk-check-redact-0123456789abcdef"
+	repo := checkRepo(t, key+": x\n")
+	out, errOut, code := runJasIn(t, repo, []string{"JAS_API_KEY=" + key}, "bootstrap", "--check", "--json")
+	assert.Eq(t, code, 2)
+	var rep checkReport
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("not one JSON object: %v\n%s", err, out)
+	}
+	if rep.Error == "" || strings.Contains(rep.Error, key) {
+		t.Errorf("JSON error not redacted: %q", rep.Error)
+	}
+	if strings.Contains(errOut, key) {
+		t.Errorf("stderr not redacted: %q", errOut)
+	}
+}
+
+func TestBootstrapCheck_UnreadableCountsAsPresent(t *testing.T) {
+	repo := emptyGitRepo(t)
+	assert.NoErr(t, os.MkdirAll(filepath.Join(repo, ".jas", "scenario.yaml"), 0o755))
+	out, _, code := runJasIn(t, repo, nil, "bootstrap", "--check", "--json")
+	assert.Eq(t, code, 2)
+	var rep checkReport
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("not one JSON object: %v\n%s", err, out)
+	}
+	assert.Eq(t, rep.Exists, true)
+	assert.Eq(t, rep.Valid, false)
+}
