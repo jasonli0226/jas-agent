@@ -53,6 +53,8 @@ const (
 
 const (
 	eventVersion = 1
+	// EventVersion is the newest event schema version this binary reads.
+	EventVersion = eventVersion
 	logFileMode  = 0o600
 	logDirMode   = 0o700
 )

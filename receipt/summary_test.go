@@ -1,0 +1,181 @@
+package receipt
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/jasonli0226/jas-agent/internal/assert"
+)
+
+// logBuilder writes a linked v1 event log, one event per add.
+type logBuilder struct {
+	lines []string
+	seq   int
+}
+
+func (b *logBuilder) add(typ string, fields map[string]any) *logBuilder {
+	b.seq++
+	ev := map[string]any{"v": 1, "id": fmt.Sprintf("e%06d", b.seq), "seq": b.seq,
+		"ts": fmt.Sprintf("2026-12-21T10:00:%02dZ", b.seq), "type": typ, "parent_id": nil}
+	if b.seq > 1 {
+		ev["parent_id"] = fmt.Sprintf("e%06d", b.seq-1)
+	}
+	for k, v := range fields {
+		ev[k] = v
+	}
+	raw, _ := json.Marshal(ev)
+	b.lines = append(b.lines, string(raw))
+	return b
+}
+
+func (b *logBuilder) raw(line string) *logBuilder {
+	b.lines = append(b.lines, line)
+	return b
+}
+
+func (b *logBuilder) String() string { return strings.Join(b.lines, "\n") + "\n" }
+
+func (b *logBuilder) reader() io.Reader { return strings.NewReader(b.String()) }
+
+type m = map[string]any
+
+func summarize(t *testing.T, b *logBuilder) Summary {
+	t.Helper()
+	s, err := Summarize(b.reader())
+	assert.NoErr(t, err)
+	return s
+}
+
+func TestSummarize_CleanRun(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", m{"session_id": "20261221T100000-abc123", "profile_hash": "sha256:p1", "scenario": m{"hash": "s1"}}).
+		add("turn_started", nil).
+		add("usage", m{"prompt_tokens": 10, "completion_tokens": 5}).
+		add("tool_started", m{"call_id": "c1", "tool": "read"}).
+		add("tool_result", m{"call_id": "c1", "tool": "read", "status": "ok"}).
+		add("approval", m{"call_id": "c1", "tool": "read", "decision": "granted"}).
+		add("assistant_message", m{"final": true, "text": "done"}).
+		add("turn_ended", m{"turns": 2}).
+		add("session_ended", m{"status": "ok", "exit_code": 0, "turns": 2, "prompt_tokens": 10, "completion_tokens": 5, "cached_tokens": 1})
+	s := summarize(t, b)
+	assert.Eq(t, s.Ended, true)
+	assert.Eq(t, s.Status, "ok")
+	if s.ExitCode == nil || *s.ExitCode != 0 {
+		t.Fatalf("exit_code = %v, want 0", s.ExitCode)
+	}
+	assert.Eq(t, s.Turns, 2)
+	assert.Eq(t, s.PromptTokens, 10)
+	assert.Eq(t, s.CompletionTokens, 5)
+	assert.Eq(t, s.CachedTokens, 1)
+	assert.Eq(t, s.ToolCalls, 1)
+	assert.Eq(t, s.ToolResults["ok"], 1)
+	assert.Eq(t, s.Approvals.Granted, 1)
+	assert.Eq(t, s.FinalMessage, "done")
+	assert.Eq(t, s.ScenarioHash, "s1")
+	assert.Eq(t, s.ProfileHash, "sha256:p1")
+	assert.Eq(t, s.SessionID, "20261221T100000-abc123")
+	assert.Eq(t, s.Opens, 1)
+	assert.Eq(t, s.StartedAt, "2026-12-21T10:00:01Z")
+	assert.Eq(t, s.EndedAt, "2026-12-21T10:00:09Z")
+	assert.Eq(t, s.DurationMS, int64(8000))
+}
+
+func TestSummarize_KilledRun(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", nil).
+		add("turn_started", nil).
+		add("usage", m{"prompt_tokens": 10, "completion_tokens": 1}).
+		add("turn_ended", m{"turns": 2}).
+		add("turn_started", nil).
+		add("usage", m{"prompt_tokens": 7, "completion_tokens": 1}).
+		add("turn_ended", m{"turns": 3})
+	s := summarize(t, b)
+	assert.Eq(t, s.Ended, false)
+	assert.Eq(t, s.Turns, 5)
+	assert.Eq(t, s.PromptTokens, 17)
+	out, err := json.Marshal(s)
+	assert.NoErr(t, err)
+	assert.NotContains(t, string(out), `"status"`)
+	assert.NotContains(t, string(out), `"exit_code"`)
+	assert.Contains(t, string(out), `"ended":false`)
+}
+
+func TestSummarize_EndedThenResumedThenKilled(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", nil).
+		add("session_ended", m{"status": "ok", "exit_code": 0, "turns": 2, "prompt_tokens": 10}).
+		add("session_resumed", nil).
+		add("usage", m{"prompt_tokens": 4}).
+		add("turn_ended", m{"turns": 1})
+	s := summarize(t, b)
+	assert.Eq(t, s.Ended, false)
+	assert.Eq(t, s.Status, "")
+	assert.Eq(t, s.Opens, 2)
+	assert.Eq(t, s.Turns, 3)
+	assert.Eq(t, s.PromptTokens, 14)
+}
+
+func TestSummarize_MultiOpenSums(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", nil).
+		add("session_ended", m{"status": "ok", "exit_code": 0, "turns": 2, "prompt_tokens": 10, "completion_tokens": 3}).
+		add("session_resumed", nil).
+		add("session_ended", m{"status": "error", "exit_code": 1, "reason": "x", "turns": 1, "prompt_tokens": 5, "completion_tokens": 2, "reasoning_tokens": 4})
+	s := summarize(t, b)
+	assert.Eq(t, s.Ended, true)
+	assert.Eq(t, s.Status, "error")
+	assert.Eq(t, *s.ExitCode, 1)
+	assert.Eq(t, s.Reason, "x")
+	assert.Eq(t, s.Turns, 3)
+	assert.Eq(t, s.PromptTokens, 15)
+	assert.Eq(t, s.CompletionTokens, 5)
+	assert.Eq(t, s.ReasoningTokens, 4)
+}
+
+func TestSummarize_ScenarioHashFromResume(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", m{"scenario": m{"hash": "s1"}}).
+		add("session_resumed", m{"scenario": m{"hash": "s2"}})
+	assert.Eq(t, summarize(t, b).ScenarioHash, "s2")
+}
+
+func TestSummarize_DeniedBeforeStart(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", nil).
+		add("tool_result", m{"call_id": "c1", "tool": "write", "status": "denied"}).
+		add("protect_denied", m{"call_id": "c2", "tool": "write", "path": "go.sum", "rule": "go.sum"}).
+		add("check_ran", m{"round": 1, "cmd": "make test", "exit_code": 2})
+	s := summarize(t, b)
+	assert.Eq(t, s.ToolCalls, 0)
+	assert.Eq(t, s.ToolResults["denied"], 1)
+	assert.Eq(t, s.ProtectDenied, 1)
+	if len(s.Checks) != 1 {
+		t.Fatalf("checks = %v, want one", s.Checks)
+	}
+	assert.Eq(t, s.Checks[0], Check{Round: 1, Cmd: "make test", ExitCode: 2})
+}
+
+func TestSummarize_LiveTailPartialLine(t *testing.T) {
+	b := (&logBuilder{}).add("session_started", nil).add("turn_started", nil)
+	r := strings.NewReader(b.String() + `{"v":1,"id":"e0000`)
+	s, err := Summarize(r)
+	assert.NoErr(t, err)
+	assert.Eq(t, s.UnreadableLines, 1)
+	assert.Eq(t, s.Ended, false)
+}
+
+func TestSummarize_NewerVersion(t *testing.T) {
+	b := (&logBuilder{}).add("session_started", nil).
+		raw(`{"v":2,"id":"e000002","parent_id":"e000001","seq":2,"ts":"2026-12-21T10:00:02Z","type":"turn_started"}`)
+	_, err := Summarize(b.reader())
+	var nv *NewerVersionError
+	if !errors.As(err, &nv) {
+		t.Fatalf("err = %v, want *NewerVersionError", err)
+	}
+	assert.Eq(t, nv.Line, 2)
+	assert.Eq(t, nv.V, 2)
+}
