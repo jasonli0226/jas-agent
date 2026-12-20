@@ -58,6 +58,8 @@ them:
   nothing changes until `jas dream apply` (see the [manual](docs/manual.md#dreams)).
 - **visible** — every step is a versioned JSONL event (audit + resume)
 - **CI-ready** — `jas run --json`, stable exit codes, secrets deny/redact
+- **guarded** — approval ladder, deny floor and redaction, an opt-in shell
+  sandbox (`--sandbox`) and `jas run --read-only` for audits and reviews
 - **lean** — cache-friendly prompts, parallel reads, capped and elided tool
   output
 

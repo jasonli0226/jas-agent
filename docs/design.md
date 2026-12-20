@@ -52,8 +52,9 @@ One static Go binary (`CGO_ENABLED=0`). Packages:
 | package | holds |
 |---|---|
 | `core/` | session, agent loop, tool execution policy, approval ladder and grants, deny floor, path policy, redaction, budget/elision, compaction, event log, exit codes, `check` runner |
-| `providers/` | provider-neutral types, SSE reader, tool-call accumulator, the OpenAI chat-completions adapter, a fake for tests |
+| `providers/` | provider-neutral types, SSE reader, tool-call accumulator, the OpenAI chat-completions adapter, the native Anthropic Messages adapter (experimental, #378), a fake for tests |
 | `tools/` | `shell`, `read`/`write`/`edit`/`ls`, `grep`; `web_fetch` and `web_search` behind `web_tools=true` (§12.1) |
+| `sandbox/` | opt-in confinement for `shell`: bubblewrap and Landlock on Linux, Seatbelt on macOS; `jas sandbox check` (#436) |
 | `settings/` | layered config, profiles, named providers, `auth.json`, trust, compiled-in model catalog (§10) |
 | `skills/` | Agent Skills discovery and the catalog the model sees |
 | `sessions/` | per-repo live session records for `jas sessions` |
@@ -223,8 +224,8 @@ executes (write-ahead; see #4).
 
 ### 3.1 Shell security stance
 
-**pi-style YOLO, documented loudly** (see #1). Path confinement and the deny
-floor apply to the *file* tools. The `shell` tool inherits an allowlisted env
+**Unconfined by default, documented loudly; opt-in sandbox** (see #1, #436).
+Path confinement and the deny floor apply to the *file* tools. The `shell` tool inherits an allowlisted env
 (`PATH`, `HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`, plus scenario additions)
 and can still reach anything `HOME` can — `cat ~/.aws/credentials`,
 `python -c`, `curl`. In-process string guards on the command line are theater
@@ -250,9 +251,15 @@ and are **not** claimed as a security boundary.
   job that asked for a gate fails loudly instead of hanging or silently
   proceeding. CI that wants unattended runs uses `--approve=never` inside a
   container.
-- If you care about isolation: run jas inside
-  **bubblewrap/Docker**. That is the documented answer today and the planned
-  per-task option in v3 — not a pretend in-process sandbox.
+- **Opt-in sandbox** (#436): the `sandbox` setting (`off` default, `auto`,
+  `required`, `strict`) runs each `shell` command under bubblewrap or Landlock
+  (Linux) or Seatbelt (macOS): a read-only filesystem except the project, a
+  private temp folder and a build cache, with the deny floor's folders
+  hidden. It confines processes at the OS level; command strings are still
+  never filtered. The network stays open, and `!` commands the user types are
+  not sandboxed. Limits per backend: manual, Shell sandbox.
+- For a tighter fence (no network, hidden `$HOME`), run jas itself inside
+  **bubblewrap/Docker**; first-class per-task containers stay a v3 idea.
 
 ### Exit codes (contract)
 
@@ -342,7 +349,7 @@ isolate user-level instructions and skills.
 2. Provider fidelity.
 3. Run token and wall-clock caps for `jas run` (exit 7; checked before each
    request). Shipped (#91).
-4. Opt-in sandbox.
+4. Opt-in sandbox. Shipped (#436): `sandbox`, `--sandbox`, `jas sandbox check`.
 5. Benchmarks with n>1.
 6. Farm (`jas farm`, `/farm`, `jas attach`): shipped in #95, #116, #226 and
    #228, then removed in #290.
@@ -483,7 +490,7 @@ the transcript, not in the event log.** How peers do it, and what jas adopts:
 | Redaction middleware on tool output | pi, modern harnesses | ✅ output scrubber |
 | Secret proxy (harness holds keys, agent requests "use key X" blind) | OpenAI Codex cloud, pi | ✅ v2 |
 | Env scrubbing for tool subprocesses | Codex, pi | ✅ shell gets an allowlisted env (§3) |
-| Isolated sandbox FS (no dotfiles mounted) | cloud agents | 🔜 documented answer = bubblewrap/Docker (#1); first-class per-task containers in v3. Git worktrees are *not* isolation — they share the user's FS and home dir |
+| Isolated sandbox FS (no dotfiles mounted) | cloud agents | ✅ opt-in `sandbox` (#436): bwrap/Landlock/Seatbelt hide `~/.ssh`, `~/.aws` and the jas home from `shell`; bubblewrap/Docker for more (#1); first-class per-task containers in v3. Git worktrees are *not* isolation — they share the user's FS and home dir |
 
 Concretely, four layers (defense in depth — any one failing must not leak):
 
@@ -638,8 +645,8 @@ The shipped layers are pinned by tests that run in CI: the secrets fixture
 (§9), redaction including false-positive corpora (#7), the shell env
 allowlist and path confinement, the resume contract (#4), the trust gate,
 and the approval ladder (each level gates exactly its row in §3.1; no TTY →
-exit 5). Shell stays YOLO + `--approve`; containers are the isolation answer
-(#1).
+exit 5). Shell is unconfined by default with `--approve` as the gate; the
+opt-in sandbox (#436) or a container is the isolation answer (#1).
 
 **Shipped — project trust extended to scenarios:** the gate (§3) also covers a
 project `.jas/scenario.yaml`: the cache key in `~/.jas/trust.json` is project
@@ -776,8 +783,9 @@ The event-log spec it waited on is published ([event-log.md](event-log.md)).
 - **SSE delta reassembly** — tool-call chunks split differently per provider
   (OpenAI, Anthropic-style, vLLM); the accumulator is fuzzed against recorded
   streams, and new providers need new recordings.
-- **Sandbox safety** — v1 shell is YOLO (§3.1 / #1); `--approve` is the gate;
-  containers are the isolation answer. Document loudly; do not claim
+- **Sandbox safety** — the shell is unconfined by default (§3.1 / #1);
+  `--approve` is the gate, and the opt-in sandbox (#436) or a container is
+  the isolation answer. Document each backend's limits loudly; do not claim
   command-string deny is a boundary.
 - **Scope creep** — no fullscreen TUI, no blueprints (#9); the farm was
   removed (#290). Kill features, not quality.
@@ -821,4 +829,4 @@ the parts a user sees in jas today (later work marked) against a local pi instal
 | Sessions | JSONL tree, `--continue` / `--resume` / `--fork` | versioned JSONL events with `parent_id`; resume (`--continue`, `/resume`); fork later | write-ahead `tool_started` for at-most-once side effects |
 | Parallelism | one session per process (tmux for more) | `jas sessions` records; run more chats or `jas run` jobs side by side | the farm (#290) was removed: one task split into parts paid only on decomposable work |
 | Extensibility | TS extensions, npm/git packages, skills, prompt templates, MCP | `Tool` interface, `SKILL.md` skills; MCP, hooks + scenarios later | no plugin ABI in Go; scenarios are data |
-| Secrets | `auth.json`, keys out of settings | four layers (§9): deny floor, output redaction, redacted log; blind access later | redaction is the backstop for YOLO shell |
+| Secrets | `auth.json`, keys out of settings | four layers (§9): deny floor, output redaction, redacted log; blind access later | redaction is the backstop for the unconfined shell |

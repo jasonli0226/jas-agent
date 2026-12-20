@@ -140,6 +140,42 @@ func TestReadmes_ListEverySubcommand(t *testing.T) {
 	}
 }
 
+// docs/event-log.md is the contract external readers code against, and no
+// other test ties it to the session metadata the binary writes.
+func TestEventLog_ListsSessionStartedFields(t *testing.T) {
+	doc := readFile(t, filepath.Join("..", "..", "docs", "event-log.md"))
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyRE := regexp.MustCompile(`meta\["(\w+)"\]`)
+	literalRE := regexp.MustCompile(`(?s)meta := map\[string\]any\{(.*?)\n\t\}`)
+	fieldRE := regexp.MustCompile(`"(\w+)":`)
+	keys := map[string]bool{}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src := readFile(t, f)
+		for _, m := range keyRE.FindAllStringSubmatch(src, -1) {
+			keys[m[1]] = true
+		}
+		for _, lit := range literalRE.FindAllStringSubmatch(src, -1) {
+			for _, m := range fieldRE.FindAllStringSubmatch(lit[1], -1) {
+				keys[m[1]] = true
+			}
+		}
+	}
+	if len(keys) < 15 {
+		t.Fatalf("found only %d session_started keys; update the patterns in this test", len(keys))
+	}
+	for k := range keys {
+		if !strings.Contains(doc, "`"+k+"`") {
+			t.Errorf("docs/event-log.md is missing session_started field `%s`", k)
+		}
+	}
+}
+
 func dispatchSubcommands(t *testing.T) []string {
 	t.Helper()
 	src := readFile(t, "main.go")

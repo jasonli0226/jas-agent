@@ -7,13 +7,28 @@ All notable changes to this project are documented in this file. The format is b
 - `jas bootstrap` runs a short read-only model study that refines the drafted scenario. Each model-added command must cite the repo line that documents it. New flags `--no-llm`, `--max-tokens` and `--timeout`; `--dry-run` skips the model.
 - The study may draft `AGENTS.md` (new, or additions appended under a dated heading), written only after an interactive yes.
 - `bootstrap_result` events and `--json` fields (`llm_used`, `fallback_reason`, `session_id`, `tokens`, `removed`, `notes`, `agents_md`); every run keeps its own session log, not listed or resumable (except `--dry-run`, which writes none).
+- Opt-in shell sandbox: the `sandbox` setting and `--sandbox` (`off`, `auto`, `required`, `strict`) confine the model's `shell` commands with bubblewrap or Landlock on Linux and Seatbelt on macOS. `jas sandbox check` reports what this machine would give and how to fix a missing backend; `session_started` records the sandbox a session had.
+- `jas run --read-only` registers only `read`, `ls` and `grep` (plus the web tools when on) for audits and reviews; `session_started` records `read_only: true`.
+- Built-in `security-audit` skill: a read-only checklist audit for any language that ends with an `AUDIT: PASS|FAIL` line CI can gate on.
+- Native Anthropic Messages adapter (experimental), per-provider keys in `auth.json`, vendor presets and `providers.<name>.api`.
+- Chat: the status line leads with folder and context left and drops fields by width; the loader names the running call; Ctrl+T shows the background tasks; diffs get hunk headers, code blocks get rules, replies wrap at a 100-column reading width, and failures carry a hint; the `/` menu shows the selected command's description; a rule sits above the input on terminals 30 rows and taller.
+- README: a Commands table, an In CI section and a Documentation index; summary translations in `README.zh-CN.md` and `README.zh-TW.md`. `docs/use-cases.md` adds delegation, read-only audits, the sandbox, background tasks, concurrent sessions and per-job model choice.
 ### Changed
 - `jas bootstrap` (and `jas bootstrap --json`) now runs a model study when a model is configured. Pass `--no-llm`, or `--dry-run`, to keep the scan-only behavior.
 - `jas bootstrap --dry-run` writes no session log (it used to write one).
 - `jas run`'s wrap-up request keeps `tool_choice` unset, so it reuses the prompt cache; when the reply calls tools anyway, it is discarded and the wrap-up is sent once more with `tool_choice: none` (`wrap_up` event with `forced: true`).
+- `write` refuses to overwrite a file the session has seen when its content changed since; the model must read it again.
+- Only stale worktrees under the repo's `.jas/worktrees/` folder are denied; registered worktrees there are readable.
+- `jas run` skips the elision pass right before a turn-cap or `stuck` wrap-up while the history fills at most half the window, keeping the prompt cache.
+- The demo recording (`demo.tape`, `docs/demo.gif`) is removed.
 ### Fixed
 - `jas run` runs the scenario `check` when the run only changed a file that was already modified or untracked; it used to compare `git status` alone and skip the check.
 - A failing `edit_check` also removes directories the rejected write created, and a restore keeps setuid, setgid and sticky bits. A write an `edit_check` applies to is refused when the file's current content cannot be read, instead of skipping the check.
+- Project skills are found from the start folder up to the git root, nearest first.
+- A closed terminal (SIGHUP) ends the session and logs `session_ended`.
+- The Ctrl+O panel and the streaming live region fit the terminal.
+- With Anthropic thinking off, the request omits the thinking display; the token estimate counts redacted thinking.
+- Background task results are held before `task_finished` is logged.
 
 ## [1.5.0] — 2026-12-11
 Renumbers the 2.0.0 release: Go could not install 2.0.0, because a v2

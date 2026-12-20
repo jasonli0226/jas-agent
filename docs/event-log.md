@@ -161,8 +161,10 @@ an existing file logs added lines only. An `edit` logs no diff.
   `context_window` (int), `window_known` (bool), `web_tools`.
 - Optional: `api` (the provider's wire protocol, `openai-completions` or
   `anthropic-messages`; logs from before #378 lack it), `title`
-  (`jas run --name`), `record_path`, `memory`, `dream`
-  and `scenario` (below), `profile_hash` and `profile_chain` (below).
+  (`jas run --name`), `record_path`, `reasoning_effort` (the setting, when
+  set), `read_only` (`true` under `jas run --read-only`), `memory`, `dream`,
+  `scenario` and `sandbox` (below), `bootstrap` (`{root}`, on
+  `jas bootstrap`'s own log), `profile_hash` and `profile_chain` (below).
 - Logs from before profiles shipped lack `profile`. Readers treat it as
   missing, not as an error.
 - Logs from the removed farm (before #290) may carry `farm_id`, `role`,
@@ -213,6 +215,19 @@ Readers that do not know `dream` ignore it.
 | `stacks` | list of string | the file's `stacks` (`[]` when unset) |
 
 Readers that do not know `scenario` ignore it.
+
+*Sandbox* (optional `sandbox` object on `session_started`; written by
+`jas run` and the chat, absent from older logs and from `jas bootstrap`):
+
+| field | type | meaning |
+|---|---|---|
+| `level` | string | the `sandbox` setting: `off`, `auto`, `required` or `strict` |
+| `backend` | string | `bwrap`, `landlock`, `seatbelt`, or `none` when off or no backend fits |
+| `hides` | list of string | what the backend hides or blocks: `home`, `project`, `ipc` (`[]` without a backend) |
+| `writable` | list of string | every path a command can write (`[]` without a backend) |
+| `note` | string | why a stronger backend was not used (empty when none) |
+
+Readers that do not know `sandbox` ignore it.
 
 **`session_resumed`** — once per reopen, after replay. Same fields as
 `session_started`.
