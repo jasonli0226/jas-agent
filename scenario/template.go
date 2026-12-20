@@ -1,6 +1,9 @@
 package scenario
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+)
 
 // templateHeader opens the commented template Render appends after the
 // drafted keys.
@@ -55,4 +58,11 @@ func template(d Draft) string {
 		return ""
 	}
 	return templateHeader + b.String()
+}
+
+// withoutTemplate is rendered scenario YAML b without its commented
+// template.
+func withoutTemplate(b []byte) []byte {
+	live, _, _ := bytes.Cut(b, []byte(templateHeader))
+	return live
 }

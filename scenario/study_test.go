@@ -244,8 +244,12 @@ func TestTrackedRead_RecordsResolvedPath(t *testing.T) {
 func TestKickoff_StatesRules(t *testing.T) {
 	s, _ := studyRepo(t)
 	k := s.Kickoff()
-	if !strings.Contains(k, string(s.base.YAML)) {
+	live, _, _ := strings.Cut(string(s.base.YAML), templateHeader)
+	if !strings.Contains(k, live) {
 		t.Errorf("kickoff misses the stage-1 draft YAML:\n%s", k)
+	}
+	if strings.Contains(k, strings.TrimSpace(templateHeader)) {
+		t.Errorf("kickoff shows the commented template:\n%s", k)
 	}
 	for _, f := range s.base.Facts.All() {
 		if !strings.Contains(k, f.Source) {
