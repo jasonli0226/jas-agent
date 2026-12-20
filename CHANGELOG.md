@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+### Fixed
+- `web_fetch` refuses loopback, private, link-local (including cloud metadata) and other local addresses, checked after DNS and on every redirect, so a prompt-injected fetch cannot reach the machine or its network (#444).
 
 ## [1.6.0] — 2026-12-20
 ### Added

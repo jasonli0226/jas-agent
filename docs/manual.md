@@ -814,6 +814,14 @@ aimed at the model. With `web_tools=true`, every successful `web_fetch` and
 A search result says `web search results` instead of `web page`. The line
 sits before the page text in the model's context and in the log.
 
+`web_fetch` refuses private and local addresses: loopback, RFC 1918 and
+`fc00::/7` private ranges, link-local (including the `169.254.169.254` cloud
+metadata endpoint), `100.64.0.0/10`, `0.0.0.0/8`, unspecified and multicast.
+The check runs on the address each connection dials, after DNS and on every
+redirect, so a hostname that resolves to such an address is refused too. A
+proxy set in `HTTPS_PROXY`/`HTTP_PROXY` stays reachable on any address; the
+target is then checked by name before the request goes to the proxy.
+
 At `shell` and `mutating`, the chat also stops before the model reads the
 result:
 
@@ -1036,7 +1044,7 @@ from a sandboxed command, and tools such as `gh` keep their tokens there.
 | `write` | create or overwrite a file (atomic). Overwriting a file this session has read, written or edited is refused when its content changed since (another session, process or you edited it): the model must read it again and redo the change. Changes the session made through `shell` count as outside changes | `mutating` |
 | `edit` | replace text in a file (atomic) | `mutating` |
 | `shell` | run a command (`sh -c`; `cmd` on Windows), allowlisted env | `shell` |
-| `web_fetch`, `web_search` | fetch a page / search the web (only with `web_tools=true`). Results start with an untrusted label; the chat reviews them at `shell` and `mutating` ([Reviewing web results](#reviewing-web-results)) | — |
+| `web_fetch`, `web_search` | fetch a page / search the web (only with `web_tools=true`; `web_fetch` refuses private and local addresses). Results start with an untrusted label; the chat reviews them at `shell` and `mutating` ([Reviewing web results](#reviewing-web-results)) | — |
 | `project` | run a named command from the scenario's `tools` (only with scenario tools; see [Scenarios](#scenarios)) | `shell`; `approve: always` asks every time |
 | `task_shell` | start a command in the background (chat only): it returns at once with the task id; at most 4 run at a time, each with its own log (`~/.jas/sessions/<id>/tasks/<n>.log`). A finished task's result (state — `stopped` with its stop reason, such as `stopped (stopped-by-user)` — exit code, output tail) goes to the agent once: after the next tool results in the current turn, or else at the start of your next message. Closing the session stops tasks still running | `shell` (shares `shell`'s grants) |
 | `task_status` | list background tasks, or show one (chat only) | — |

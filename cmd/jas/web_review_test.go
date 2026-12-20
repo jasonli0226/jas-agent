@@ -20,13 +20,15 @@ func TestRun_WebResultLabeledNoPrompt(t *testing.T) {
 		_, _ = w.Write([]byte("hello from the page"))
 	}))
 	defer page.Close()
-	args, err := json.Marshal(map[string]string{"url": page.URL})
+	// web_fetch refuses loopback, so the page server answers as a proxy for
+	// a public address (#444).
+	args, err := json.Marshal(map[string]string{"url": "http://203.0.113.10/"})
 	assert.NoErr(t, err)
 	url, _ := testutil.FakeOpenAI(t, []fake.Turn{
 		{Calls: []fake.Call{{Name: "web_fetch", Args: string(args)}}},
 		{Text: "done"},
 	})
-	out, errOut, code := runJas(t, []string{"JAS_MODEL=m", "JAS_BASE_URL=" + url, "JAS_API_KEY=k", "JAS_WEB_TOOLS=true"},
+	out, errOut, code := runJas(t, []string{"JAS_MODEL=m", "JAS_BASE_URL=" + url, "JAS_API_KEY=k", "JAS_WEB_TOOLS=true", "HTTP_PROXY=" + page.URL},
 		"run", "--json", "--approve", "mutating", "fetch it")
 	assert.Eq(t, code, 0)
 	var sawResult bool
@@ -39,7 +41,7 @@ func TestRun_WebResultLabeledNoPrompt(t *testing.T) {
 		if m["type"] == "tool_result" {
 			sawResult = true
 			o, _ := m["output"].(string)
-			assert.Eq(t, strings.HasPrefix(o, "[untrusted web page from 127.0.0.1"), true)
+			assert.Eq(t, strings.HasPrefix(o, "[untrusted web page from 203.0.113.10"), true)
 			assert.Contains(t, o, "hello from the page")
 		}
 	}

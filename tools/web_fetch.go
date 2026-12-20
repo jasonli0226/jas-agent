@@ -24,7 +24,7 @@ const (
 // WebFetch GETs a URL and returns the page as plain text (HTML stripped).
 // It is ReadOnly: the only side effect is the HTTP GET (design §12.1).
 type WebFetch struct {
-	Client   *http.Client // nil → default with Timeout
+	Client   *http.Client // nil → default with Timeout and the address guard
 	Timeout  time.Duration
 	MaxBytes int
 }
@@ -64,7 +64,7 @@ func (t WebFetch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMess
 	}
 	client := t.Client
 	if client == nil {
-		client = &http.Client{Timeout: timeout}
+		client = &http.Client{Timeout: timeout, Transport: defaultFetchTransport()}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -77,6 +77,9 @@ func (t WebFetch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMess
 	if err != nil {
 		if ok, cerr := cancelled(ctx, "web_fetch"); ok {
 			return core.Result{}, cerr
+		}
+		if b, ok := isBlockedAddr(err); ok {
+			return errResult("web_fetch: %v", b)
 		}
 		return errResult("web_fetch: %v", err)
 	}
