@@ -1,0 +1,112 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers/fake"
+)
+
+// receiptRun runs one `jas run --json` against a fake provider and returns
+// the jas home, the session id and the streamed events.
+func receiptRun(t *testing.T) (home, id, stream string) {
+	t.Helper()
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "hi there"}})
+	home = testutil.TempHome(t)
+	out, errOut, code := runJas(t, receiptEnv(home, "JAS_MODEL=m", "JAS_BASE_URL="+url, "JAS_API_KEY=test"), "run", "--json", "say hi")
+	assert.Eq(t, code, 0)
+	first, _, _ := strings.Cut(out, "\n")
+	var ev map[string]any
+	assert.NoErr(t, json.Unmarshal([]byte(first), &ev))
+	id, _ = ev["session_id"].(string)
+	if id == "" {
+		t.Fatalf("no session_id in %s; stderr: %s", first, errOut)
+	}
+	return home, id, out
+}
+
+func receiptEnv(home string, extra ...string) []string {
+	return append([]string{"JAS_HOME=" + home}, extra...)
+}
+
+func receiptJSON(t *testing.T, out string) map[string]any {
+	t.Helper()
+	var v map[string]any
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("not one JSON object: %v\n%s", err, out)
+	}
+	return v
+}
+
+func TestCLI_ReceiptAfterRun(t *testing.T) {
+	home, id, _ := receiptRun(t)
+	out, errOut, code := runJas(t, receiptEnv(home), "receipt", "--json", id)
+	assert.Eq(t, code, 0)
+	v := receiptJSON(t, out)
+	assert.Eq(t, v["ended"].(bool), true)
+	assert.Eq(t, v["status"].(string), "ok")
+	assert.Eq(t, v["exit_code"].(float64), float64(0))
+	assert.Eq(t, v["final_message"].(string), "hi there")
+	assert.Eq(t, v["session_id"].(string), id)
+	assert.Eq(t, errOut, "")
+}
+
+func TestCLI_ReceiptLatestAndPath(t *testing.T) {
+	home, id, stream := receiptRun(t)
+	file := filepath.Join(t.TempDir(), "run.jsonl")
+	assert.NoErr(t, os.WriteFile(file, []byte(stream), 0o600))
+	byID, _, code := runJas(t, receiptEnv(home), "receipt", "--json", id)
+	assert.Eq(t, code, 0)
+	byPath, _, code := runJas(t, receiptEnv(home), "receipt", "--json", file)
+	assert.Eq(t, code, 0)
+	latest, _, code := runJas(t, receiptEnv(home), "receipt", "--json", "latest")
+	assert.Eq(t, code, 0)
+	a, b, c := receiptJSON(t, byID), receiptJSON(t, byPath), receiptJSON(t, latest)
+	assert.Eq(t, b["path"].(string), file)
+	assert.Eq(t, c["path"].(string), a["path"].(string))
+	delete(a, "path")
+	delete(b, "path")
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	assert.Eq(t, string(jb), string(ja))
+}
+
+func TestCLI_ReceiptVerify(t *testing.T) {
+	home, id, _ := receiptRun(t)
+	out, _, code := runJas(t, receiptEnv(home), "receipt", "verify", "--json", id)
+	assert.Eq(t, code, 0)
+	v := receiptJSON(t, out)
+	assert.Eq(t, v["ok"].(bool), true)
+	assert.Eq(t, v["ended"].(bool), true)
+
+	raw, err := os.ReadFile(filepath.Join(home, sessionsDir, id, eventsFile))
+	assert.NoErr(t, err)
+	ls := strings.Split(string(raw), "\n")
+	ls[2] = regexp.MustCompile(`"parent_id":"e\d+"`).ReplaceAllString(ls[2], `"parent_id":"e999999"`)
+	bad := filepath.Join(t.TempDir(), "bad.jsonl")
+	assert.NoErr(t, os.WriteFile(bad, []byte(strings.Join(ls, "\n")), 0o600))
+	out, errOut, code := runJas(t, receiptEnv(home), "receipt", "verify", "--json", bad)
+	assert.Eq(t, code, 1)
+	assert.Contains(t, out, "broken_chain")
+	assert.Contains(t, errOut, "receipt verify failed")
+}
+
+func TestCLI_ReceiptErrors(t *testing.T) {
+	home := testutil.TempHome(t)
+	_, errOut, code := runJas(t, receiptEnv(home), "receipt")
+	assert.Eq(t, code, 2)
+	assert.Contains(t, errOut, "usage: jas receipt")
+	_, errOut, code = runJas(t, receiptEnv(home), "receipt", "nope")
+	assert.Eq(t, code, 2)
+	assert.Contains(t, errOut, "no session nope")
+	notLog := filepath.Join(t.TempDir(), "README.md")
+	assert.NoErr(t, os.WriteFile(notLog, []byte("# hi\n"), 0o600))
+	_, _, code = runJas(t, receiptEnv(home), "receipt", "verify", notLog)
+	assert.Eq(t, code, 1)
+}

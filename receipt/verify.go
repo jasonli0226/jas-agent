@@ -43,7 +43,8 @@ type Problem struct {
 	Detail string `json:"detail"`
 }
 
-func (p Problem) fails() bool {
+// Fails reports whether the problem fails verify.
+func (p Problem) Fails() bool {
 	return p.Kind != KindOrphan && p.Kind != KindUnreadable
 }
 
@@ -116,7 +117,7 @@ func Verify(r io.Reader) (VerifyResult, error) {
 	res.UnreadableLines = len(unreadable)
 	res.OK = true
 	for _, p := range res.Problems {
-		if p.fails() {
+		if p.Fails() {
 			res.OK = false
 		}
 	}

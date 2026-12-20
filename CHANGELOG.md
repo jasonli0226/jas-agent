@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 ### Added
+- `jas receipt [--json] <session-id|latest|path>` prints one outcome summary derived from a session's event log (status, exit code, turns, tokens, tool calls, approvals, checks, hashes, final message); a killed run reads `ended: false`. `jas receipt verify` checks the log's `parent_id` chain and prints its SHA-256. `session_started` and `session_resumed` carry `session_id` so a script can name its own run (#434).
 - `jas bootstrap --check [--json]` validates `.jas/scenario.yaml` without a run, model or trust, and exits 2 when it is invalid, for pre-commit hooks and CI (#454).
 - `jas bootstrap` ends the draft with a commented example for each scenario key it did not fill, so a new repo's draft shows what the file can hold (#453).
 ### Changed

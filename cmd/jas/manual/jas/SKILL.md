@@ -20,6 +20,7 @@ flags, keys, defaults, exit codes and event fields, read
 | `jas run "<task>"` | one-shot agent run (the CI path) |
 | `jas --continue`, `jas --name <title>` | reopen, name a saved session |
 | `jas sessions` | list this repo's sessions, across worktrees |
+| `jas receipt [verify] [--json] <id\|latest\|path>` | one outcome summary of a session log; `verify` checks its `parent_id` chain and prints its SHA-256 |
 | `jas config get/set/unset/list`, `jas config init` | settings in `~/.jas/config.json` (`--in-profile`: the active profile's `config.json`) |
 | `jas profile list/use/new/show` | profiles: skills, `AGENTS.md`, settings under `~/.jas/profiles/<name>/` |
 | `jas auth add <provider>` | store a key in `~/.jas/auth.json` (0600); any preset or `providers.<name>` name |

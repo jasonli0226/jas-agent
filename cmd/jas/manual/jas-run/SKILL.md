@@ -101,6 +101,11 @@ The exit code is the contract:
 - The full event log is at `~/.jas/sessions/<id>/events.jsonl` (`JAS_HOME`
   moves `~/.jas`); with `--json` the same lines are on stdout. Tool
   errors the model saw are events too; they never set the exit code.
+- For one outcome object, run `jas receipt --json <id>` afterwards: `<id>`
+  is the `session_id` on the first `--json` event, or pass the path of a
+  saved `--json` stream. Check `ended` before trusting `status`.
+  `jas receipt verify <id>` checks the log's chain (not tamper-proof).
+  Avoid `latest` when other jas sessions may run at the same time.
 - `session_started.sandbox` records the shell sandbox the run had:
   `level`, `backend` (`none` when off or none fits), `hides`, `writable`
   and a `note` on why a stronger backend was not used.

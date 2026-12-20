@@ -28,6 +28,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas auth add\|list\|rm\|rotate` | API keys |
 | `jas skill install\|remove\|list` | install the bundled `jas-run` skill where other agents find it |
 | `jas sessions [--prune]` | other jas sessions working in this repo |
+| `jas receipt [verify] [--json] <session-id\|latest\|path>` | one outcome summary of a session's event log, or a check of its `parent_id` chain ([`jas receipt`](#jas-receipt)) |
 | `jas memory [--path]` | memory dirs, index size and note counts; `--path` prints the project memory dir |
 | `jas sandbox check [--json]` | the shell sandbox a session here would get, and the fix for a missing backend ([`jas sandbox check`](#jas-sandbox-check)) |
 | `jas dream [flags]` | consolidate the profile's memory into a reviewed proposal ([Dreams](#dreams)) |
@@ -197,6 +198,54 @@ branch, files touched, last heartbeat. `jas bootstrap` runs are not listed.
 | flag | does |
 |---|---|
 | `--prune` | delete stale session records |
+
+### `jas receipt`
+
+`jas receipt [--json] <ref>` prints one outcome summary derived from a
+session's [event log](#event-log); the log stays the record.
+`jas receipt verify [--json] <ref>` checks that the log's chain is intact.
+Both only read the log.
+
+`<ref>` is a session id (`$JAS_HOME/sessions/<id>/events.jsonl`), a path
+(anything with a path separator or ending in `.jsonl`, such as a saved
+`jas run --json` stream), or `latest`: the session log written most
+recently, finished or live, skipping `jas bootstrap` and `jas dream` logs.
+`latest` is racy when several sessions run at once; a script names its own
+run by the `session_id` on the first `--json` event, or by the saved stream.
+
+The summary covers every open of the session (a resumed session has
+several): `turns` and token counts are summed over all of them; `ended`,
+`status`, `exit_code` and `reason` come from the last open only. A log whose
+last open has no `session_ended` is `ended: false` (jas was killed, or the
+session is still open), never a pass. `--json` fields: `session_id`, `path`,
+`opens`, `ended`, `status`, `exit_code`, `reason`, `turns`, `prompt_tokens`,
+`completion_tokens`, `cached_tokens`, `cache_write_tokens`,
+`reasoning_tokens`, `started_at`, `ended_at`, `duration_ms`, `tool_calls`
+(calls that started), `tool_results` (counts by status), `approvals`
+(`granted`, `denied`, `unavailable`), `protect_denied`, `checks` (`round`,
+`cmd`, `exit_code`, `timed_out`), `scenario_hash`, `profile_hash`,
+`final_message`, `unreadable_lines`.
+
+`verify` reports the file's SHA-256, its event count and seq range, and
+`ended`. Each event's `parent_id` must name the event written before it and
+`seq` must increase; problems are listed by line and kind:
+
+| kind | fails verify | meaning |
+|---|---|---|
+| `broken_chain` | yes | a `parent_id` does not name the event before it (an edit, or lines removed or reordered) |
+| `seq_order` | yes | `seq` did not increase |
+| `newer_version` | yes | an event from a newer jas; update jas (a log can mix versions, so this is not damage) |
+| `empty` | yes | no readable event (not a jas log) |
+| `orphan` | no | an event no later event names as parent: a failed write, which the log contract allows |
+| `unreadable` | no | a torn line from a failed write or a crash |
+
+The chain catches accidental corruption or a careless edit. It is **not**
+tamper-proof: anyone who can rewrite the file can recompute it. For
+tamper-evidence, keep the log or its SHA-256 somewhere the run cannot
+write, such as CI artifact storage.
+
+Exit codes: 0 OK; 1 `verify` found a failing problem, or the summary met
+a newer event version; 2 usage error or log not found.
 
 ### `jas memory`
 

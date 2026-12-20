@@ -1,0 +1,162 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/receipt"
+)
+
+const receiptUsage = "usage: jas receipt [verify] [--json] <session-id|latest|path>"
+
+func receiptCmd(args []string, stdout io.Writer) error {
+	verify := len(args) > 0 && args[0] == "verify"
+	if verify {
+		args = args[1:]
+	}
+	fs := flag.NewFlagSet("receipt", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	asJSON := fs.Bool("json", false, "print one JSON object")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 1 {
+		return usageErr(receiptUsage)
+	}
+	home, err := settingsHome()
+	if err != nil {
+		return err
+	}
+	path, err := receipt.Resolve(home, fs.Arg(0))
+	if err != nil {
+		return &core.ExitError{Code: core.ExitUsage, Reason: err.Error()}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return &core.ExitError{Code: core.ExitUsage, Reason: err.Error()}
+	}
+	defer f.Close()
+	if verify {
+		return receiptVerify(f, path, *asJSON, stdout)
+	}
+	s, err := receipt.Summarize(f)
+	var nv *receipt.NewerVersionError
+	if errors.As(err, &nv) {
+		return &core.ExitError{Code: core.ExitFailure, Reason: fmt.Sprintf("%s: %v", path, err)}
+	}
+	if err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	s.Path = path
+	if *asJSON {
+		return writeReceiptJSON(stdout, s)
+	}
+	printSummary(stdout, s)
+	return nil
+}
+
+func receiptVerify(r io.Reader, path string, asJSON bool, stdout io.Writer) error {
+	v, err := receipt.Verify(r)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+	v.Path = path
+	if asJSON {
+		if err := writeReceiptJSON(stdout, v); err != nil {
+			return err
+		}
+	} else {
+		printVerify(stdout, v)
+	}
+	if v.OK {
+		return nil
+	}
+	for _, p := range v.Problems {
+		if p.Fails() {
+			return &core.ExitError{Code: core.ExitFailure, Reason: fmt.Sprintf("receipt verify failed: line %d: %s: %s", p.Line, p.Kind, p.Detail)}
+		}
+	}
+	return &core.ExitError{Code: core.ExitFailure, Reason: "receipt verify failed"}
+}
+
+func writeReceiptJSON(w io.Writer, v any) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(w, "%s\n", b)
+	return err
+}
+
+func printSummary(w io.Writer, s receipt.Summary) {
+	fmt.Fprintf(w, "path: %s\n", s.Path)
+	if s.SessionID != "" {
+		fmt.Fprintf(w, "session: %s\n", s.SessionID)
+	}
+	if s.Ended {
+		fmt.Fprintf(w, "ended: %s", s.Status)
+		if s.ExitCode != nil {
+			fmt.Fprintf(w, ", exit %d", *s.ExitCode)
+		}
+		if s.Reason != "" {
+			fmt.Fprintf(w, " (%s)", s.Reason)
+		}
+		fmt.Fprintln(w)
+	} else {
+		fmt.Fprintln(w, "ended: no (the session is open, or jas was killed)")
+	}
+	fmt.Fprintf(w, "opens: %d, turns: %d, duration: %dms\n", s.Opens, s.Turns, s.DurationMS)
+	fmt.Fprintf(w, "tokens: prompt %d, completion %d, cached %d\n", s.PromptTokens, s.CompletionTokens, s.CachedTokens)
+	fmt.Fprintf(w, "tool calls: %d%s\n", s.ToolCalls, statusCounts(s.ToolResults))
+	fmt.Fprintf(w, "approvals: granted %d, denied %d, unavailable %d; protect denied: %d\n",
+		s.Approvals.Granted, s.Approvals.Denied, s.Approvals.Unavailable, s.ProtectDenied)
+	for _, c := range s.Checks {
+		fmt.Fprintf(w, "check round %d: %s → exit %d\n", c.Round, c.Cmd, c.ExitCode)
+	}
+	if s.ScenarioHash != "" {
+		fmt.Fprintf(w, "scenario: %s\n", s.ScenarioHash)
+	}
+	if s.ProfileHash != "" {
+		fmt.Fprintf(w, "profile: %s\n", s.ProfileHash)
+	}
+	if s.UnreadableLines > 0 {
+		fmt.Fprintf(w, "unreadable lines: %d\n", s.UnreadableLines)
+	}
+	if s.FinalMessage != "" {
+		fmt.Fprintf(w, "final message:\n%s\n", s.FinalMessage)
+	}
+}
+
+func statusCounts(m map[string]int) string {
+	if len(m) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := " ("
+	for i, k := range keys {
+		if i > 0 {
+			out += ", "
+		}
+		out += fmt.Sprintf("%s %d", k, m[k])
+	}
+	return out + ")"
+}
+
+func printVerify(w io.Writer, v receipt.VerifyResult) {
+	fmt.Fprintf(w, "path: %s\nsha256: %s\nevents: %d (seq %d..%d)\nended: %t\n", v.Path, v.SHA256, v.Events, v.FirstSeq, v.LastSeq, v.Ended)
+	for _, p := range v.Problems {
+		fmt.Fprintf(w, "line %d: %s: %s\n", p.Line, p.Kind, p.Detail)
+	}
+	if v.OK {
+		fmt.Fprintln(w, "ok")
+	} else {
+		fmt.Fprintln(w, "FAILED")
+	}
+}

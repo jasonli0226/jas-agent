@@ -84,6 +84,7 @@ job — see [design §14](docs/design.md#14-jas-vs-pi) and
 | `jas profile list\|use\|new\|show` | named bundles of skills, `AGENTS.md` and settings |
 | `jas skill install\|remove\|list` | install the `jas-run` skill where other agents find it |
 | `jas sessions` | other jas sessions in this repo, worktrees included |
+| `jas receipt [verify] <id\|latest\|path>` | outcome summary of a session log, or a check of its chain |
 | `jas memory` | what the agent remembers, per profile and project |
 | `jas dream` | propose a memory cleanup; `list\|diff\|apply\|discard\|undo` to review it |
 | `jas bootstrap` | draft `.jas/scenario.yaml` (and optionally `AGENTS.md`) from the repo |
@@ -151,6 +152,7 @@ jas run --compact "..."                             # compact long runs like the
 jas run --wrap-up --max-turns 40 "..."              # answer at the cap instead of stopping
 jas run --read-only "audit ..."                     # read, ls and grep only: no edits or commands
 jas sessions                                        # other jas sessions in this repo
+jas receipt --json latest                           # outcome of the last session, one JSON object
 ```
 
 Every command, flag, key, chat command, setting, exit code and event type

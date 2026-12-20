@@ -68,6 +68,7 @@ CI 级的框架上（事件日志、退出码），可供脚本或另一个代�
 | `jas profile list\|use\|new\|show` | 按名组织的技能、`AGENTS.md` 和设置 |
 | `jas skill install\|remove\|list` | 把 `jas-run` 技能安装到其他代理能找到的位置 |
 | `jas sessions` | 本仓库里的其他 jas 会话，包括 worktree |
+| `jas receipt [verify] <id\|latest\|path>` | 会话日志的结果摘要，或检查其链条 |
 | `jas memory` | 代理按配置档和项目记住的内容 |
 | `jas dream` | 提出一次记忆清理；用 `list\|diff\|apply\|discard\|undo` 审查 |
 | `jas bootstrap` | 从仓库起草 `.jas/scenario.yaml`（也可起草 `AGENTS.md`） |
@@ -132,6 +133,7 @@ jas run --compact "..."                             # 像聊天一样压缩长�
 jas run --wrap-up --max-turns 40 "..."              # 到达上限时给出回答而不是停下
 jas run --read-only "audit ..."                     # 只读、列目录和 grep：不编辑、不执行命令
 jas sessions                                        # 本仓库里的其他 jas 会话
+jas receipt --json latest                           # 最近一次会话的结果，一个 JSON 对象
 ```
 
 每条命令、flag、按键、聊天命令、设置、退出码和事件类型都列在**[手册](docs/manual.md)**（英文）里。
