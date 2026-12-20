@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+### Added
+- `jas bootstrap --check [--json]` validates `.jas/scenario.yaml` without a run, model or trust, and exits 2 when it is invalid, for pre-commit hooks and CI (#454).
 ### Fixed
 - `jas run` expands a task that starts with `/skill:<name>` as the chat does, so skills hidden from the model are reachable from scripts; an unknown skill name exits 2 (#451).
 - `web_fetch` refuses loopback, private, link-local (including cloud metadata) and other local addresses, checked after DNS and on every redirect, so a prompt-injected fetch cannot reach the machine or its network (#444).

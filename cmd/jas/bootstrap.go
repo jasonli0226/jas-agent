@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	bootstrapUsage = "usage: jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project] [--max-tokens N] [--timeout D]"
+	bootstrapUsage = "usage: jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project] [--max-tokens N] [--timeout D] | jas bootstrap --check [--json]"
 	// scenarioDraftFile is where a draft goes when a scenario already exists.
 	scenarioDraftFile = ".jas/scenario.draft.yaml"
 )
@@ -77,9 +77,9 @@ type bootstrapReport struct {
 
 // bootstrapArgs are the jas bootstrap flags.
 type bootstrapArgs struct {
-	json, dryRun, noLLM, trust bool
-	maxTokens                  int
-	timeout                    time.Duration
+	json, dryRun, noLLM, trust, check bool
+	maxTokens                         int
+	timeout                           time.Duration
 }
 
 func parseBootstrap(args []string) (bootstrapArgs, error) {
@@ -90,10 +90,23 @@ func parseBootstrap(args []string) (bootstrapArgs, error) {
 	fs.BoolVar(&ba.dryRun, "dry-run", false, "write nothing; show the draft (implies --no-llm)")
 	fs.BoolVar(&ba.noLLM, "no-llm", false, "draft from the scan alone; call no model")
 	fs.BoolVar(&ba.trust, "trust-project", false, "load project context for the study without asking")
+	fs.BoolVar(&ba.check, "check", false, "validate .jas/scenario.yaml; draft and run nothing")
 	maxTokens := fs.String("max-tokens", "", "end the study before a request that would cross this many total tokens")
 	timeout := fs.String("timeout", "", "end the study after this wall-clock duration")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return ba, usageErr("%s", bootstrapUsage)
+	}
+	if ba.check {
+		var extra []string
+		fs.Visit(func(f *flag.Flag) {
+			if f.Name != "check" && f.Name != "json" {
+				extra = append(extra, "--"+f.Name)
+			}
+		})
+		if len(extra) > 0 {
+			return ba, usageErr("--check takes only --json, got %s", strings.Join(extra, " "))
+		}
+		return ba, nil
 	}
 	var err error
 	if *maxTokens != "" {
@@ -126,6 +139,9 @@ func bootstrapRun(ctx context.Context, args []string, out io.Writer) error {
 		return fmt.Errorf("getwd: %w", err)
 	}
 	root := core.FindRoot(cwd)
+	if ba.check {
+		return bootstrapCheck(root, ba.json, out)
+	}
 	e, reason, err := bootstrapSetup(ctx, ba, root)
 	if err != nil {
 		return err

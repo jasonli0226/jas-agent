@@ -32,6 +32,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas sandbox check [--json]` | the shell sandbox a session here would get, and the fix for a missing backend ([`jas sandbox check`](#jas-sandbox-check)) |
 | `jas dream [flags]` | consolidate the profile's memory into a reviewed proposal ([Dreams](#dreams)) |
 | `jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project] [--max-tokens N] [--timeout D]` | draft `.jas/scenario.yaml` from a scan of the repo ([`jas bootstrap`](#jas-bootstrap)) |
+| `jas bootstrap --check [--json]` | validate `.jas/scenario.yaml` without a run; exits 2 when invalid ([Checking a scenario](#checking-a-scenario)) |
 | `jas dream list\|diff\|apply\|discard\|undo` | review, apply, drop or revert a dream ([Dreams](#dreams)) |
 | `jas --version` | print the version: the release tag; `git describe` for `make build`; the Go-stamped module version for a plain `go build`/`go install`; `dev` when there is none (e.g. `go run`) |
 
@@ -296,6 +297,25 @@ report's `llm_used` and `fallback_reason` say whether the model ran.
   `jas` start asks for [trust](#scenarios) before anything in it applies.
   `.mcp.json` is reported, not converted. A manifest that does not parse is
   skipped with a warning.
+
+#### Checking a scenario
+
+`jas bootstrap --check` parses `.jas/scenario.yaml` and reports the errors
+`jas run` would, without drafting anything or calling a model. It needs no
+trust and no configured model: it never runs `check`, `edit_check`,
+`regenerate` or a tool. Use it in a pre-commit hook or a CI step, or let the
+model run it after editing the file in the chat.
+
+- Valid: prints `jas bootstrap: .jas/scenario.yaml is valid` and exits 0.
+- No file: prints `jas bootstrap: no .jas/scenario.yaml` and exits 0.
+- Invalid: prints the error naming the file and key to stderr and exits 2,
+  the exit code `jas run` uses for an invalid scenario.
+
+`--json` prints one object, on success and on failure:
+`{"path": ".jas/scenario.yaml", "exists": true, "valid": false, "error": "…"}`
+(`error` is empty when valid). `--check` takes no flag but `--json`; any
+other exits 2. A valid file still needs trust before the next session
+applies it.
 
 #### Model study
 
@@ -1123,7 +1143,9 @@ and a steering message typed while the agent works clears a pending stop.
 `.jas/scenario.yaml` in the project root says what the repo is and which
 rules jas enforces there. `AGENTS.md` instructs the model; the scenario is
 enforced by jas. Commit it. `jas bootstrap` drafts one from the repo
-([`jas bootstrap`](#jas-bootstrap)). Every key is optional:
+([`jas bootstrap`](#jas-bootstrap)), and `jas bootstrap --check` validates
+it without a run ([Checking a scenario](#checking-a-scenario)). Every key is
+optional:
 
 ```yaml
 types: [web, server]            # web server cli library ml infra other

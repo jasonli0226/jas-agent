@@ -27,6 +27,7 @@ flags, keys, defaults, exit codes and event fields, read
 | `jas memory [--path]` | memory report: mode, profile and project memory dirs, index size, note counts |
 | `jas sandbox check [--json]` | the shell sandbox a session here would get: backend, what it hides, the fix for a missing backend; exit 0 when `strict` would pass, 1 when not |
 | `jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project] [--max-tokens N] [--timeout D]` | draft `.jas/scenario.yaml` from a read-only scan of the repo, refined by a short read-only model study when a model is configured (`--no-llm` and `--dry-run` skip it; `--json` does not, so CI passes `--no-llm`; `--dry-run` writes nothing, not even a session log); the study may draft `AGENTS.md`, written only after a `y`; an existing scenario is never touched (the draft goes to `.jas/scenario.draft.yaml` with a diff); nothing applies until the project is trusted |
+| `jas bootstrap --check [--json]` | validate `.jas/scenario.yaml` as `jas run` would, without a model, trust or running any command it names; exit 0 when valid or absent, 2 when invalid (run it after editing the file) |
 | `jas dream [list\|diff\|apply\|discard\|undo]` | propose a cleanup of the profile's memory from recent sessions; the live store changes only on `apply` (`undo` reverts) |
 
 Shared flags: `--model <ref>` (`provider/model`; with OpenRouter as the

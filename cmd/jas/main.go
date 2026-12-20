@@ -53,7 +53,7 @@ const usage = `usage:
   jas skill install|remove|list
   jas sessions [--prune]
   jas memory [--path]
-  jas bootstrap [--json] [--dry-run]
+  jas bootstrap [--json] [--dry-run] | --check [--json]
   jas sandbox check [--json]
   jas dream [--since D] [--sessions N] [--max-tokens N] [--timeout D] [--json] [--profile NAME]
   jas --version
