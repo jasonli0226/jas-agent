@@ -68,3 +68,8 @@ from another agent (#288); managed background tasks in the chat (#247).
   the README commit they now match (`git diff <commit> -- README.md` shows
   what is left to translate); detail-only sections stay untranslated. `TestReadmes_ListEverySubcommand`
   fails when any of the three READMEs misses a `jas` subcommand.
+- A user-visible change (feature, behavior change or fix a user would
+  notice) adds a line to `CHANGELOG.md` under `## [Unreleased]`, in the
+  matching `Added`, `Changed` or `Fixed` group, in the same PR. A release
+  renames that heading to `## [X.Y.Z] — <date>` and opens a new empty
+  `[Unreleased]`; nothing is reconstructed from `git log` at release time.

@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+
+## [1.6.0] — 2026-12-20
 ### Added
 - `jas bootstrap` runs a short read-only model study that refines the drafted scenario. Each model-added command must cite the repo line that documents it. New flags `--no-llm`, `--max-tokens` and `--timeout`; `--dry-run` skips the model.
 - The study may draft `AGENTS.md` (new, or additions appended under a dated heading), written only after an interactive yes.
