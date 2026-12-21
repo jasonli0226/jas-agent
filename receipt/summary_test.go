@@ -186,3 +186,54 @@ func TestSummarize_NotALog(t *testing.T) {
 		t.Fatalf("err = %v, want ErrNoEvents", err)
 	}
 }
+
+func TestSummary_StructuredOutput(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", nil).
+		add("output_checked", m{"round": 1, "valid": false, "errors": []m{{"path": "/a", "message": "required"}}}).
+		add("output_checked", m{"round": 2, "valid": true, "structured_output": m{"a": 1}})
+	s := summarize(t, b)
+	assert.Eq(t, string(s.StructuredOutput), `{"a":1}`)
+	assert.Eq(t, len(s.OutputChecks), 2)
+	assert.Eq(t, s.OutputChecks[0], OutputCheck{Round: 1, Errors: 1})
+	assert.Eq(t, s.OutputChecks[1], OutputCheck{Round: 2, Valid: true})
+	raw, err := json.Marshal(s)
+	assert.NoErr(t, err)
+	if !strings.Contains(string(raw), `"structured_output":{"a":1}`) {
+		t.Fatalf("json = %s", raw)
+	}
+}
+
+func TestSummary_StructuredOutputNullKept(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", nil).
+		add("output_checked", m{"round": 1, "valid": true, "structured_output": nil})
+	s := summarize(t, b)
+	raw, err := json.Marshal(s)
+	assert.NoErr(t, err)
+	if !strings.Contains(string(raw), `"structured_output":null`) {
+		t.Fatalf("json = %s", raw)
+	}
+}
+
+func TestSummary_InvalidOnlyHasNoStructuredOutput(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", nil).
+		add("output_checked", m{"round": 1, "valid": false, "errors": []m{{"path": "", "message": "x"}}})
+	s := summarize(t, b)
+	if s.StructuredOutput != nil {
+		t.Fatalf("structured_output = %s", s.StructuredOutput)
+	}
+	assert.Eq(t, len(s.OutputChecks), 1)
+}
+
+func TestSummary_NoOutputChecks(t *testing.T) {
+	s := summarize(t, (&logBuilder{}).add("session_started", nil))
+	raw, err := json.Marshal(s)
+	assert.NoErr(t, err)
+	for _, k := range []string{"structured_output", "output_checks"} {
+		if strings.Contains(string(raw), k) {
+			t.Fatalf("%s present in %s", k, raw)
+		}
+	}
+}

@@ -225,7 +225,9 @@ session is still open), never a pass. `--json` fields: `session_id`, `path`,
 `reasoning_tokens`, `started_at`, `ended_at`, `duration_ms`, `tool_calls`
 (calls that started), `tool_results` (counts by status), `approvals`
 (`granted`, `denied`, `unavailable`), `protect_denied`, `checks` (`round`,
-`cmd`, `exit_code`, `timed_out`), `scenario_hash`, `profile_hash`,
+`cmd`, `exit_code`, `timed_out`), `output_checks` (`round`, `valid`,
+`errors`: the count; only when `--output-schema` ran), `structured_output`
+(the last valid answer, as JSON), `scenario_hash`, `profile_hash`,
 `final_message`, `unreadable_lines`.
 
 `verify` reports the file's SHA-256, its event count and seq range, and

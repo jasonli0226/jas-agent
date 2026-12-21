@@ -13,31 +13,33 @@ import (
 // replacement for it. Counts and tokens cover every open; the outcome fields
 // come from the last open only.
 type Summary struct {
-	SessionID        string         `json:"session_id,omitempty"`
-	Path             string         `json:"path,omitempty"`
-	Opens            int            `json:"opens"`
-	Ended            bool           `json:"ended"`
-	Status           string         `json:"status,omitempty"`
-	ExitCode         *int           `json:"exit_code,omitempty"`
-	Reason           string         `json:"reason,omitempty"`
-	Turns            int            `json:"turns"`
-	PromptTokens     int            `json:"prompt_tokens"`
-	CompletionTokens int            `json:"completion_tokens"`
-	CachedTokens     int            `json:"cached_tokens"`
-	CacheWriteTokens int            `json:"cache_write_tokens,omitempty"`
-	ReasoningTokens  int            `json:"reasoning_tokens,omitempty"`
-	StartedAt        string         `json:"started_at,omitempty"`
-	EndedAt          string         `json:"ended_at,omitempty"`
-	DurationMS       int64          `json:"duration_ms"`
-	ToolCalls        int            `json:"tool_calls"`
-	ToolResults      map[string]int `json:"tool_results"`
-	Approvals        Approvals      `json:"approvals"`
-	ProtectDenied    int            `json:"protect_denied"`
-	Checks           []Check        `json:"checks"`
-	ScenarioHash     string         `json:"scenario_hash,omitempty"`
-	ProfileHash      string         `json:"profile_hash,omitempty"`
-	FinalMessage     string         `json:"final_message,omitempty"`
-	UnreadableLines  int            `json:"unreadable_lines"`
+	SessionID        string          `json:"session_id,omitempty"`
+	Path             string          `json:"path,omitempty"`
+	Opens            int             `json:"opens"`
+	Ended            bool            `json:"ended"`
+	Status           string          `json:"status,omitempty"`
+	ExitCode         *int            `json:"exit_code,omitempty"`
+	Reason           string          `json:"reason,omitempty"`
+	Turns            int             `json:"turns"`
+	PromptTokens     int             `json:"prompt_tokens"`
+	CompletionTokens int             `json:"completion_tokens"`
+	CachedTokens     int             `json:"cached_tokens"`
+	CacheWriteTokens int             `json:"cache_write_tokens,omitempty"`
+	ReasoningTokens  int             `json:"reasoning_tokens,omitempty"`
+	StartedAt        string          `json:"started_at,omitempty"`
+	EndedAt          string          `json:"ended_at,omitempty"`
+	DurationMS       int64           `json:"duration_ms"`
+	ToolCalls        int             `json:"tool_calls"`
+	ToolResults      map[string]int  `json:"tool_results"`
+	Approvals        Approvals       `json:"approvals"`
+	ProtectDenied    int             `json:"protect_denied"`
+	Checks           []Check         `json:"checks"`
+	ScenarioHash     string          `json:"scenario_hash,omitempty"`
+	ProfileHash      string          `json:"profile_hash,omitempty"`
+	FinalMessage     string          `json:"final_message,omitempty"`
+	StructuredOutput json.RawMessage `json:"structured_output,omitempty"`
+	OutputChecks     []OutputCheck   `json:"output_checks,omitempty"`
+	UnreadableLines  int             `json:"unreadable_lines"`
 }
 
 // Approvals counts approval events by decision.
@@ -53,6 +55,13 @@ type Check struct {
 	Cmd      string `json:"cmd"`
 	ExitCode int    `json:"exit_code"`
 	TimedOut bool   `json:"timed_out"`
+}
+
+// OutputCheck is one output-schema check of the final answer.
+type OutputCheck struct {
+	Round  int  `json:"round"`
+	Valid  bool `json:"valid"`
+	Errors int  `json:"errors"`
 }
 
 // tokens are the token and turn counts one open contributes.
@@ -90,6 +99,10 @@ type payload struct {
 	Round    int    `json:"round"`
 	Cmd      string `json:"cmd"`
 	TimedOut bool   `json:"timed_out"`
+
+	Valid            *bool             `json:"valid"`
+	StructuredOutput json.RawMessage   `json:"structured_output"`
+	Errors           []json.RawMessage `json:"errors"`
 }
 
 // open is one session_started or session_resumed and what follows it.
@@ -161,6 +174,16 @@ func Summarize(r io.Reader) (Summary, error) {
 			s.ProtectDenied++
 		case core.EvCheckRan:
 			s.Checks = append(s.Checks, Check{Round: p.Round, Cmd: p.Cmd, ExitCode: derefInt(p.ExitCode), TimedOut: p.TimedOut})
+		case core.EvOutputChecked:
+			valid := p.Valid != nil && *p.Valid
+			s.OutputChecks = append(s.OutputChecks, OutputCheck{Round: p.Round, Valid: valid, Errors: len(p.Errors)})
+			if valid {
+				// a valid null answer unmarshals to empty bytes; omitempty would drop it
+				s.StructuredOutput = p.StructuredOutput
+				if len(s.StructuredOutput) == 0 {
+					s.StructuredOutput = json.RawMessage("null")
+				}
+			}
 		case core.EvAssistantMessage:
 			if p.Final {
 				s.FinalMessage = p.Text

@@ -11,6 +11,7 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/receipt"
 )
 
 // receiptRun runs one `jas run --json` against a fake provider and returns
@@ -112,4 +113,22 @@ func TestCLI_ReceiptErrors(t *testing.T) {
 	_, errOut, code = runJas(t, receiptEnv(home), "receipt", notLog)
 	assert.Eq(t, code, 1)
 	assert.Contains(t, errOut, "no readable event")
+}
+
+func TestPrintSummary_OutputLine(t *testing.T) {
+	var sb strings.Builder
+	printSummary(&sb, receipt.Summary{OutputChecks: []receipt.OutputCheck{{Round: 1, Errors: 2}, {Round: 2, Valid: true}}})
+	if !strings.Contains(sb.String(), "output: valid (round 2)\n") {
+		t.Fatalf("out = %q", sb.String())
+	}
+	sb.Reset()
+	printSummary(&sb, receipt.Summary{OutputChecks: []receipt.OutputCheck{{Round: 1, Errors: 2}, {Round: 2, Errors: 1}}})
+	if !strings.Contains(sb.String(), "output: invalid after 2 rounds\n") {
+		t.Fatalf("out = %q", sb.String())
+	}
+	sb.Reset()
+	printSummary(&sb, receipt.Summary{})
+	if strings.Contains(sb.String(), "output:") {
+		t.Fatalf("out = %q", sb.String())
+	}
 }
