@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 
@@ -16,6 +17,8 @@ const resumeNudge = "Continue the task from where it stopped. If a tool call sho
 // jas run has no way to deliver.
 const runKind = "run"
 
+const latestRef = "latest"
+
 // resumed is a jas run session reopened for --resume.
 type resumed struct {
 	path  string
@@ -28,7 +31,7 @@ type resumed struct {
 // continuation that would not be the same job in the same place. Every
 // refusal is a usage error, before a provider call.
 func (e *env) openResume(ra runArgs, tee io.Writer) (*resumed, error) {
-	path, err := receipt.Resolve(e.home, ra.resume)
+	path, err := e.resolveResume(ra.resume)
 	if err != nil {
 		return nil, usageErr("--resume: %v", err)
 	}
@@ -38,7 +41,7 @@ func (e *env) openResume(ra runArgs, tee io.Writer) (*resumed, error) {
 		return nil, usageErr("session %s is open in another jas process", id)
 	}
 	if err != nil {
-		return nil, err
+		return nil, usageErr("--resume: %v", err)
 	}
 	r, err := e.checkResume(ra, id, path)
 	if err != nil {
@@ -46,6 +49,26 @@ func (e *env) openResume(ra runArgs, tee io.Writer) (*resumed, error) {
 	}
 	r.log = log
 	return r, nil
+}
+
+// resolveResume turns a --resume ref into a log path. latest is this
+// project's newest jas run log rather than receipt's newest log of any
+// kind: a chat left open or another project's run is usually newer.
+func (e *env) resolveResume(ref string) (string, error) {
+	if ref != latestRef {
+		return receipt.Resolve(e.home, ref)
+	}
+	dir := filepath.Join(e.home, sessionsDir)
+	infos, err := core.ListSessions(dir, e.root, 0)
+	if err != nil {
+		return "", err
+	}
+	for _, i := range infos {
+		if st, err := core.Replay(i.Path); err == nil && st.Kind == runKind && st.Side == "" {
+			return i.Path, nil
+		}
+	}
+	return "", fmt.Errorf("no jas run session for %s under %s", e.root, dir)
 }
 
 func (e *env) checkResume(ra runArgs, id, path string) (*resumed, error) {

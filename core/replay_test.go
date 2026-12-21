@@ -961,7 +961,7 @@ func writeLog(t *testing.T, lines ...string) string {
 func TestReplay_RecordsHashesKindAndSide(t *testing.T) {
 	path := writeLog(t,
 		`{"v":1,"id":"e1","type":"session_started","ts":"2026-12-22T00:00:00Z","model":"m","kind":"run","profile_hash":"sha256:a","scenario":{"hash":"s1"},"dream":{}}`,
-		`{"v":1,"id":"e2","type":"session_resumed","ts":"2026-12-22T00:01:00Z","model":"m","profile_hash":"sha256:b","scenario":{"hash":"s1"}}`)
+		`{"v":1,"id":"e2","type":"session_resumed","ts":"2026-12-22T00:01:00Z","model":"m","kind":"run","profile_hash":"sha256:b","scenario":{"hash":"s1"}}`)
 	st, err := core.Replay(path)
 	assert.NoErr(t, err)
 	assert.Eq(t, st.ProfileHash, "sha256:b")
@@ -978,4 +978,13 @@ func TestReplay_ResumeWithoutHashesClearsThem(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, st.ProfileHash, "")
 	assert.Eq(t, st.ScenarioHash, "")
+}
+
+func TestReplay_KindFromLastOpen(t *testing.T) {
+	path := writeLog(t,
+		`{"v":1,"id":"e1","type":"session_started","ts":"2026-12-22T00:00:00Z","model":"m","kind":"run"}`,
+		`{"v":1,"id":"e2","type":"session_resumed","ts":"2026-12-22T00:01:00Z","model":"m"}`)
+	st, err := core.Replay(path)
+	assert.NoErr(t, err)
+	assert.Eq(t, st.Kind, "")
 }

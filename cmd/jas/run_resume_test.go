@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -268,6 +269,36 @@ func TestCLI_RunResumeOtherRootRefused(t *testing.T) {
 	_, errOut, code, _ := other.run(t, []fake.Turn{{Text: "b"}}, nil, "--resume", id)
 	assert.Eq(t, code, core.ExitUsage)
 	assert.Contains(t, errOut, "run jas from that directory")
+}
+
+func TestCLI_RunResumeLatestSkipsOtherSessions(t *testing.T) {
+	r := newResumeRig(t)
+	out, _, code, _ := r.run(t, []fake.Turn{{Text: "a"}}, nil, "q")
+	assert.Eq(t, code, 0)
+	want := sessionID(t, out)
+	time.Sleep(20 * time.Millisecond) // distinct mtimes
+	out, _, _, _ = r.run(t, []fake.Turn{{Text: "a"}}, nil, "chat-like")
+	rewriteLog(t, r.logPath(sessionID(t, out)), -1, func(m map[string]any) { delete(m, "kind") })
+	time.Sleep(20 * time.Millisecond)
+	other := r
+	other.proj = t.TempDir()
+	_, _, code, _ = other.run(t, []fake.Turn{{Text: "a"}}, nil, "elsewhere")
+	assert.Eq(t, code, 0)
+
+	out, errOut, code, _ := r.run(t, []fake.Turn{{Text: "b"}}, nil, "--resume", "latest")
+	assert.Eq(t, code, 0)
+	if got := sessionID(t, out); got != want {
+		t.Fatalf("latest resumed %s, want %s (stderr %s)", got, want, errOut)
+	}
+}
+
+func TestCLI_RunResumeDirRefIsUsage(t *testing.T) {
+	r := newResumeRig(t)
+	out, _, _, _ := r.run(t, []fake.Turn{{Text: "a"}}, nil, "q")
+	dir := filepath.Dir(r.logPath(sessionID(t, out)))
+
+	_, _, code, _ := r.run(t, []fake.Turn{{Text: "b"}}, nil, "--resume", dir)
+	assert.Eq(t, code, core.ExitUsage)
 }
 
 func TestCLI_RunResumeScenarioDrift(t *testing.T) {

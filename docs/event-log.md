@@ -163,8 +163,9 @@ an existing file logs added lines only. An `edit` logs no diff.
   `anthropic-messages`; logs from before #378 lack it), `title`
   (`jas run --name`), `record_path`, `reasoning_effort` (the setting, when
   set), `read_only` (`true` under `jas run --read-only`), `kind` (`run` on
-  a `jas run` log, which is what `jas run --resume` accepts; absent on chat
-  logs and on runs logged before #470), `memory`, `dream`,
+  a `jas run` log, also on its `session_resumed`; `jas run --resume`
+  accepts a log whose last opening event has it; absent on chat logs and on
+  runs logged before #470), `memory`, `dream`,
   `scenario` and `sandbox` (below), `bootstrap` (`{root}`, on
   `jas bootstrap`'s own log), `profile_hash` and `profile_chain` (below),
   `session_id` (the `<id>` directory name; `jas run` and the chat write it,

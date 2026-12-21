@@ -33,12 +33,13 @@ type ReplayState struct {
 	Root       string // session_started.root
 	Title      string // last session_titled title, else session_started.title
 	Profile    string // the profile the session was last on (session_started/session_resumed profile, profile_changed to)
-	// ProfileHash and ScenarioHash are those of the last opening event
-	// (session_started or session_resumed), "" when it recorded none: each
-	// open records what that process loaded, so an older value never carries over.
+	// Kind, ProfileHash and ScenarioHash are those of the last opening
+	// event (session_started or session_resumed), "" when it recorded none:
+	// each open records what that process loaded, so a jas run log the chat
+	// reopened reads as a chat log, and an older hash never carries over.
+	Kind         string // "run" for jas run, "research" for a researcher, "" for the chat
 	ProfileHash  string
 	ScenarioHash string
-	Kind         string   // session_started.kind: "run" for jas run, "research" for a researcher, "" for the chat
 	Side         string   // "bootstrap" or "dream" when session_started marks such a session
 	Notices      []string // e.g. "ignored unreadable line 41"
 	// Interrupted lists tool calls with no logged result, which replay
@@ -201,8 +202,8 @@ func (r *replayer) setProfile(name string) {
 	}
 }
 
-func (r *replayer) setHashes(ev replayLine) {
-	r.st.ProfileHash, r.st.ScenarioHash = ev.ProfileHash, ""
+func (r *replayer) setOpened(ev replayLine) {
+	r.st.Kind, r.st.ProfileHash, r.st.ScenarioHash = ev.Kind, ev.ProfileHash, ""
 	if ev.Scenario != nil {
 		r.st.ScenarioHash = ev.Scenario.Hash
 	}
@@ -228,19 +229,19 @@ func (r *replayer) apply(line int, ev replayLine) {
 	switch ev.Type {
 	case EvSessionStarted:
 		if !r.started {
-			r.st.Root, r.st.Title, r.st.Kind = ev.Root, ev.Title, ev.Kind
+			r.st.Root, r.st.Title = ev.Root, ev.Title
 			r.st.Side = sideOf(ev)
 		}
 		r.started = true
 		r.setModel(ev.Model)
 		r.setEndpoint(ev)
 		r.setProfile(ev.Profile)
-		r.setHashes(ev)
+		r.setOpened(ev)
 	case EvSessionResumed:
 		r.setModel(ev.Model)
 		r.setEndpoint(ev)
 		r.setProfile(ev.Profile)
-		r.setHashes(ev)
+		r.setOpened(ev)
 	case EvProfileChanged:
 		r.setProfile(ev.To)
 	case EvModelChanged:

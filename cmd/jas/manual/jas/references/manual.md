@@ -156,14 +156,16 @@ interrupted, inspect the current state before retrying it."
 - **Refusals** (exit 2, before any model call): a REF that names no log; a
   log that is not a `jas run` session (a chat session, which reopens with
   `jas --continue` or `/resume`, a `jas bootstrap` or `jas dream` session, or
-  a run logged before `--resume` shipped, which has no `kind: run`); a
+  a run logged before `--resume` shipped, which has no `kind: run`, or a run
+  the chat reopened since, whose last `session_resumed` has none); a
   session open in another jas process; a session whose `root` is not the
   current project root (symlinks resolved); and, without `--allow-drift`, a
   profile hash or scenario hash that differs from the last one the session
   recorded (one present on one side only counts as a difference).
   `--name` with `--resume` is a usage error.
-- `latest` picks the most recently written session log, so avoid it when
-  other jas sessions may run at the same time.
+- `latest` picks this project's most recently written `jas run` log, skipping
+  chat sessions and other projects' runs; when several runs of this project
+  may stop at the same time, pass the `session_id` instead.
 
 `jas run` has no background task tools (`task_shell` and the rest are chat only).
 
