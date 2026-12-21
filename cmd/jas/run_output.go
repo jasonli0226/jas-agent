@@ -235,6 +235,8 @@ func outputFixMessage(errs []string, redacted bool) string {
 	return b.String()
 }
 
+const outputReminder = "After fixing, end with only the JSON value that matches the --output-schema, no prose before or after it."
+
 // writeAbort is the run's end reason when writePending fails.
 func (o *outputSpec) writeAbort(err error, redact func(string) string) string {
 	return core.SanitizeLine(redact(fmt.Sprintf("could not write -o %s: %v", o.out, err)))
@@ -300,6 +302,10 @@ func composeChecks(scenario, output func(context.Context, int, string) core.Chec
 			failed = true
 			fixes = append(fixes, r.Fix)
 			reasons = append(reasons, r.Reason)
+		} else if failed {
+			// The fix round's reply is validated again, and the scenario fix
+			// message alone invites a prose answer that would fail it.
+			fixes = append(fixes, outputReminder)
 		}
 		if failed {
 			return core.CheckOutcome{Fix: strings.Join(fixes, "\n\n"), Failed: true, Reason: strings.Join(reasons, "; ")}

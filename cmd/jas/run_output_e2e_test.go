@@ -127,6 +127,18 @@ func TestRunOutput_ScenarioFailsNoFile(t *testing.T) {
 	assert.Eq(t, strings.Contains(errOut, "--output-schema:"), false)
 }
 
+func TestRunOutput_ScenarioOnlyFixKeepsJSONReminder(t *testing.T) {
+	proj, schema := outputProject(t, checkScenario)
+	o := filepath.Join(proj, "out.json")
+	_, _, code, bodies := runCheckJas(t, proj, []fake.Turn{writeX, {Text: `{"ok":true}`}, writeOK, {Text: `{"ok":true}`}}, "--output-schema", schema, "-o", o)
+	assert.Eq(t, code, 0)
+	fix := string(bodies()[2])
+	assert.Contains(t, fix, "check failed: test -f ok")
+	assert.Eq(t, strings.Contains(fix, "did not match the --output-schema"), false)
+	assert.Contains(t, fix, "end with only the JSON value that matches the --output-schema")
+	assert.Eq(t, outFile(t, o), "{\"ok\":true}\n")
+}
+
 func TestRunOutput_ScenarioFixedJSONStillBad(t *testing.T) {
 	proj, schema := outputProject(t, checkScenario)
 	o := filepath.Join(proj, "out.json")
