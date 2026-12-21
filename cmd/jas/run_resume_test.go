@@ -12,6 +12,7 @@ import (
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers"
 	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
@@ -321,4 +322,40 @@ func TestCLI_RunResumeScenarioDrift(t *testing.T) {
 	if sh == nil || sh["from"] != "" || sh["to"] != sc["hash"] {
 		t.Fatalf("drift = %v, scenario = %v (stderr %s)", first["drift"], sc, errOut)
 	}
+}
+
+func TestCLI_RunResumeProfileDrift(t *testing.T) {
+	r := newResumeRig(t)
+	out, _, code, _ := r.run(t, []fake.Turn{{Text: "a"}}, nil, "q")
+	assert.Eq(t, code, 0)
+	id := sessionID(t, out)
+	rewriteLog(t, r.logPath(id), -1, func(m map[string]any) { m["profile_hash"] = "recorded" })
+
+	_, errOut, code, _ := r.run(t, []fake.Turn{{Text: "b"}}, nil, "--resume", id)
+	assert.Eq(t, code, core.ExitUsage)
+	assert.Contains(t, errOut, "different profile (recorded → ")
+	assert.Contains(t, errOut, "--allow-drift")
+
+	out, errOut, code, _ = r.run(t, []fake.Turn{{Text: "b"}}, nil, "--allow-drift", "--resume", id)
+	assert.Eq(t, code, 0)
+	drift, _ := jsonEvents(t, out)[0]["drift"].(map[string]any)
+	ph, _ := drift["profile_hash"].(map[string]any)
+	if ph == nil || ph["from"] != "recorded" || ph["to"] == "" || ph["to"] == "recorded" {
+		t.Fatalf("drift = %v (stderr %s)", drift, errOut)
+	}
+	if _, ok := drift["scenario_hash"]; ok {
+		t.Fatalf("scenario_hash drift without a scenario change: %v", drift)
+	}
+}
+
+func TestResumeTitle(t *testing.T) {
+	st := core.ReplayState{Messages: []providers.Message{
+		{Role: providers.RoleUser, Content: []providers.ContentBlock{{Type: providers.BlockText, Text: "fix the   build"}}},
+		{Role: providers.RoleUser, Content: []providers.ContentBlock{{Type: providers.BlockText, Text: "later"}}},
+	}}
+	assert.Eq(t, resumeTitle(st, ""), "fix the build")
+	assert.Eq(t, resumeTitle(st, "new task"), "new task")
+	st.Title = "named"
+	assert.Eq(t, resumeTitle(st, "new task"), "named")
+	assert.Eq(t, resumeTitle(core.ReplayState{}, ""), "")
 }

@@ -80,6 +80,12 @@ func runCmd(ctx context.Context, args []string) error {
 			rawLog.Close()
 		}
 	}()
+	prompt := resumeNudge
+	if ra.resume == "" || ra.prompt != "" {
+		if prompt, err = e.runPrompt(ra.prompt); err != nil { // before the log opens: an unknown skill is a usage error
+			return err
+		}
+	}
 	var res *resumed
 	if ra.resume != "" {
 		if res, err = e.openResume(ra, tee); err != nil {
@@ -87,12 +93,6 @@ func runCmd(ctx context.Context, args []string) error {
 		}
 		rawLog = res.log
 		e.cfg.Model = e.resumeModel(ra, res.st)
-	}
-	prompt := resumeNudge
-	if res == nil || ra.prompt != "" {
-		if prompt, err = e.runPrompt(ra.prompt); err != nil { // before the log opens: an unknown skill is a usage error
-			return err
-		}
 	}
 	if err := e.resolveSandbox(); err != nil { // before the log opens: an unmet level is a usage error
 		return err

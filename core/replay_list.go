@@ -20,6 +20,8 @@ type SessionInfo struct {
 	Started      time.Time // session_started ts
 	FirstMessage string    // first user_message text, one line, ≤80 runes
 	Title        string    // latest title; "" when none is set
+	Kind         string    // the last opening event's kind, as ReplayState.Kind
+	Side         string    // as ReplayState.Side
 }
 
 // ListSessions returns up to limit sessions under sessionsDir whose root is
@@ -64,14 +66,19 @@ func ListSessions(sessionsDir, root string, limit int) ([]SessionInfo, error) {
 	return out, nil
 }
 
-// titledMarker is how a session_titled line spells its type; readHead
-// decodes only lines holding it once the first user message is found.
-var titledMarker = []byte(`"type":"` + EvSessionTitled + `"`)
+// titledMarker and resumedMarker are how session_titled and session_resumed
+// lines spell their type; readHead decodes only lines holding one once the
+// first user message is found.
+var (
+	titledMarker  = []byte(`"type":"` + EvSessionTitled + `"`)
+	resumedMarker = []byte(`"type":"` + EvSessionResumed + `"`)
+)
 
-// readHead reads a session file's start, first user_message and latest
-// title. A title can be set at any point, so the whole file is scanned, but
-// past the first user message only title lines are decoded. ok is false when
-// the file has no session_started or no user message.
+// readHead reads a session file's start, first user_message, latest title
+// and last opening kind. A title or a resume can come at any point, so the
+// whole file is scanned, but past the first user message only title and
+// resume lines are decoded. ok is false when the file has no
+// session_started or no user message.
 func readHead(path string) (info SessionInfo, root string, ok bool) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -88,7 +95,7 @@ func readHead(path string) (info SessionInfo, root string, ok bool) {
 		if over {
 			continue // oversized line: not a head event
 		}
-		if ok && !bytes.Contains(line, titledMarker) {
+		if ok && !bytes.Contains(line, titledMarker) && !bytes.Contains(line, resumedMarker) {
 			continue
 		}
 		var ev replayLine
@@ -99,11 +106,15 @@ func readHead(path string) (info SessionInfo, root string, ok bool) {
 		case EvSessionStarted:
 			if !started {
 				root, info.Started, info.Title = ev.Root, ev.TS, ev.Title
+				info.Side = sideOf(ev)
 			}
 			started = true
+			info.Kind = ev.Kind
 			if n := bytes.TrimSpace(ev.Bootstrap); len(n) > 0 && string(n) != "null" {
 				bootstrap = true
 			}
+		case EvSessionResumed:
+			info.Kind = ev.Kind
 		case EvSessionTitled:
 			info.Title = ev.Title
 		case EvUserMessage:

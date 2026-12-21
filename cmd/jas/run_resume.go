@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/providers"
 	"github.com/jasonli0226/jas-agent/receipt"
 )
 
@@ -64,7 +66,7 @@ func (e *env) resolveResume(ref string) (string, error) {
 		return "", err
 	}
 	for _, i := range infos {
-		if st, err := core.Replay(i.Path); err == nil && st.Kind == runKind && st.Side == "" {
+		if i.Kind == runKind && i.Side == "" {
 			return i.Path, nil
 		}
 	}
@@ -90,10 +92,10 @@ func (e *env) checkResume(ra runArgs, id, path string) (*resumed, error) {
 	}
 	drift := resumeDrift(st, e.profHash, scenHash)
 	if drift != nil && !ra.allowDrift {
-		for _, k := range []string{"profile_hash", "scenario_hash"} {
-			if d, ok := drift[k].(map[string]any); ok {
+		for _, k := range []struct{ key, name string }{{"profile_hash", "profile"}, {"scenario_hash", "scenario"}} {
+			if d, ok := drift[k.key].(map[string]any); ok {
 				return nil, usageErr("session %s was recorded with a different %s (%s → %s); pass --allow-drift to continue anyway",
-					id, k, orNone(d["from"].(string)), orNone(d["to"].(string)))
+					id, k.name, orNone(d["from"].(string)), orNone(d["to"].(string)))
 			}
 		}
 	}
@@ -148,10 +150,27 @@ func (e *env) resumeModel(ra runArgs, st core.ReplayState) string {
 	return model
 }
 
-// resumeTitle is the session record's title for a resumed run.
+// resumeTitle is the session record's title for a resumed run. A task-less
+// resume of an unnamed run falls back to the run's original task, which is
+// what its first record was titled with.
 func resumeTitle(st core.ReplayState, prompt string) string {
 	if st.Title != "" {
 		return st.Title
 	}
-	return prompt
+	if prompt != "" {
+		return prompt
+	}
+	for _, m := range st.Messages {
+		if m.Role != providers.RoleUser {
+			continue
+		}
+		var parts []string
+		for _, b := range m.Content {
+			if b.Type == providers.BlockText {
+				parts = append(parts, b.Text)
+			}
+		}
+		return strings.Join(strings.Fields(strings.Join(parts, " ")), " ")
+	}
+	return ""
 }

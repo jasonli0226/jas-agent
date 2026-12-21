@@ -250,6 +250,26 @@ func TestEventLog_ResumeAfterEventBiggerThanTailChunk(t *testing.T) {
 	assert.Eq(t, ev["parent_id"], "e000002")
 }
 
+// A refused resume opens the log and closes it unwritten; a torn last line
+// must survive that untouched.
+func TestEventLog_OpenTornLogLeavesFileUntilAppend(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "e.jsonl")
+	l, err := OpenEventLog(path, nil, nil)
+	assert.NoErr(t, err)
+	assert.NoErr(t, l.Append(EvUsage, map[string]any{"n": 1}))
+	assert.NoErr(t, l.Close())
+	appendTo(t, path, `{"v":1,"id":"e000099","seq":99,"type":"us`)
+	before, err := os.ReadFile(path)
+	assert.NoErr(t, err)
+
+	l, err = OpenEventLog(path, nil, nil)
+	assert.NoErr(t, err)
+	assert.NoErr(t, l.Close())
+	after, err := os.ReadFile(path)
+	assert.NoErr(t, err)
+	assert.Eq(t, string(after), string(before))
+}
+
 func appendTo(t *testing.T, path, text string) {
 	t.Helper()
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)

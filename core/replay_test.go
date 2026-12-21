@@ -682,6 +682,40 @@ func TestListSessions_TitleSetAfterFirstMessage(t *testing.T) {
 	assert.Eq(t, got[0].FirstMessage, "hello")
 }
 
+// Kind follows the last opening event, as Replay's does: a run the chat
+// reopened lists as a chat session.
+func TestListSessions_KindAndSide(t *testing.T) {
+	dir, root := t.TempDir(), t.TempDir()
+	open := func(id string, start map[string]any, resumed ...map[string]any) {
+		log, err := core.OpenEventLog(filepath.Join(dir, id, "events.jsonl"), nil, nil)
+		assert.NoErr(t, err)
+		start["model"], start["root"] = "m", root
+		assert.NoErr(t, log.Append(core.EvSessionStarted, start))
+		assert.NoErr(t, log.Append(core.EvUserMessage, map[string]any{
+			"content": []map[string]any{{"type": "text", "text": "hi"}}}))
+		for _, r := range resumed {
+			assert.NoErr(t, log.Append(core.EvSessionResumed, r))
+		}
+		assert.NoErr(t, log.Close())
+	}
+	open("run", map[string]any{"kind": "run"})
+	open("rerun", map[string]any{"kind": "run"}, map[string]any{"model": "m"}, map[string]any{"model": "m", "kind": "run"})
+	open("reopened", map[string]any{"kind": "run"}, map[string]any{"model": "m"})
+	open("dream", map[string]any{"dream": map[string]any{"n": 1}})
+
+	got, err := core.ListSessions(dir, root, 0)
+	assert.NoErr(t, err)
+	kinds, sides := map[string]string{}, map[string]string{}
+	for _, i := range got {
+		kinds[i.ID], sides[i.ID] = i.Kind, i.Side
+	}
+	assert.Eq(t, kinds["run"], "run")
+	assert.Eq(t, kinds["rerun"], "run")
+	assert.Eq(t, kinds["reopened"], "")
+	assert.Eq(t, sides["dream"], "dream")
+	assert.Eq(t, sides["run"], "")
+}
+
 // Replay takes provider and base_url from the latest session_started,
 // session_resumed or model_changed that carries them (#97).
 func TestReplay_ProviderFromLatestEvent(t *testing.T) {

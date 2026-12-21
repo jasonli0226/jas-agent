@@ -169,7 +169,7 @@ type fileLog struct {
 	wg     sync.WaitGroup
 	seq    int64
 	lastID string // id of the last event written; the next event's parent
-	torn   bool   // a write failed, maybe partway; start the next event on a new line
+	torn   bool   // the file may end mid-line (failed write or crash); start the next event on a new line
 }
 
 // OpenEventLog opens (creating if needed) the JSONL log at path. tee, if
@@ -194,12 +194,12 @@ func openEventLog(path string, tee io.Writer, redact func(string) string, syncFn
 		}
 		return nil, fmt.Errorf("lock event log: %w", err)
 	}
-	seq, lastID, err := resumeState(path, f)
+	seq, lastID, torn, err := resumeState(path, f)
 	if err != nil {
 		f.Close()
 		return nil, err
 	}
-	l := &fileLog{seq: seq, lastID: lastID, f: f, w: f, tee: tee, syncFn: syncFn, ch: make(chan logReq)}
+	l := &fileLog{seq: seq, lastID: lastID, torn: torn, f: f, w: f, tee: tee, syncFn: syncFn, ch: make(chan logReq)}
 	l.wg.Add(1)
 	go l.run()
 	if redact == nil {
@@ -210,15 +210,16 @@ func openEventLog(path string, tee io.Writer, redact func(string) string, syncFn
 
 // resumeState scans an existing log for the last complete event line and
 // returns its seq and id. A trailing partial line (crash mid-write) is ignored
-// and a newline is appended so the next event starts on its own line.
-func resumeState(path string, f *os.File) (int64, string, error) {
+// and reported as torn, so the first append starts on a new line; until then
+// the file is left as it was.
+func resumeState(path string, f *os.File) (int64, string, bool, error) {
 	info, err := f.Stat()
 	if err != nil {
-		return 0, "", fmt.Errorf("read event log: %w", err)
+		return 0, "", false, fmt.Errorf("read event log: %w", err)
 	}
 	size := info.Size()
 	if size == 0 {
-		return 0, "", nil
+		return 0, "", false, nil
 	}
 	// Only the last complete event matters: read back from the end in
 	// growing chunks until one is found (or the whole file was read).
@@ -228,7 +229,7 @@ func resumeState(path string, f *os.File) (int64, string, error) {
 		start := max(size-chunk, 0)
 		data := make([]byte, size-start)
 		if _, err := f.ReadAt(data, start); err != nil && !errors.Is(err, io.EOF) {
-			return 0, "", fmt.Errorf("read event log %s: %w", path, err)
+			return 0, "", false, fmt.Errorf("read event log %s: %w", path, err)
 		}
 		lines := bytes.Split(data, []byte{'\n'})
 		if start > 0 {
@@ -239,18 +240,13 @@ func resumeState(path string, f *os.File) (int64, string, error) {
 		}
 	}
 	if id == "" { // restarting at seq 1 would reuse ids and break the parent chain
-		return 0, "", fmt.Errorf("event log %s has no complete event; refusing to append to it", path)
+		return 0, "", false, fmt.Errorf("event log %s has no complete event; refusing to append to it", path)
 	}
 	last := make([]byte, 1)
 	if _, err := f.ReadAt(last, size-1); err != nil {
-		return 0, "", fmt.Errorf("read event log %s: %w", path, err)
+		return 0, "", false, fmt.Errorf("read event log %s: %w", path, err)
 	}
-	if last[0] != '\n' {
-		if _, err := f.Write([]byte{'\n'}); err != nil {
-			return 0, "", fmt.Errorf("repair event log: %w", err)
-		}
-	}
-	return seq, id, nil
+	return seq, id, last[0] != '\n', nil
 }
 
 // resumeTailChunk is the first read size when resuming a log; it doubles
