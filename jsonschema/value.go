@@ -63,7 +63,11 @@ func equal(a, b any) bool {
 		}
 		rx, okx := toRat(x)
 		ry, oky := toRat(y)
-		return okx && oky && rx.Cmp(ry) == 0
+		if !okx || !oky {
+			// an out-of-range number still equals its own spelling, so uniqueItems sees repeats
+			return x == y
+		}
+		return rx.Cmp(ry) == 0
 	case map[string]any:
 		y, ok := b.(map[string]any)
 		if !ok || len(x) != len(y) {

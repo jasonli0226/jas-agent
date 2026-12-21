@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -118,7 +119,9 @@ func escapeToken(s string) string {
 func (c *compiler) compileNode(raw any, ptr string, isRoot bool) (*node, error) {
 	switch v := raw.(type) {
 	case bool:
-		return &node{reject: !v}, nil
+		n := &node{reject: !v}
+		c.nodes[ptr] = n
+		return n, nil
 	case map[string]any:
 		return c.compileObject(v, ptr, isRoot)
 	}
@@ -367,8 +370,26 @@ func count(raw any, ptr, kw string) (*int, error) {
 	return &n, nil
 }
 
+// Numbers past these bounds are out of range: big.Rat accepts exponents near
+// 1e6 and parses them in tens of milliseconds each, so a reply full of them
+// could stall the check far past --timeout.
+const (
+	maxNumberLen      = 1000
+	maxNumberExponent = 1000
+)
+
 func toRat(n json.Number) (*big.Rat, bool) {
-	return new(big.Rat).SetString(n.String())
+	s := n.String()
+	if len(s) > maxNumberLen {
+		return nil, false
+	}
+	if i := strings.IndexAny(s, "eE"); i >= 0 {
+		exp, err := strconv.Atoi(s[i+1:])
+		if err != nil || exp > maxNumberExponent || exp < -maxNumberExponent {
+			return nil, false
+		}
+	}
+	return new(big.Rat).SetString(s)
 }
 
 func (c *compiler) compileList(raw any, ptr, kw string) ([]*node, error) {

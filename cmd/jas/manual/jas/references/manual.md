@@ -122,12 +122,14 @@ one JSON value matching it, with no prose around it.
   (Go RE2 syntax); `minimum`, `maximum`, `exclusiveMinimum`,
   `exclusiveMaximum`, `multipleOf`; `allOf`, `anyOf`, `oneOf`, `not`; `$ref`
   to a local pointer (`#`, `#/$defs/...`, `#/definitions/...`); and the
-  annotations `$schema`, `$id`, `$comment`, `title`, `description`, `default`,
+  annotations `$schema`, root `$id`, `$comment`, `title`, `description`, `default`,
   `examples`, `deprecated`, `readOnly`, `writeOnly`. Any other keyword is
   exit 2 before the session opens, never silently ignored, as is a schema
   that does not compile.
 - **Limits.** The schema file may be at most 64 KiB and the extracted output
-  1 MiB (larger output is a mismatch).
+  1 MiB (larger output is a mismatch). A number longer than 1000 characters
+  or with an exponent beyond ±1000 is out of range: a mismatch in the output,
+  exit 2 as the value of a numeric schema keyword such as `minimum`.
 
 `jas run` has no background task tools (`task_shell` and the rest are chat only).
 

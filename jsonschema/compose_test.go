@@ -138,3 +138,13 @@ func TestCompile_PropertyErrorsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestRef_BooleanDefs(t *testing.T) {
+	s := mustCompile(t, `{"$defs":{"any":true},"$ref":"#/$defs/any"}`)
+	assert.Eq(t, len(validate(t, s, `{"a":1}`)), 0)
+	s = mustCompile(t, `{"$defs":{"never":false},"properties":{"x":{"$ref":"#/$defs/never"}}}`)
+	assert.Eq(t, len(validate(t, s, `{}`)), 0)
+	errs := validate(t, s, `{"x":1}`)
+	assert.Eq(t, len(errs), 1)
+	assert.Eq(t, errs[0].Path, "/x")
+}
