@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -26,13 +27,20 @@ type ReplayState struct {
 	// compaction's first_kept_id. A tool-results message takes the id of its
 	// first logged tool_result, or "" when replay synthesized every result.
 	MessageIDs []string
-	Model      string   // last session_started/session_resumed/model_changed model
-	BaseURL    string   // base_url of the last session_started/session_resumed/model_changed that has one
-	Provider   string   // provider of the last session_started/session_resumed/model_changed that has one
-	Root       string   // session_started.root
-	Title      string   // last session_titled title, else session_started.title
-	Profile    string   // the profile the session was last on (session_started/session_resumed profile, profile_changed to)
-	Notices    []string // e.g. "ignored unreadable line 41"
+	Model      string // last session_started/session_resumed/model_changed model
+	BaseURL    string // base_url of the last session_started/session_resumed/model_changed that has one
+	Provider   string // provider of the last session_started/session_resumed/model_changed that has one
+	Root       string // session_started.root
+	Title      string // last session_titled title, else session_started.title
+	Profile    string // the profile the session was last on (session_started/session_resumed profile, profile_changed to)
+	// ProfileHash and ScenarioHash are those of the last opening event
+	// (session_started or session_resumed), "" when it recorded none: each
+	// open records what that process loaded, so an older value never carries over.
+	ProfileHash  string
+	ScenarioHash string
+	Kind         string   // session_started.kind: "run" for jas run, "research" for a researcher, "" for the chat
+	Side         string   // "bootstrap" or "dream" when session_started marks such a session
+	Notices      []string // e.g. "ignored unreadable line 41"
 	// Interrupted lists tool calls with no logged result, which replay
 	// answered with interruptedOutput. ResumeSession logs them as results.
 	Interrupted []InterruptedCall
@@ -69,12 +77,17 @@ type replayLine struct {
 	Profile  string    `json:"profile"` // session_started, session_resumed
 	To       string    `json:"to"`      // profile_changed
 	// Bootstrap is set on session_started by jas bootstrap; such logs are not chat sessions.
-	Bootstrap json.RawMessage `json:"bootstrap"`
-	Content   []wireBlock     `json:"content"`
-	CallID    string          `json:"call_id"`
-	Status    string          `json:"status"`
-	Output    string          `json:"output"`
-	Text      string          `json:"text"`
+	Bootstrap   json.RawMessage `json:"bootstrap"`
+	Dream       json.RawMessage `json:"dream"`
+	ProfileHash string          `json:"profile_hash"`
+	Scenario    *struct {
+		Hash string `json:"hash"`
+	} `json:"scenario"`
+	Content []wireBlock `json:"content"`
+	CallID  string      `json:"call_id"`
+	Status  string      `json:"status"`
+	Output  string      `json:"output"`
+	Text    string      `json:"text"`
 	// compaction payload
 	Summary     string `json:"summary"`
 	FirstKeptID string `json:"first_kept_id"`
@@ -188,20 +201,46 @@ func (r *replayer) setProfile(name string) {
 	}
 }
 
+func (r *replayer) setHashes(ev replayLine) {
+	r.st.ProfileHash, r.st.ScenarioHash = ev.ProfileHash, ""
+	if ev.Scenario != nil {
+		r.st.ScenarioHash = ev.Scenario.Hash
+	}
+}
+
+func sideOf(ev replayLine) string {
+	switch {
+	case present(ev.Bootstrap):
+		return "bootstrap"
+	case present(ev.Dream):
+		return "dream"
+	}
+	return ""
+}
+
+// present reports whether a raw JSON field holds a value other than null.
+func present(v json.RawMessage) bool {
+	v = bytes.TrimSpace(v)
+	return len(v) > 0 && string(v) != "null"
+}
+
 func (r *replayer) apply(line int, ev replayLine) {
 	switch ev.Type {
 	case EvSessionStarted:
 		if !r.started {
-			r.st.Root, r.st.Title = ev.Root, ev.Title
+			r.st.Root, r.st.Title, r.st.Kind = ev.Root, ev.Title, ev.Kind
+			r.st.Side = sideOf(ev)
 		}
 		r.started = true
 		r.setModel(ev.Model)
 		r.setEndpoint(ev)
 		r.setProfile(ev.Profile)
+		r.setHashes(ev)
 	case EvSessionResumed:
 		r.setModel(ev.Model)
 		r.setEndpoint(ev)
 		r.setProfile(ev.Profile)
+		r.setHashes(ev)
 	case EvProfileChanged:
 		r.setProfile(ev.To)
 	case EvModelChanged:

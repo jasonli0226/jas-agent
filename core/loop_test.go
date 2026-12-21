@@ -459,3 +459,29 @@ func TestRun_CancelStillInterrupted(t *testing.T) {
 	_, err := core.Run(ctx, r.cfg)
 	assert.Eq(t, exitCode(t, err), core.ExitInterrupted)
 }
+
+func TestRun_ResumeContinuesLog(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "first"}})
+	_, err := core.Run(context.Background(), r.cfg)
+	assert.NoErr(t, err)
+	assert.NoErr(t, r.cfg.Log.Close())
+	st, err := core.Replay(r.logPath)
+	assert.NoErr(t, err)
+
+	log, err := core.OpenEventLog(r.logPath, nil, nil)
+	assert.NoErr(t, err)
+	defer log.Close()
+	prov := &fake.Provider{Turns: []fake.Turn{{Text: "done"}}}
+	c := r.cfg
+	c.Provider, c.Log, c.Prompt, c.Resume = prov, log, "more", &st
+	c.Exec.Log = log
+	sum, err := core.Run(context.Background(), c)
+	assert.NoErr(t, err)
+	assert.Eq(t, sum.Final, "done")
+	assert.Eq(t, msgSummary(prov.Requests[0].Messages), "user:do it | assistant:first | user:more")
+
+	evs := r.events(t)
+	assert.Eq(t, count(evs, "session_started"), 1)
+	assert.Eq(t, count(evs, "session_resumed"), 1)
+	assert.Eq(t, count(evs, "session_ended"), 2)
+}

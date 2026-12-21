@@ -949,3 +949,33 @@ func TestReplay_TaskDeliveredEvent(t *testing.T) {
 	assert.Eq(t, st.TaskEvents[2].Type, core.EvTaskDelivered)
 	assert.Eq(t, st.TaskEvents[2].ID, 1)
 }
+
+// writeLog writes event lines (one JSON object each) to a new log file.
+func writeLog(t *testing.T, lines ...string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	assert.NoErr(t, os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600))
+	return path
+}
+
+func TestReplay_RecordsHashesKindAndSide(t *testing.T) {
+	path := writeLog(t,
+		`{"v":1,"id":"e1","type":"session_started","ts":"2026-12-22T00:00:00Z","model":"m","kind":"run","profile_hash":"sha256:a","scenario":{"hash":"s1"},"dream":{}}`,
+		`{"v":1,"id":"e2","type":"session_resumed","ts":"2026-12-22T00:01:00Z","model":"m","profile_hash":"sha256:b","scenario":{"hash":"s1"}}`)
+	st, err := core.Replay(path)
+	assert.NoErr(t, err)
+	assert.Eq(t, st.ProfileHash, "sha256:b")
+	assert.Eq(t, st.ScenarioHash, "s1")
+	assert.Eq(t, st.Side, "dream")
+	assert.Eq(t, st.Kind, "run")
+}
+
+func TestReplay_ResumeWithoutHashesClearsThem(t *testing.T) {
+	path := writeLog(t,
+		`{"v":1,"id":"e1","type":"session_started","ts":"2026-12-22T00:00:00Z","model":"m","profile_hash":"sha256:a","scenario":{"hash":"s1"}}`,
+		`{"v":1,"id":"e2","type":"session_resumed","ts":"2026-12-22T00:01:00Z","model":"m"}`)
+	st, err := core.Replay(path)
+	assert.NoErr(t, err)
+	assert.Eq(t, st.ProfileHash, "")
+	assert.Eq(t, st.ScenarioHash, "")
+}

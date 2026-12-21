@@ -65,6 +65,9 @@ type RunConfig struct {
 	Check func(ctx context.Context, round int, final string) CheckOutcome
 	// CheckCmd names the check in the ExitUnmet reason.
 	CheckCmd string
+	// Resume continues this replayed conversation with ResumeSession; Log
+	// must then be the reopened log of the same file.
+	Resume *ReplayState
 }
 
 // CheckOutcome is what RunConfig.Check reports for one round.
@@ -87,10 +90,17 @@ type Summary struct {
 // Run drives one prompt through a fresh Session: session_started, one Send,
 // session_ended. It returns an *ExitError for any non-zero exit code.
 func Run(ctx context.Context, c RunConfig) (Summary, error) {
-	sess, err := NewSession(SessionConfig{
+	sc := SessionConfig{
 		Provider: c.Provider, Model: c.Model, System: c.System, Exec: c.Exec,
 		Log: c.Log, UI: c.UI, MaxTurns: c.MaxTurns, Budget: c.Budget, Meta: c.SessionMeta, MaxOutput: c.MaxOutput, ReasoningEffort: c.ReasoningEffort, Tokens: c.Tokens, Compact: c.Compact, WrapUp: c.WrapUp, Timeout: c.Timeout, LoopStop: c.LoopStop,
-	})
+	}
+	var sess *Session
+	var err error
+	if c.Resume != nil {
+		sess, err = ResumeSession(sc, *c.Resume)
+	} else {
+		sess, err = NewSession(sc)
+	}
 	if err != nil {
 		return Summary{}, err
 	}
