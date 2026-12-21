@@ -39,6 +39,9 @@ type runArgs struct {
 	wrapUp    bool          // --wrap-up: ask for a final answer at the turn or token cap
 	noCheck   bool          // --no-check: skip the scenario's end-of-run check
 	readOnly  bool          // --read-only: no write, edit, shell or project tool
+
+	outputSchema string // --output-schema: JSON Schema file the final reply must match
+	output       string // -o/--output: file that receives the validated JSON
 }
 
 const readOnlyNote = "This run is read-only: you have no tools that write files or run commands. Report findings and proposed changes instead of making them."
@@ -56,6 +59,10 @@ func runCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	if err := e.invalidScenario(); err != nil { // before the log opens: an invalid file is a usage error
+		return err
+	}
+	outSpec, err := loadOutputSpec(ra.outputSchema, ra.output)
+	if err != nil { // before the log opens: a bad schema or -o is a usage error
 		return err
 	}
 	prompt, err := e.runPrompt(ra.prompt) // before the log opens: an unknown skill is a usage error
@@ -128,6 +135,9 @@ func runCmd(ctx context.Context, args []string) error {
 	if e.scenario != nil && e.scenario.Check != "" && !ra.noCheck && !ra.readOnly {
 		check = runCheckHook(e, log, trackChanges(exec, e.root))
 	}
+	if outSpec != nil {
+		check = composeChecks(check, outputCheckHook(outSpec, log, red.Redact, os.Stderr), outSpec, scenarioCheck(e), red.Redact)
+	}
 	e.warnUnknownWindow(e.cfg.Model)
 	meta := e.sessionMeta(e.cfg.Model)
 	withSessionID(meta, path)
@@ -145,6 +155,9 @@ func runCmd(ctx context.Context, args []string) error {
 		meta["read_only"] = true
 		system = core.BuildSystem(system, readOnlyNote)
 	}
+	if outSpec != nil {
+		system = core.BuildSystem(system, outSpec.systemNote())
+	}
 	_, err = core.Run(ctx, core.RunConfig{
 		Provider: e.provider,
 		Model:    e.cfg.Model, Prompt: prompt, System: system,
@@ -161,7 +174,7 @@ func runCmd(ctx context.Context, args []string) error {
 }
 
 // runOnlyFlags are jas run flags that are not stored settings.
-var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true}
+var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true, "output-schema": true, "output": true, "o": true}
 
 // tools is the run's toolset: the scenario toolset, or with --read-only only
 // the read-only and opted-in web tools.
@@ -238,6 +251,9 @@ func parseRun(args []string) (runArgs, error) {
 	fs.BoolVar(&ra.wrapUp, "wrap-up", false, "at the turn or token cap, ask for a final answer instead of stopping without one")
 	fs.BoolVar(&ra.noCheck, "no-check", false, "skip the end-of-run check from .jas/scenario.yaml")
 	fs.BoolVar(&ra.readOnly, "read-only", false, "register only read, ls and grep (plus web tools when on): no write, edit, shell or project tool")
+	fs.StringVar(&ra.outputSchema, "output-schema", "", "JSON Schema file the final reply must match (one repair turn, else exit 6)")
+	fs.StringVar(&ra.output, "output", "", "write the validated JSON to this file")
+	fs.StringVar(&ra.output, "o", "", "shorthand for --output")
 	for _, k := range settings.Keys {
 		if k.Flag {
 			fs.String(strings.ReplaceAll(k.Name, "_", "-"), "", k.Name+" (overrides "+k.EnvName()+" and stored config)")

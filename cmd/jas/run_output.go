@@ -265,3 +265,48 @@ func (o *outputSpec) writePending() error {
 	}
 	return nil
 }
+
+// composeChecks joins the scenario check and the schema check into one
+// RunConfig.Check: one fix message and one exit-6 reason for both. The -o
+// file is written only when every check of the round passed, so a scenario
+// failure never leaves output beside a failing run. Without a scenario check
+// the schema check is wrapped alone, for the write.
+func composeChecks(scenario, output func(context.Context, int, string) core.CheckOutcome, o *outputSpec, scenarioCmd string, redact func(string) string) func(context.Context, int, string) core.CheckOutcome {
+	if output == nil {
+		return scenario
+	}
+	return func(ctx context.Context, round int, final string) core.CheckOutcome {
+		var fixes, reasons []string
+		failed := false
+		if scenario != nil {
+			if r := scenario(ctx, round, final); r.Failed || r.Abort != "" {
+				if r.Abort != "" {
+					return r
+				}
+				failed = true
+				fixes = append(fixes, r.Fix)
+				reason := r.Reason
+				if reason == "" {
+					reason = "check failed after the fix round: " + scenarioCmd
+				}
+				reasons = append(reasons, reason)
+			}
+		}
+		r := output(ctx, round, final)
+		if r.Abort != "" {
+			return r
+		}
+		if r.Failed {
+			failed = true
+			fixes = append(fixes, r.Fix)
+			reasons = append(reasons, r.Reason)
+		}
+		if failed {
+			return core.CheckOutcome{Fix: strings.Join(fixes, "\n\n"), Failed: true, Reason: strings.Join(reasons, "; ")}
+		}
+		if err := o.writePending(); err != nil {
+			return core.CheckOutcome{Abort: o.writeAbort(err, redact)}
+		}
+		return core.CheckOutcome{}
+	}
+}

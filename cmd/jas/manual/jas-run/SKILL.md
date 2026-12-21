@@ -46,6 +46,8 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   that was already modified or untracked), jas runs it after the final answer,
   gives the model one fix round on failure, and exits 6 if it still
   fails. `--no-check` skips it.
+  `--output-schema FILE` makes the final reply validated JSON (one repair
+  turn, then exit 6); `-o FILE` writes it.
 - `--approve <level>` sets what prompts before running (`never`
   default, `shell`, `mutating`). In a headless run a prompt cannot be
   answered, so prefer `never` and rely on the deny floor, or expect
