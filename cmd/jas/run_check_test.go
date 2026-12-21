@@ -234,9 +234,16 @@ func TestCheckFailedNotice_Status(t *testing.T) {
 	assert.Contains(t, checkFailedNotice("make test", core.CheckResult{ExitCode: -1}, same), "(could not run)")
 }
 
-type memLog struct{ types []string }
+type memLog struct {
+	types    []string
+	payloads []any
+}
 
-func (l *memLog) Append(typ string, _ any) error { l.types = append(l.types, typ); return nil }
+func (l *memLog) Append(typ string, d any) error {
+	l.types = append(l.types, typ)
+	l.payloads = append(l.payloads, d)
+	return nil
+}
 func (l *memLog) AppendID(typ string, d any) (string, error) {
 	return "", l.Append(typ, d)
 }

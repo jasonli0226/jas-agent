@@ -1,0 +1,249 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/jsonschema"
+)
+
+const (
+	maxSchemaBytes  = 64 << 10
+	maxOutputBytes  = 1 << 20 // keeps output_checked far below the event log's line limit
+	maxOutputErrors = 20
+)
+
+// outputSpec is the compiled --output-schema and the optional -o target.
+type outputSpec struct {
+	schema *jsonschema.Schema
+	text   string // schema file text, for the system prompt
+	hash   string // sha256 hex of the file bytes
+	out    string // -o path, "" when none
+}
+
+// loadOutputSpec validates both flags before the event log opens; every
+// failure is a usage error. It returns nil when neither flag is set.
+func loadOutputSpec(schemaPath, outPath string) (*outputSpec, error) {
+	if schemaPath == "" {
+		if outPath != "" {
+			return nil, usageErr("-o requires --output-schema")
+		}
+		return nil, nil
+	}
+	data, err := os.ReadFile(schemaPath)
+	if err != nil {
+		return nil, usageErr("--output-schema: %v", err)
+	}
+	if len(data) > maxSchemaBytes {
+		return nil, usageErr("--output-schema: %s is larger than %d bytes", schemaPath, maxSchemaBytes)
+	}
+	schema, err := jsonschema.Compile(data)
+	if err != nil {
+		return nil, usageErr("--output-schema %s: %v", schemaPath, err)
+	}
+	if outPath != "" {
+		fi, err := os.Stat(filepath.Dir(outPath))
+		if err != nil {
+			return nil, usageErr("-o %s: %v", outPath, err)
+		}
+		if !fi.IsDir() {
+			return nil, usageErr("-o %s: %s is not a directory", outPath, filepath.Dir(outPath))
+		}
+	}
+	sum := sha256.Sum256(data)
+	return &outputSpec{schema: schema, text: string(data), hash: hex.EncodeToString(sum[:]), out: outPath}, nil
+}
+
+// systemNote is the system-prompt section that tells the model the answer shape.
+func (o *outputSpec) systemNote() string {
+	return "Your final reply must be a single JSON value that matches the JSON Schema below, " +
+		"with no prose before or after it.\n\n" + o.text
+}
+
+// extractJSON returns the JSON text of the final reply: the whole text, or
+// the body of the one fenced code block.
+func extractJSON(final string) (string, error) {
+	text := strings.TrimSpace(final)
+	if len(text) <= maxOutputBytes {
+		if _, err := jsonschema.Decode([]byte(text)); err == nil {
+			return text, nil
+		}
+	}
+	blocks := codeBlocks(text)
+	switch {
+	case len(blocks) == 0:
+		if len(text) > maxOutputBytes {
+			return "", errors.New("output too large")
+		}
+		return "", errors.New("final reply is not JSON")
+	case len(blocks) > 1:
+		return "", fmt.Errorf("found %d code blocks, expected one", len(blocks))
+	}
+	body := strings.TrimSpace(blocks[0])
+	if len(body) > maxOutputBytes {
+		return "", errors.New("output too large")
+	}
+	if _, err := jsonschema.Decode([]byte(body)); err != nil {
+		return "", fmt.Errorf("code block is not valid JSON: %v", err)
+	}
+	return body, nil
+}
+
+// codeBlocks returns the bodies of the fenced blocks in text. A fence is a
+// line starting with three backticks; an unclosed block runs to the end.
+func codeBlocks(text string) []string {
+	var blocks []string
+	var cur []string
+	open := false
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			if open {
+				blocks = append(blocks, strings.Join(cur, "\n"))
+				cur = nil
+			}
+			open = !open
+			continue
+		}
+		if open {
+			cur = append(cur, line)
+		}
+	}
+	if open {
+		blocks = append(blocks, strings.Join(cur, "\n"))
+	}
+	return blocks
+}
+
+type outputErrors struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
+type outputChecked struct {
+	Round            int            `json:"round"`
+	Valid            bool           `json:"valid"`
+	Errors           []outputErrors `json:"errors,omitempty"`
+	StructuredOutput any            `json:"structured_output,omitempty"`
+	SchemaHash       string         `json:"schema_hash"`
+}
+
+// outputCheckHook is the schema half of RunConfig.Check. The value is
+// redacted before it is validated, logged and written, so the -o file always
+// matches the schema and never holds a secret; the redactor never sees the
+// serialized text, where a multi-line rule could swallow the JSON syntax.
+func outputCheckHook(o *outputSpec, log core.EventLog, redact func(string) string, stderr io.Writer) func(ctx context.Context, round int, final string) core.CheckOutcome {
+	return func(_ context.Context, round int, final string) core.CheckOutcome {
+		ev := outputChecked{Round: round, SchemaHash: o.hash}
+		var errs []string
+		var value any
+		redacted := false
+		text, err := extractJSON(final)
+		if err == nil {
+			value, err = jsonschema.Decode([]byte(text))
+		}
+		if err != nil {
+			errs = []string{err.Error()}
+			ev.Errors = []outputErrors{{Path: "(root)", Message: err.Error()}}
+		} else {
+			before, _ := json.Marshal(value)
+			value = core.RedactValue(value, redact)
+			after, _ := json.Marshal(value)
+			redacted = !bytes.Equal(before, after)
+			verrs := o.schema.Validate(value)
+			for _, e := range verrs {
+				errs = append(errs, e.String())
+			}
+			if len(verrs) > maxOutputErrors {
+				verrs = verrs[:maxOutputErrors]
+			}
+			for _, e := range verrs {
+				ev.Errors = append(ev.Errors, outputErrors{Path: e.Path, Message: e.Message})
+			}
+			if len(errs) == 0 {
+				ev.Valid = true
+				ev.StructuredOutput = value
+			}
+		}
+		if lerr := log.Append(core.EvOutputChecked, ev); lerr != nil {
+			fmt.Fprintln(stderr, core.Sanitize(redact("jas: output_checked: "+lerr.Error())))
+		}
+		if ev.Valid {
+			if err := o.write(encodeOutput(value)); err != nil {
+				return core.CheckOutcome{Abort: core.SanitizeLine(redact(fmt.Sprintf("could not write -o %s: %v", o.out, err)))}
+			}
+			return core.CheckOutcome{}
+		}
+		if round == 1 {
+			fmt.Fprintln(stderr, core.SanitizeLine(redact(fmt.Sprintf(
+				"jas: output did not match --output-schema (%d %s); one fix round if turns remain",
+				len(errs), plural(len(errs))))))
+		}
+		return core.CheckOutcome{
+			Fix:    outputFixMessage(errs, redacted),
+			Failed: true,
+			Reason: "output did not match --output-schema: " + errs[0],
+		}
+	}
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return "error"
+	}
+	return "errors"
+}
+
+// encodeOutput is the compact JSON encoding of a validated value, newline-terminated.
+func encodeOutput(v any) []byte {
+	b, _ := json.Marshal(v)
+	return append(b, '\n')
+}
+
+func outputFixMessage(errs []string, redacted bool) string {
+	var b strings.Builder
+	b.WriteString("The final reply did not match the --output-schema:\n")
+	for i, e := range errs {
+		if i == maxOutputErrors {
+			fmt.Fprintf(&b, "- and %d more\n", len(errs)-maxOutputErrors)
+			break
+		}
+		b.WriteString("- " + e + "\n")
+	}
+	if redacted {
+		b.WriteString("A value in the reply was redacted because it looked like a secret; the output must not contain secrets.\n")
+	}
+	b.WriteString("Please reply with only the JSON value, no prose before or after it.")
+	return b.String()
+}
+
+// write replaces o.out atomically, so a failed run never leaves a partial file.
+func (o *outputSpec) write(data []byte) error {
+	if o.out == "" {
+		return nil
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(o.out), ".jas-output-*")
+	if err != nil {
+		return err
+	}
+	_, werr := tmp.Write(data)
+	cerr := tmp.Close()
+	if err := errors.Join(werr, cerr); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	if err := os.Rename(tmp.Name(), o.out); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	return nil
+}
