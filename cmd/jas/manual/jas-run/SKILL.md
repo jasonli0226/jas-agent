@@ -46,8 +46,21 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   that was already modified or untracked), jas runs it after the final answer,
   gives the model one fix round on failure, and exits 6 if it still
   fails. `--no-check` skips it.
-  `--output-schema FILE` makes the final reply validated JSON (one repair
-  turn, then exit 6); `-o FILE` writes it.
+- `--output-schema FILE` makes the final reply one JSON value matching a
+  JSON Schema file. jas puts the schema in the system prompt, takes the
+  reply (or its one ```json block), validates it, and gives the model one
+  repair turn on a mismatch; a second mismatch exits 6 (output did not
+  match). A run that ended otherwise keeps its own exit code. `--no-check`
+  does not skip it; `--read-only` still repairs. `-o FILE` (`--output`)
+  writes the validated JSON (compact, secrets redacted) atomically, only on
+  a run that exits 0; on any other exit the file is not created or
+  changed. Keywords: `type`, `enum`, `const`, `properties`, `required`,
+  `additionalProperties`, `minProperties`, `maxProperties`, `items`,
+  `minItems`, `maxItems`, `uniqueItems`, `minLength`, `maxLength`,
+  `pattern` (RE2), `minimum`, `maximum`, `exclusiveMinimum`,
+  `exclusiveMaximum`, `multipleOf`, `allOf`, `anyOf`, `oneOf`, `not`,
+  local `$ref`, and annotations; any other keyword exits 2. Schema file
+  max 64 KiB.
 - `--approve <level>` sets what prompts before running (`never`
   default, `shell`, `mutating`). In a headless run a prompt cannot be
   answered, so prefer `never` and rely on the deny floor, or expect
@@ -92,12 +105,17 @@ The exit code is the contract:
 | 3 | context full |
 | 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same failing call with the same error 5 times, or 6 denied calls in a row (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
-| 6 | the scenario's check, run by jas, failed after the fix round |
+| 6 | a check run by jas failed after one fix round: the scenario's `check`, or the reply did not match `--output-schema` |
 | 7 | budget exceeded: `--max-tokens` / `--timeout` |
 | 8 | retired (jas no longer exits 8) |
 | 9 | the final reply was cut off at `max_output_tokens` |
 | 130 | interrupted (Ctrl+C / SIGTERM / SIGHUP) |
 
+- Structured result: write a schema file, then
+  `jas run --trust-project --output-schema s.json -o out.json "task"`.
+  Branch on the exit code (0 answered and `out.json` written, 6 the output
+  did not match after one repair, others as above), then read the value
+  with `jq '.field' out.json`.
 - Exit 0 does not mean the task succeeded; it means the agent answered.
   Read the answer and the log's tool activity before believing it.
 - The full event log is at `~/.jas/sessions/<id>/events.jsonl` (`JAS_HOME`

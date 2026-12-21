@@ -36,7 +36,7 @@ default, a provider named like a vendor such as `qwen` takes `qwen/…` refs and
 jas warns, so write `openrouter/qwen/…` to stay on OpenRouter), `--provider`, `--base-url`,
 `--approve <level>`, `--profile`, `--max-turns`, `--max-output-tokens`,
 `--trust-project`; `jas run` adds `--json`, `--max-tokens`, `--timeout`,
-`--compact`, `--wrap-up`, `--no-check` and `--read-only`. `JAS_*` env vars override
+`--compact`, `--wrap-up`, `--no-check`, `--read-only`, `--output-schema` and `-o`. `JAS_*` env vars override
 stored config; `JAS_HOME` moves `~/.jas`.
 
 ## Chat

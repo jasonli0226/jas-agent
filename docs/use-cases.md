@@ -405,6 +405,33 @@ line, so CI can fail on it:
     ! grep -q '^AUDIT: FAIL' audit.md
 ```
 
+To gate on a field instead of a line of text, give the run a schema and read
+the written file with `jq`. With `audit-schema.json` holding
+
+```json
+{
+  "type": "object",
+  "required": ["verdict", "findings"],
+  "properties": {
+    "verdict": {"enum": ["pass", "fail"]},
+    "findings": {"type": "array", "items": {"type": "string"}}
+  }
+}
+```
+
+the job becomes
+
+```yaml
+- run: |
+    jas run --read-only --trust-project --timeout 20m \
+      --output-schema audit-schema.json -o audit.json \
+      "security audit of this repository; scanner report in osv.json"
+    jq -e '.verdict == "pass"' audit.json
+```
+
+A reply that does not match after one repair turn exits 6 and writes no
+`audit.json`, so the step fails either way.
+
 `--read-only` is not a sandbox and not offline: with web tools on, a fetch can
 carry repository text out, so leave them off for a local-only review.
 The same flag gives a pull-request review job. Write the diff to a file,

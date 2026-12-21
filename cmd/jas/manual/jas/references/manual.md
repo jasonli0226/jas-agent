@@ -84,10 +84,50 @@ name exits 2 before the session opens.
 | `--wrap-up` | at the turn cap (`max_turns`) or `--max-tokens`, send one last request asking for the final answer, instead of stopping without one; an answer exits 0. That request keeps the tools and leaves `tool_choice` unset, so it reuses the prompt cache, and an elision pass that would come just before a turn-cap or `stuck` wrap-up is skipped while the history fills at most half the window, since it would rewrite the cached prompt; if the reply calls tools anyway, jas discards it and sends the request once more with `tool_choice: none` (`wrap_up` with `forced`). Tool calls that still come back are not run, and the run exits 4 or 7 at the cap as it would have. The token wrap-up starts early, when the room left after the next request would drop below one output cap (`max_output_tokens`, or 32000 when none is set), so the answer gets a full output cap; it needs room for 1000 output tokens, else exit 7 as usual. With `--timeout`, the run also sends the wrap-up once the time left drops below its time reserve (10% of `--timeout`, at least 30s), so the deadline cuts off the answer itself, not work the answer depends on; a wrap-up reply that overruns is still cut off, exiting 7 (reason `timeout`). A token wrap-up reply cut off at its output cap exits 7 (reason `tokens`), not 9 |
 | `--no-check` | skip the end-of-run `check` from a trusted `.jas/scenario.yaml`. Without it, a run that changed files (a `write` or `edit`, or in a git repo any change to the work tree: status, diff or an untracked file) runs `check` after the final answer; a failure goes back to the model for one fix round in the same session (within the turns, tokens and time left), with `jas: check failed: <cmd> (exit N); one fix round if turns remain` on stderr, and a second failure exits 6 |
 | `--read-only` | register only `read`, `ls` and `grep` (plus `web_fetch` and `web_search` when `web_tools` is on), for an audit or review that must not change the repository: no `write`, `edit` or `shell`, and no scenario `project` tool, whose commands can write (stderr says so when a trusted scenario names tools). The scenario `check` is skipped, as with `--no-check`. The system prompt tells the model the run is read-only, and `session_started` records `read_only: true`. Approvals and trust are unchanged. It is not a sandbox, since the model cannot start a process at all, and not offline: with `web_tools` on, the web tools can send repository text out, so leave it off for a local-only job |
-| `--output-schema FILE` | the final reply must be one JSON value matching this JSON Schema file (stdlib validator: types, enums, required, nested objects and arrays, `$ref` to local `#/$defs`, and composition keywords). The schema goes into the system prompt; after the final answer the JSON is extracted (the whole reply, or the one fenced block) and validated, and a mismatch goes back to the model for one repair turn in the same session. Each check logs `output_checked` (`valid`, `errors`, `structured_output`, `schema_hash`). A second mismatch exits 6. Composes with the scenario `check`: one fix message covers both. An invalid or unreadable schema is exit 2 before any log is written |
+| `--output-schema FILE` | the final reply must be one JSON value matching this JSON Schema file (stdlib validator: types, enums, required, nested objects and arrays, `$ref` to local `#/$defs`, and composition keywords). The schema goes into the system prompt; after the final answer the JSON is extracted (the whole reply, or the one fenced block) and validated, and a mismatch goes back to the model for one repair turn in the same session. Each check logs `output_checked` (`valid`, `errors`, `structured_output`, `schema_hash`). A second mismatch exits 6. Composes with the scenario `check`: one fix message covers both. An invalid or unreadable schema is exit 2 before any log is written. Details: [Structured output](#structured-output---output-schema) |
 | `-o FILE`, `--output FILE` | with `--output-schema`, write the validated JSON (compact, newline-terminated, secrets redacted) to FILE atomically, only when the run's checks all pass; before `session_ended`. An existing file is left untouched on failure. Requires `--output-schema` and an existing parent directory (else exit 2) |
 
 `jas run` prints diffs only on a terminal.
+
+#### Structured output (`--output-schema`)
+
+`--output-schema FILE` is for a caller that parses the answer. jas appends the
+schema text to the system prompt and tells the model its final reply must be
+one JSON value matching it, with no prose around it.
+
+- **Extraction.** After a run that ended with exit 0, the final reply is
+  trimmed and read as JSON: the whole reply, or else exactly one
+  ` ```json ` or bare ` ``` ` block. Prose around a lone value, several
+  blocks, or a body that is not JSON count as a mismatch.
+- **Repair.** A mismatch (up to 20 errors, each a JSON pointer and a message)
+  goes back to the model once, in the same session and within the turns left,
+  asking for only the JSON value. A second mismatch exits 6. A run that ended
+  another way (turn, token or time cap, approval exit, failure) keeps its exit
+  code and skips validation.
+- **`--no-check` and `--read-only`.** `--no-check` skips only the scenario
+  `check`, not the schema; omit `--output-schema` to skip it. Under
+  `--read-only` the schema still runs and still gets its repair turn.
+- **Redaction.** Secrets in string values are redacted before validation, so
+  what is logged and written is what was validated. Object keys are not
+  redacted, only string values.
+- **`-o FILE`.** Written only when every check of the run passed, as compact
+  JSON plus a newline, mode 0644, through a temp file and rename in the same
+  directory. A run that exits non-zero never writes it, and an existing file
+  stays untouched. A write failure exits 1. Without `-o`, stdout is unchanged;
+  the value is also in the event log (`output_checked`) and the
+  [receipt](#jas-receipt).
+- **Supported keywords.** `type`, `enum`, `const`; `properties`, `required`,
+  `additionalProperties`, `minProperties`, `maxProperties`; `items`,
+  `minItems`, `maxItems`, `uniqueItems`; `minLength`, `maxLength`, `pattern`
+  (Go RE2 syntax); `minimum`, `maximum`, `exclusiveMinimum`,
+  `exclusiveMaximum`, `multipleOf`; `allOf`, `anyOf`, `oneOf`, `not`; `$ref`
+  to a local pointer (`#`, `#/$defs/...`, `#/definitions/...`); and the
+  annotations `$schema`, `$id`, `$comment`, `title`, `description`, `default`,
+  `examples`, `deprecated`, `readOnly`, `writeOnly`. Any other keyword is
+  exit 2 before the session opens, never silently ignored, as is a schema
+  that does not compile.
+- **Limits.** The schema file may be at most 64 KiB and the extracted output
+  1 MiB (larger output is a mismatch).
 
 `jas run` has no background task tools (`task_shell` and the rest are chat only).
 
