@@ -112,29 +112,31 @@ func untrackedPaths(status []byte) []string {
 }
 
 // runCheckHook is jas run's RunConfig.Check: round 1 runs the scenario's
-// check only when changed reports a change; each run is logged as
-// check_ran with its round. A failure returns the fix-round message; a
-// round-1 failure also says so on stderr (both modes: --json readers take
-// stdout only).
-func runCheckHook(e *env, log core.EventLog, changed func() bool) func(ctx context.Context, round int) (string, bool) {
+// check only when changed reports a change, and round 2 only when round 1
+// ran or something changed since; each run is logged as check_ran with its
+// round. A failure returns the fix-round message; a round-1 failure also
+// says so on stderr (both modes: --json readers take stdout only).
+func runCheckHook(e *env, log core.EventLog, changed func() bool) func(ctx context.Context, round int, final string) core.CheckOutcome {
 	spec := core.CheckSpec{
 		Cmd: e.scenario.Check, Dir: e.root, Env: tools.ShellEnv(e.policy.Env), Timeout: scenario.DefaultTimeout,
 	}
-	return func(ctx context.Context, round int) (string, bool) {
-		if round == 1 && !changed() {
-			return "", false
+	ran := false
+	return func(ctx context.Context, round int, _ string) core.CheckOutcome {
+		if (round == 1 || !ran) && !changed() {
+			return core.CheckOutcome{}
 		}
+		ran = true
 		r := core.RunCheck(ctx, spec, tools.RunShell)
 		if err := core.LogCheckRound(log, spec, r, e.red.Redact, round); err != nil {
 			fmt.Fprintln(os.Stderr, core.Sanitize(e.red.Redact("jas: check_ran: "+err.Error())))
 		}
 		if r.ExitCode == 0 {
-			return "", false
+			return core.CheckOutcome{}
 		}
 		if round == 1 && ctx.Err() == nil {
 			fmt.Fprintln(os.Stderr, checkFailedNotice(spec.Cmd, r, e.red.Redact))
 		}
-		return core.CheckFixMessage(spec.Cmd, r, e.red.Redact), true
+		return core.CheckOutcome{Fix: core.CheckFixMessage(spec.Cmd, r, e.red.Redact), Failed: true}
 	}
 }
 

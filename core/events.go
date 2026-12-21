@@ -30,6 +30,7 @@ const (
 	EvSessionResumed   = "session_resumed"
 	EvBudgetStop       = "budget_stop"
 	EvCheckRan         = "check_ran"
+	EvOutputChecked    = "output_checked" // jas run --output-schema validated the final reply
 	EvModelChanged     = "model_changed"
 	EvCompaction       = "compaction"
 	EvSessionTitled    = "session_titled"
@@ -412,6 +413,10 @@ func redactPayload(data any, redact func(string) string) (any, error) {
 	}
 	return walkRedact(v, redact), nil
 }
+
+// RedactValue applies redact to every string in a decoded JSON value, as the
+// event log does for payloads. It rewrites v in place.
+func RedactValue(v any, redact func(string) string) any { return walkRedact(v, redact) }
 
 func walkRedact(v any, redact func(string) string) any {
 	switch x := v.(type) {

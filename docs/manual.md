@@ -1800,6 +1800,7 @@ one bumps `v`.
 | `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens` \| `stuck`), max_tokens, forced (`true` on the retry with `tool_choice: none` after a wrap-up reply called tools): `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, once `--timeout` leaves less than its time reserve, or when the loop stop ends the message (exit 4); a cut-off `tokens` reply ends at the token cap (exit 7) |
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |
 | `protect_denied` | call_id, tool, path, rule (a write or edit refused on a scenario-protected path, before the gate) |
+| `output_checked` | round (1, or 2 after the fix round), valid, schema_hash (sha256 of the `--output-schema` file); errors (path, message) when invalid, output (the validated JSON value) when valid |
 | `edit_check_ran` | path, cmd, exit_code, duration_ms, rolled_back, output tail (a scenario edit_check after a write or edit; a failure rolls the file back) |
 | `session_ended` | status, exit_code, turns, prompt_tokens, completion_tokens, cached_tokens; cache_write_tokens and reasoning_tokens when the provider reported any; reason on non-zero exits |
 

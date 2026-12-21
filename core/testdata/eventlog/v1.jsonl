@@ -36,3 +36,4 @@
 {"v":1,"id":"e000036","parent_id":"e000035","seq":36,"ts":"2026-11-13T08:17:30Z","type":"task_finished","task_id":1,"kind":"shell","state":"done","exit_code":0,"duration_ms":30000,"result":"task 1 done (exit 0)"}
 {"v":1,"id":"e000037","parent_id":"e000036","seq":37,"ts":"2026-11-13T08:17:31Z","type":"task_delivered","task_id":1,"via":"inject"}
 {"v":1,"id":"e000038","parent_id":"e000037","seq":38,"ts":"2026-11-13T08:18:00Z","type":"bootstrap_result","types":["cli"],"stacks":["go"],"fields":["check"],"path":".jas/scenario.yaml","wrote_draft_file":true,"dry_run":false,"llm_used":false,"fallback_reason":"","model_added":0,"agents_md":"none"}
+{"v":1,"id":"e000039","parent_id":"e000038","seq":39,"ts":"2026-11-13T08:19:00Z","type":"output_checked","round":1,"valid":true,"output":{"ok":true},"schema_hash":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}

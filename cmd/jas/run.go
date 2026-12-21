@@ -122,7 +122,7 @@ func runCmd(ctx context.Context, args []string) error {
 	if rec != nil {
 		exec.Touched = touchHook(rec, e.root)
 	}
-	var check func(context.Context, int) (string, bool)
+	var check func(context.Context, int, string) core.CheckOutcome
 	// Under --read-only the check is skipped: it may write, and a fix round
 	// would have no tools to fix with.
 	if e.scenario != nil && e.scenario.Check != "" && !ra.noCheck && !ra.readOnly {

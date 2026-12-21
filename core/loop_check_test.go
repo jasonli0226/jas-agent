@@ -18,14 +18,21 @@ type checkScript struct {
 	fails  []bool
 	fix    string
 	rounds []int
+	finals []string
+	reason string // set on a failing outcome
+	abort  string // set on a failing outcome
 }
 
-func (c *checkScript) check(_ context.Context, round int) (string, bool) {
+func (c *checkScript) check(_ context.Context, round int, final string) core.CheckOutcome {
 	c.rounds = append(c.rounds, round)
+	c.finals = append(c.finals, final)
 	if round > len(c.fails) {
-		return "", false
+		return core.CheckOutcome{}
 	}
-	return c.fix, c.fails[round-1]
+	if !c.fails[round-1] {
+		return core.CheckOutcome{}
+	}
+	return core.CheckOutcome{Fix: c.fix, Failed: true, Reason: c.reason, Abort: c.abort}
 }
 
 // lastUserText is the text of the last plain user message in req.
@@ -161,10 +168,10 @@ func TestLogCheckRound(t *testing.T) {
 
 // cancelCheck fails round 1 after cancelling the run's context, as Ctrl-C
 // or --timeout during the check does.
-func cancelCheck(cancel context.CancelFunc, c *checkScript) func(context.Context, int) (string, bool) {
-	return func(ctx context.Context, round int) (string, bool) {
+func cancelCheck(cancel context.CancelFunc, c *checkScript) func(context.Context, int, string) core.CheckOutcome {
+	return func(ctx context.Context, round int, final string) core.CheckOutcome {
 		cancel()
-		return c.check(ctx, round)
+		return c.check(ctx, round, final)
 	}
 }
 
@@ -225,10 +232,10 @@ func TestRun_CheckTimedOut(t *testing.T) {
 	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "never"}})
 	ctx := newExpiringCtx()
 	c := &checkScript{fails: []bool{true}, fix: "F"}
-	r.cfg.Check = func(runCtx context.Context, round int) (string, bool) {
+	r.cfg.Check = func(runCtx context.Context, round int, final string) core.CheckOutcome {
 		ctx.expire()
 		<-runCtx.Done()
-		return c.check(runCtx, round)
+		return c.check(runCtx, round, final)
 	}
 	_, err := core.Run(ctx, r.cfg)
 	assert.Eq(t, exitCode(t, err), core.ExitBudget)
@@ -236,4 +243,75 @@ func TestRun_CheckTimedOut(t *testing.T) {
 	evs := r.events(t)
 	assert.Eq(t, count(evs, "user_message"), 1) // the fix text is not sent
 	assert.Eq(t, lastEnded(t, evs)["reason"].(string), "timeout")
+}
+
+func TestCheck_ReceivesFinal(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "second"}})
+	c := &checkScript{fails: []bool{true, false}, fix: "F"}
+	r.cfg.Check = c.check
+	_, err := core.Run(context.Background(), r.cfg)
+	assert.NoErr(t, err)
+	assert.Eq(t, strings.Join(c.finals, ","), "first,second")
+}
+
+func TestCheck_CustomReason(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "second"}})
+	c := &checkScript{fails: []bool{true, true}, fix: "F", reason: "x"}
+	r.cfg.Check = c.check
+	r.cfg.CheckCmd = "make test"
+	_, err := core.Run(context.Background(), r.cfg)
+	assert.Eq(t, exitCode(t, err), core.ExitUnmet)
+	end := lastEnded(t, r.events(t))
+	assert.Eq(t, end["exit_code"].(float64), 6.0)
+	assert.Eq(t, end["reason"].(string), "x")
+}
+
+func TestCheck_DefaultReasonUnchanged(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "second"}})
+	c := &checkScript{fails: []bool{true, true}, fix: "F"}
+	r.cfg.Check = c.check
+	r.cfg.CheckCmd = "make test"
+	_, err := core.Run(context.Background(), r.cfg)
+	assert.Eq(t, exitCode(t, err), core.ExitUnmet)
+	assert.Eq(t, lastEnded(t, r.events(t))["reason"].(string), "check failed after the fix round: make test")
+}
+
+func TestCheck_AbortRound1(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "never"}})
+	c := &checkScript{fails: []bool{true}, fix: "F", abort: "cannot write out.json"}
+	r.cfg.Check = c.check
+	_, err := core.Run(context.Background(), r.cfg)
+	assert.Eq(t, exitCode(t, err), core.ExitFailure)
+	assert.Eq(t, len(r.prov.Requests), 1)
+	evs := r.events(t)
+	assert.Eq(t, count(evs, "user_message"), 1)
+	end := lastEnded(t, evs)
+	assert.Eq(t, end["status"].(string), "failed")
+	assert.Eq(t, end["reason"].(string), "cannot write out.json")
+}
+
+func TestCheck_AbortRound2(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "first"}, {Text: "second"}, {Text: "never"}})
+	c := &checkScript{fails: []bool{true, true}, fix: "F", abort: "disk full"}
+	r.cfg.Check = func(ctx context.Context, round int, final string) core.CheckOutcome {
+		o := c.check(ctx, round, final)
+		if round == 1 {
+			o.Abort = ""
+		}
+		return o
+	}
+	sum, err := core.Run(context.Background(), r.cfg)
+	assert.Eq(t, exitCode(t, err), core.ExitFailure)
+	assert.Eq(t, len(r.prov.Requests), 2)
+	assert.Eq(t, sum.Final, "second")
+	end := lastEnded(t, r.events(t))
+	assert.Eq(t, end["status"].(string), "failed")
+	assert.Eq(t, end["reason"].(string), "disk full")
+}
+
+func TestRedactValue(t *testing.T) {
+	got := core.RedactValue(map[string]any{"a": []any{"SECRET x", 1.0}}, func(s string) string {
+		return strings.ReplaceAll(s, "SECRET", "***")
+	})
+	assert.Eq(t, got.(map[string]any)["a"].([]any)[0].(string), "*** x")
 }

@@ -58,12 +58,21 @@ type RunConfig struct {
 	// reserve, instead of being cut off mid-turn with no answer.
 	Timeout time.Duration
 	// Check, when set, runs after a successful answer (round 1) and after
-	// the fix round (round 2). failed on round 1 sends fix as one more user
-	// message on the same session, within the turns left; failed on round 2
-	// exits ExitUnmet. nil = no check (jas run without a scenario check).
-	Check func(ctx context.Context, round int) (fix string, failed bool)
+	// the fix round (round 2), with that round's final reply. Failed on
+	// round 1 sends Fix as one more user message on the same session, within
+	// the turns left; Failed on round 2 exits ExitUnmet. Abort ends the run
+	// at once, in either round. nil = no check (jas run without a check).
+	Check func(ctx context.Context, round int, final string) CheckOutcome
 	// CheckCmd names the check in the ExitUnmet reason.
 	CheckCmd string
+}
+
+// CheckOutcome is what RunConfig.Check reports for one round.
+type CheckOutcome struct {
+	Fix    string // the fix-round message when Failed
+	Failed bool
+	Reason string // ExitUnmet reason after round 2; "" means "check failed after the fix round: "+CheckCmd
+	Abort  string // non-empty: end now with ExitFailure and this reason
 }
 
 // Summary describes a finished run.
@@ -90,7 +99,7 @@ func Run(ctx context.Context, c RunConfig) (Summary, error) {
 	end := outcome{status: res.Status, code: res.Code, reason: res.Reason}
 	if c.Check != nil && res.Code == ExitOK && sendErr == nil {
 		var fixed bool
-		end, fixed, sendErr = sess.checkRounds(ctx, c)
+		end, fixed, sendErr = sess.checkRounds(ctx, c, res.Final)
 		if fixed {
 			sum = Summary{Turns: sess.turns, Usage: sess.usage, Final: end.final}
 		}
@@ -110,9 +119,12 @@ type outcome struct {
 // checkRounds runs c.Check after a successful Send: on a round-1 failure
 // it sends the fix text within the turns left, then checks again. fixed
 // reports that the fix round ran (its answer is end.final).
-func (s *Session) checkRounds(ctx context.Context, c RunConfig) (end outcome, fixed bool, err error) {
-	fix, failed := c.Check(ctx, 1)
-	if !failed {
+func (s *Session) checkRounds(ctx context.Context, c RunConfig, final string) (end outcome, fixed bool, err error) {
+	r1 := c.Check(ctx, 1, final)
+	if r1.Abort != "" {
+		return s.stopWith(endFailed, ExitFailure, r1.Abort), false, nil
+	}
+	if !r1.Failed {
 		return outcome{status: endOK}, false, nil
 	}
 	if ctx.Err() != nil { // --timeout or Ctrl-C cut the check off: no fix round
@@ -123,12 +135,18 @@ func (s *Session) checkRounds(ctx context.Context, c RunConfig) (end outcome, fi
 		return s.stopWith(endTurnCap, ExitTurnCap, s.turnCapReason()), false, nil
 	}
 	s.c.MaxTurns = left
-	res, err := s.Send(ctx, fix)
+	res, err := s.Send(ctx, r1.Fix)
 	end = outcome{status: res.Status, code: res.Code, reason: res.Reason, final: res.Final}
 	if res.Code != ExitOK || err != nil {
 		return end, true, err
 	}
-	if _, failed = c.Check(ctx, 2); !failed {
+	r2 := c.Check(ctx, 2, res.Final)
+	if r2.Abort != "" {
+		out := s.stopWith(endFailed, ExitFailure, r2.Abort)
+		out.final = res.Final
+		return out, true, nil
+	}
+	if !r2.Failed {
 		return end, true, nil
 	}
 	if ctx.Err() != nil { // the check was cut off by --timeout or Ctrl-C
@@ -136,7 +154,11 @@ func (s *Session) checkRounds(ctx context.Context, c RunConfig) (end outcome, fi
 		out.final = res.Final
 		return out, true, s.logErr
 	}
-	out := s.stopWith(endFailed, ExitUnmet, "check failed after the fix round: "+c.CheckCmd)
+	reason := r2.Reason
+	if reason == "" {
+		reason = "check failed after the fix round: " + c.CheckCmd
+	}
+	out := s.stopWith(endFailed, ExitUnmet, reason)
 	out.final = res.Final
 	return out, true, nil
 }

@@ -387,6 +387,14 @@ the cap as it would have. A `tokens` reply cut off at its output cap
 `round`: 1, or 2 for the check after the fix round. The chat's scenario
 check (`/check`, or `scenario_check: turn` after a turn) logs `round` 1.
 
+**`output_checked`** — `round` (1, or 2 after the fix round), `valid`,
+`schema_hash` (sha256 of the `--output-schema` file bytes), and either
+`errors` (a list of `{path, message}`, capped like the fix message) when
+invalid or `output` (the validated JSON value, not a string, redacted) when
+valid. `jas run --output-schema` logs one per round, after the round's final
+`assistant_message` and its `turn_ended`, and after that round's
+`check_ran` when both ran.
+
 **`protect_denied`** — `call_id`, `tool`, `path` (root-relative), `rule` (the
 protecting glob). A `write` or `edit` hit a scenario-protected path and was
 refused before the approval gate; its `tool_result` has status `denied`.
