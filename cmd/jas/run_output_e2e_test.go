@@ -94,8 +94,14 @@ func TestRunOutput_ReadOnlyRepairs(t *testing.T) {
 
 func TestRunOutput_NoCheckKeepsSchema(t *testing.T) {
 	proj, schema := outputProject(t, checkScenario)
-	_, _, code, _ := runCheckJas(t, proj, []fake.Turn{writeX, {Text: "sure"}, {Text: `{"ok":true}`}}, "--no-check", "--output-schema", schema)
+	out, _, code, bodies := runCheckJas(t, proj, []fake.Turn{writeX, {Text: "sure"}, {Text: `{"ok":true}`}}, "--no-check", "--output-schema", schema)
 	assert.Eq(t, code, 0)
+	evs := outputEvents(t, out)
+	assert.Eq(t, len(evs), 2)
+	assert.Eq(t, evs[1]["round"], any(2.0))
+	assert.Eq(t, evs[1]["valid"], any(true))
+	assert.Eq(t, len(bodies()), 3)
+	assert.Eq(t, len(checkRuns(t, out)), 0)
 }
 
 func TestRunOutput_WithScenarioOneFixRound(t *testing.T) {
@@ -141,8 +147,13 @@ func TestRunOutput_NoChangeScenarioNotRunRound2(t *testing.T) {
 
 func TestRunOutput_TurnCapBeforeRepair(t *testing.T) {
 	proj, schema := outputProject(t, "")
-	_, _, code, _ := runCheckJas(t, proj, []fake.Turn{{Text: "sure"}, {Text: `{"ok":true}`}}, "--max-turns", "1", "--output-schema", schema)
+	o := filepath.Join(proj, "out.json")
+	out, _, code, _ := runCheckJas(t, proj, []fake.Turn{{Text: "sure"}, {Text: `{"ok":true}`}}, "--max-turns", "1", "--output-schema", schema, "-o", o)
 	assert.Eq(t, code, 4)
+	assert.Eq(t, outFile(t, o), "<missing>")
+	evs := outputEvents(t, out)
+	assert.Eq(t, len(evs), 1)
+	assert.Eq(t, evs[0]["valid"], any(false))
 }
 
 func TestRunOutput_WrapUpAtCap(t *testing.T) {

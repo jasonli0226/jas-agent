@@ -233,3 +233,19 @@ func TestWritePending_NoStashNoFile(t *testing.T) {
 	_, err := os.Stat(out)
 	assert.Eq(t, os.IsNotExist(err), true)
 }
+
+func TestComposeChecks_WriteFailureAborts(t *testing.T) {
+	o, out := testSpec(t, `{"type":"object"}`)
+	dir := filepath.Dir(out)
+	redact := (&core.Redactor{}).Redact
+	check := composeChecks(nil, outputCheckHook(o, &memLog{}, redact, &bytes.Buffer{}), o, "", redact)
+	assert.NoErr(t, os.Chmod(dir, 0o500))
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	if f, err := os.CreateTemp(dir, "probe"); err == nil {
+		f.Close()
+		t.Skip("directory permissions not enforced")
+	}
+	res := check(context.Background(), 1, `{}`)
+	assert.Contains(t, res.Abort, "could not write -o "+out)
+	assert.Eq(t, res.Failed, false)
+}
