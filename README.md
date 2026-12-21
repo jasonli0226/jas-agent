@@ -151,6 +151,7 @@ jas run --max-tokens 200000 --timeout 30m "..."     # hard caps for CI (exit 7)
 jas run --compact "..."                             # compact long runs like the chat
 jas run --wrap-up --max-turns 40 "..."              # answer at the cap instead of stopping
 jas run --read-only "audit ..."                     # read, ls and grep only: no edits or commands
+jas run --resume latest                             # continue the last jas run where it stopped
 jas sessions                                        # other jas sessions in this repo
 jas receipt --json latest                           # outcome of the last session, one JSON object
 ```

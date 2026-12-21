@@ -133,6 +133,7 @@ jas run --max-tokens 200000 --timeout 30m "..."     # CI 硬上限（退出码 7
 jas run --compact "..."                             # 像聊天一样压缩长运行
 jas run --wrap-up --max-turns 40 "..."              # 到达上限时给出回答而不是停下
 jas run --read-only "audit ..."                     # 只读、列目录和 grep：不编辑、不执行命令
+jas run --resume latest                             # 从上次 jas run 停下的地方继续
 jas sessions                                        # 本仓库里的其他 jas 会话
 jas receipt --json latest                           # 最近一次会话的结果，一个 JSON 对象
 ```
