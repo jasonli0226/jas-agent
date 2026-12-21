@@ -135,11 +135,9 @@ func printOutputChecks(w io.Writer, checks []receipt.OutputCheck) {
 	if len(checks) == 0 {
 		return
 	}
-	for i := len(checks) - 1; i >= 0; i-- {
-		if checks[i].Valid {
-			fmt.Fprintf(w, "output: valid (round %d)\n", checks[i].Round)
-			return
-		}
+	if last := checks[len(checks)-1]; last.Valid {
+		fmt.Fprintf(w, "output: valid (round %d)\n", last.Round)
+		return
 	}
 	fmt.Fprintf(w, "output: invalid after %d rounds\n", len(checks))
 }

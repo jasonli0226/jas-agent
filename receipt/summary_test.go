@@ -227,6 +227,39 @@ func TestSummary_InvalidOnlyHasNoStructuredOutput(t *testing.T) {
 	assert.Eq(t, len(s.OutputChecks), 1)
 }
 
+func TestSummary_LastOutputCheckWins(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", nil).
+		add("output_checked", m{"round": 1, "valid": true, "structured_output": m{"a": 1}}).
+		add("output_checked", m{"round": 2, "valid": false, "errors": []m{{"path": "", "message": "x"}}})
+	s := summarize(t, b)
+	if s.StructuredOutput != nil {
+		t.Fatalf("structured_output = %s, want none after a failed last check", s.StructuredOutput)
+	}
+	assert.Eq(t, len(s.OutputChecks), 2)
+}
+
+func TestSummary_OutputScopedToLastOpen(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", nil).
+		add("output_checked", m{"round": 1, "valid": true, "structured_output": m{"a": 1}}).
+		add("session_ended", m{"status": "ok", "exit_code": 0}).
+		add("session_resumed", nil).
+		add("session_ended", m{"status": "error", "exit_code": 1})
+	s := summarize(t, b)
+	if s.StructuredOutput != nil {
+		t.Fatalf("structured_output = %s, want none from an earlier open", s.StructuredOutput)
+	}
+	assert.Eq(t, len(s.OutputChecks), 0)
+
+	b.add("session_resumed", nil).
+		add("output_checked", m{"round": 1, "valid": true, "structured_output": m{"b": 2}})
+	s = summarize(t, b)
+	assert.Eq(t, string(s.StructuredOutput), `{"b":2}`)
+	assert.Eq(t, len(s.OutputChecks), 1)
+	assert.Eq(t, s.OutputChecks[0], OutputCheck{Round: 1, Valid: true})
+}
+
 func TestSummary_NoOutputChecks(t *testing.T) {
 	s := summarize(t, (&logBuilder{}).add("session_started", nil))
 	raw, err := json.Marshal(s)

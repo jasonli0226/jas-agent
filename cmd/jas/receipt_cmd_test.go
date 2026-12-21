@@ -127,6 +127,11 @@ func TestPrintSummary_OutputLine(t *testing.T) {
 		t.Fatalf("out = %q", sb.String())
 	}
 	sb.Reset()
+	printSummary(&sb, receipt.Summary{OutputChecks: []receipt.OutputCheck{{Round: 1, Valid: true}, {Round: 2, Errors: 1}}})
+	if !strings.Contains(sb.String(), "output: invalid after 2 rounds\n") {
+		t.Fatalf("out = %q", sb.String())
+	}
+	sb.Reset()
 	printSummary(&sb, receipt.Summary{})
 	if strings.Contains(sb.String(), "output:") {
 		t.Fatalf("out = %q", sb.String())

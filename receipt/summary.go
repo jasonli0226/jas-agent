@@ -11,7 +11,7 @@ import (
 
 // Summary is the outcome of one session log, derived from it, never a
 // replacement for it. Counts and tokens cover every open; the outcome fields
-// come from the last open only.
+// (with the output checks and structured output) come from the last open only.
 type Summary struct {
 	SessionID        string          `json:"session_id,omitempty"`
 	Path             string          `json:"path,omitempty"`
@@ -151,6 +151,7 @@ func Summarize(r io.Reader) (Summary, error) {
 		case core.EvSessionStarted, core.EvSessionResumed:
 			sum.add(cur.totals())
 			cur = open{}
+			s.OutputChecks, s.StructuredOutput = nil, nil
 			s.Opens++
 			if p.SessionID != "" {
 				s.SessionID = p.SessionID
@@ -177,6 +178,8 @@ func Summarize(r io.Reader) (Summary, error) {
 		case core.EvOutputChecked:
 			valid := p.Valid != nil && *p.Valid
 			s.OutputChecks = append(s.OutputChecks, OutputCheck{Round: p.Round, Valid: valid, Errors: len(p.Errors)})
+			// only the last check counts: an answer a later round rejected is not the outcome
+			s.StructuredOutput = nil
 			if valid {
 				// a valid null answer unmarshals to empty bytes; omitempty would drop it
 				s.StructuredOutput = p.StructuredOutput

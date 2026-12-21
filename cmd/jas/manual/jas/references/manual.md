@@ -259,7 +259,8 @@ run by the `session_id` on the first `--json` event, or by the saved stream.
 
 The summary covers every open of the session (a resumed session has
 several): `turns` and token counts are summed over all of them; `ended`,
-`status`, `exit_code` and `reason` come from the last open only. A log whose
+`status`, `exit_code`, `reason`, `output_checks` and `structured_output`
+come from the last open only. A log whose
 last open has no `session_ended` is `ended: false` (jas was killed, or the
 session is still open), never a pass. `--json` fields: `session_id`, `path`,
 `opens`, `ended`, `status`, `exit_code`, `reason`, `turns`, `prompt_tokens`,
@@ -269,7 +270,9 @@ session is still open), never a pass. `--json` fields: `session_id`, `path`,
 (`granted`, `denied`, `unavailable`), `protect_denied`, `checks` (`round`,
 `cmd`, `exit_code`, `timed_out`), `output_checks` (`round`, `valid`,
 `errors`: the count; only when `--output-schema` ran), `structured_output`
-(the last valid answer, as JSON), `scenario_hash`, `profile_hash`,
+(the answer as JSON, only when the last output check passed; the text form
+prints `output: valid (round N)` or `output: invalid after N rounds` from
+that last check), `scenario_hash`, `profile_hash`,
 `final_message`, `unreadable_lines`.
 
 `verify` reports the file's SHA-256, its event count and seq range, and
