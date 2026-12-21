@@ -390,7 +390,7 @@ check (`/check`, or `scenario_check: turn` after a turn) logs `round` 1.
 **`output_checked`** — `round` (1, or 2 after the fix round), `valid`,
 `schema_hash` (sha256 of the `--output-schema` file bytes), and either
 `errors` (a list of `{path, message}`, capped like the fix message) when
-invalid or `output` (the validated JSON value, not a string, redacted) when
+invalid or `structured_output` (the validated JSON value, not a string, redacted) when
 valid. `jas run --output-schema` logs one per round, after the round's final
 `assistant_message` and its `turn_ended`, and after that round's
 `check_ran` when both ran.

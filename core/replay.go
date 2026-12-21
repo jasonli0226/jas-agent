@@ -73,7 +73,7 @@ type replayLine struct {
 	Content   []wireBlock     `json:"content"`
 	CallID    string          `json:"call_id"`
 	Status    string          `json:"status"`
-	Output    stringOnly      `json:"output"`
+	Output    string          `json:"output"`
 	Text      string          `json:"text"`
 	// compaction payload
 	Summary     string `json:"summary"`
@@ -101,19 +101,6 @@ type replayLine struct {
 	InTokens   int    `json:"in_tokens"`
 	OutTokens  int    `json:"out_tokens"`
 	Via        string `json:"via"`
-}
-
-// stringOnly is a JSON string that reads as "" for any other JSON type:
-// output_checked carries a decoded value in output, and a type error there
-// must not make replay drop the line.
-type stringOnly string
-
-func (s *stringOnly) UnmarshalJSON(b []byte) error {
-	var v string
-	if json.Unmarshal(b, &v) == nil {
-		*s = stringOnly(v)
-	}
-	return nil
 }
 
 // Replay rebuilds the conversation from a session file. It fails when the
@@ -255,7 +242,7 @@ func (r *replayer) apply(line int, ev replayLine) {
 	case EvShellRan:
 		if !ev.Local {
 			r.st.PendingShell = append(r.st.PendingShell, ShellRun{
-				Command: ev.Command, Output: string(ev.Output), ExitCode: exitOf(ev.TaskExit),
+				Command: ev.Command, Output: ev.Output, ExitCode: exitOf(ev.TaskExit),
 				Error: ev.Error, Cancelled: ev.Cancelled, Truncated: ev.Truncated,
 			})
 		}
@@ -368,7 +355,7 @@ func (r *replayer) recordResult(ev replayLine) {
 		r.firstID = ev.ID
 	}
 	r.results[ev.CallID] = providers.ContentBlock{
-		Type: providers.BlockToolResult, ToolUseID: ev.CallID, Text: string(ev.Output), IsError: ev.Status != statusOK,
+		Type: providers.BlockToolResult, ToolUseID: ev.CallID, Text: ev.Output, IsError: ev.Status != statusOK,
 	}
 }
 
