@@ -29,6 +29,10 @@ type outputSpec struct {
 	text   string // schema file text, for the system prompt
 	hash   string // sha256 hex of the file bytes
 	out    string // -o path, "" when none
+
+	// pending is the last passing round's file content; the composed check
+	// writes it only when every check of that round passed.
+	pending []byte
 }
 
 // loadOutputSpec validates both flags before the event log opens; every
@@ -99,26 +103,32 @@ func extractJSON(final string) (string, error) {
 	return body, nil
 }
 
-// codeBlocks returns the bodies of the fenced blocks in text. A fence is a
-// line starting with three backticks; an unclosed block runs to the end.
+// codeBlocks returns the bodies of the ```json and bare fenced blocks in
+// text; blocks with another info string are skipped. An unclosed block runs
+// to the end.
 func codeBlocks(text string) []string {
 	var blocks []string
 	var cur []string
-	open := false
+	open, keep := false, false
 	for _, line := range strings.Split(text, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), "```") {
-			if open {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "```") {
+			if open && keep {
 				blocks = append(blocks, strings.Join(cur, "\n"))
-				cur = nil
 			}
+			if !open {
+				info := strings.TrimSpace(strings.TrimLeft(t, "`"))
+				keep = info == "" || info == "json"
+			}
+			cur = nil
 			open = !open
 			continue
 		}
-		if open {
+		if open && keep {
 			cur = append(cur, line)
 		}
 	}
-	if open {
+	if open && keep {
 		blocks = append(blocks, strings.Join(cur, "\n"))
 	}
 	return blocks
@@ -153,7 +163,7 @@ func outputCheckHook(o *outputSpec, log core.EventLog, redact func(string) strin
 		}
 		if err != nil {
 			errs = []string{err.Error()}
-			ev.Errors = []outputErrors{{Path: "(root)", Message: err.Error()}}
+			ev.Errors = []outputErrors{{Path: "", Message: err.Error()}}
 		} else {
 			before, _ := json.Marshal(value)
 			value = core.RedactValue(value, redact)
@@ -177,10 +187,9 @@ func outputCheckHook(o *outputSpec, log core.EventLog, redact func(string) strin
 		if lerr := log.Append(core.EvOutputChecked, ev); lerr != nil {
 			fmt.Fprintln(stderr, core.Sanitize(redact("jas: output_checked: "+lerr.Error())))
 		}
+		o.pending = nil
 		if ev.Valid {
-			if err := o.write(encodeOutput(value)); err != nil {
-				return core.CheckOutcome{Abort: core.SanitizeLine(redact(fmt.Sprintf("could not write -o %s: %v", o.out, err)))}
-			}
+			o.pending = encodeOutput(value)
 			return core.CheckOutcome{}
 		}
 		if round == 1 {
@@ -226,9 +235,16 @@ func outputFixMessage(errs []string, redacted bool) string {
 	return b.String()
 }
 
-// write replaces o.out atomically, so a failed run never leaves a partial file.
-func (o *outputSpec) write(data []byte) error {
-	if o.out == "" {
+// writeAbort is the run's end reason when writePending fails.
+func (o *outputSpec) writeAbort(err error, redact func(string) string) string {
+	return core.SanitizeLine(redact(fmt.Sprintf("could not write -o %s: %v", o.out, err)))
+}
+
+// writePending replaces o.out atomically with the stashed bytes, so a failed
+// run never leaves a partial file. It does nothing without -o or a stash.
+func (o *outputSpec) writePending() error {
+	data := o.pending
+	if o.out == "" || data == nil {
 		return nil
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(o.out), ".jas-output-*")
@@ -237,7 +253,9 @@ func (o *outputSpec) write(data []byte) error {
 	}
 	_, werr := tmp.Write(data)
 	cerr := tmp.Close()
-	if err := errors.Join(werr, cerr); err != nil {
+	// CreateTemp makes 0600; match a plain file write.
+	perr := os.Chmod(tmp.Name(), 0o644)
+	if err := errors.Join(werr, cerr, perr); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}

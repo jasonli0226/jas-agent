@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -121,10 +122,17 @@ func TestOutputCheckHook_Valid(t *testing.T) {
 	assert.Eq(t, ev.SchemaHash, o.hash)
 	b, _ := json.Marshal(ev.StructuredOutput)
 	assert.Eq(t, string(b), `{"a":1}`)
+	_, err := os.Stat(out)
+	assert.Eq(t, os.IsNotExist(err), true)
+	assert.NoErr(t, o.writePending())
 	got, err := os.ReadFile(out)
 	assert.NoErr(t, err)
 	assert.Eq(t, string(got), "{\"a\":1}\n")
 	assert.Eq(t, stderr.Len(), 0)
+	if runtime.GOOS != "windows" {
+		fi, _ := os.Stat(out)
+		assert.Perm(t, fi.Mode().Perm(), 0o644)
+	}
 }
 
 func TestOutputCheckHook_InvalidRounds(t *testing.T) {
@@ -137,6 +145,7 @@ func TestOutputCheckHook_InvalidRounds(t *testing.T) {
 	assert.Contains(t, res.Fix, "reply with only the JSON value")
 	assert.Contains(t, res.Fix, "a")
 	assert.Eq(t, lastOutputEvent(t, log).Valid, false)
+	assert.Eq(t, lastOutputEvent(t, log).Errors[0].Path, "")
 	assert.Eq(t, len(lastOutputEvent(t, log).Errors), 1)
 	assert.Eq(t, stderr.String(), "jas: output did not match --output-schema (1 error); one fix round if turns remain\n")
 
@@ -144,8 +153,21 @@ func TestOutputCheckHook_InvalidRounds(t *testing.T) {
 	res = hook(context.Background(), 2, `nope`)
 	assert.Eq(t, res.Reason, "output did not match --output-schema: final reply is not JSON")
 	assert.Eq(t, stderr.Len(), 0)
+	assert.NoErr(t, o.writePending())
 	got, _ := os.ReadFile(out)
 	assert.Eq(t, string(got), "old\n")
+
+	hook(context.Background(), 1, `{"a":1}`)
+	hook(context.Background(), 2, `nope`)
+	assert.NoErr(t, o.writePending())
+	got, _ = os.ReadFile(out)
+	assert.Eq(t, string(got), "old\n")
+}
+
+func TestExtractJSON_SkipsOtherFences(t *testing.T) {
+	got, err := extractJSON("```python\nprint(1)\n```\n```json\n{\"a\":1}\n```")
+	assert.NoErr(t, err)
+	assert.Eq(t, got, `{"a":1}`)
 }
 
 func TestOutputCheckHook_ErrorCap(t *testing.T) {
@@ -170,6 +192,7 @@ func TestOutputCheckHook_Redaction(t *testing.T) {
 	assert.Eq(t, res.Failed, false)
 	b, _ := json.Marshal(lastOutputEvent(t, log).StructuredOutput)
 	assert.NotContains(t, string(b), outSecret)
+	assert.NoErr(t, o.writePending())
 	got, _ := os.ReadFile(out)
 	assert.NotContains(t, string(got), outSecret)
 	assert.Contains(t, string(got), `"k"`)
@@ -184,21 +207,29 @@ func TestOutputCheckHook_Redaction(t *testing.T) {
 	assert.Eq(t, os.IsNotExist(err), true)
 }
 
-func TestOutputCheckHook_WriteFailure(t *testing.T) {
+func TestWritePending_Failure(t *testing.T) {
 	o, out := testSpec(t, `{"type":"object"}`)
 	dir := filepath.Dir(out)
+	log := &memLog{}
+	res := outputCheckHook(o, log, (&core.Redactor{}).Redact, &bytes.Buffer{})(context.Background(), 1, `{}`)
+	assert.Eq(t, res.Abort, "")
 	assert.NoErr(t, os.Chmod(dir, 0o500))
 	t.Cleanup(func() { os.Chmod(dir, 0o700) })
 	if f, err := os.CreateTemp(dir, "probe"); err == nil {
 		f.Close()
 		t.Skip("directory permissions not enforced")
 	}
-	log := &memLog{}
-	res := hook3(o, log)(context.Background(), 1, `{}`)
-	assert.Contains(t, res.Abort, "could not write -o "+out)
+	err := o.writePending()
+	if err == nil {
+		t.Fatal("want write error")
+	}
+	assert.Contains(t, o.writeAbort(err, (&core.Redactor{}).Redact), "could not write -o "+out)
 	assert.Eq(t, lastOutputEvent(t, log).Valid, true)
 }
 
-func hook3(o *outputSpec, log core.EventLog) func(context.Context, int, string) core.CheckOutcome {
-	return outputCheckHook(o, log, (&core.Redactor{}).Redact, &bytes.Buffer{})
+func TestWritePending_NoStashNoFile(t *testing.T) {
+	o, out := testSpec(t, `{"type":"object"}`)
+	assert.NoErr(t, o.writePending())
+	_, err := os.Stat(out)
+	assert.Eq(t, os.IsNotExist(err), true)
 }
