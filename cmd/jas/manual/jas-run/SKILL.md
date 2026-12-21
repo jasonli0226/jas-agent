@@ -126,6 +126,16 @@ The exit code is the contract:
   saved `--json` stream. Check `ended` before trusting `status`.
   `jas receipt verify <id>` checks the log's chain (not tamper-proof).
   Avoid `latest` when other jas sessions may run at the same time.
+- To continue a run that stopped (exit 3, 4, 7, 9 or 130, a crash, a
+  killed job) or to send a follow-up, run
+  `jas run --json --resume <session_id> ["next instruction"]` from the
+  same project root. It appends to the same log; a tool call that was in
+  flight is not re-run but reported to the model as `interrupted`. The
+  task is optional (default: continue the task). It exits 2 before any
+  model call for a log that is not a `jas run` session, a session
+  open in another jas, a different project root, or a changed profile or
+  scenario hash; pass `--allow-drift` to accept the change, which
+  `session_resumed.drift` records. `--name` cannot be combined with it.
 - `session_started.sandbox` records the shell sandbox the run had:
   `level`, `backend` (`none` when off or none fits), `hides`, `writable`
   and a `note` on why a stronger backend was not used.

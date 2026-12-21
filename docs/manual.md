@@ -67,7 +67,8 @@ and `ps`. Use `jas auth add` or `JAS_API_KEY`.
 
 ### `jas run`
 
-`jas run [flags] "task"`
+`jas run [flags] "task"`, or `jas run --resume <id> [flags] ["task"]` to
+continue a saved run ([Resuming a run](#resuming-a-run))
 
 A task that starts with `/skill:<name>` runs that skill, as in the chat: the
 skill's instructions and the rest of the task become the prompt. An unknown
@@ -76,7 +77,9 @@ name exits 2 before the session opens.
 | flag | does |
 |---|---|
 | `--json` | stream the event log as JSONL on stdout ([Event log](#event-log)) |
-| `--name T` | title for the session |
+| `--name T` | title for the session (not with `--resume`) |
+| `--resume REF` | continue a saved `jas run` session instead of starting one: REF is its session id, `latest`, or the path of its `events.jsonl`. The task is optional; without one jas sends a fixed "continue the task" message. See [Resuming a run](#resuming-a-run) |
+| `--allow-drift` | with `--resume`, continue although the profile or scenario hash differs from the one the session recorded; `session_resumed` records the change as `drift` |
 | `--trust-project` | load project context without asking (no TTY: untrusted unless given) |
 | `--max-tokens N` | stop with exit 7 before a request that would cross N total tokens (cached prompt tokens count at `cached_token_weight`, cache writes at `cache_write_weight`) |
 | `--timeout D` | stop with exit 7 after wall-clock duration D (e.g. `30m`) |
@@ -130,6 +133,37 @@ one JSON value matching it, with no prose around it.
   1 MiB (larger output is a mismatch). A number longer than 1000 characters
   or with an exponent beyond ±1000 is out of range: a mismatch in the output,
   exit 2 as the value of a numeric schema keyword such as `minimum`.
+
+#### Resuming a run
+
+`jas run --resume <id>` continues a run that stopped: at a cap (exit 3, 4, 7
+or 9), on Ctrl+C or a killed CI job (130), after a crash, or one that ended
+with an answer and needs a follow-up. It reopens the same
+`~/.jas/sessions/<id>/events.jsonl`, appends `session_resumed`, replays the
+conversation, and sends the task argument, or without one:
+"Continue the task from where it stopped. If a tool call shows as
+interrupted, inspect the current state before retrying it."
+
+- **At most once.** A tool call with `tool_started` but no result is not run
+  again: it gets an `interrupted` result, and a call that never started gets
+  `not_run`, logged after `session_resumed`. The model decides what to redo.
+- **Same flags, fresh limits.** Settings, `--json`, `--max-turns`,
+  `--max-tokens`, `--timeout`, `--compact`, `--wrap-up`, `--read-only`,
+  `--no-check` and `--output-schema` apply to the continuation alone, and the
+  exit codes are those of a new run. The model is the recorded one when it
+  ran on the same endpoint (an explicit `--model` wins); the system prompt,
+  tools and scenario come from the current setup, as in a new run.
+- **Refusals** (exit 2, before any model call): a REF that names no log; a
+  log that is not a `jas run` session (a chat session, which reopens with
+  `jas --continue` or `/resume`, a `jas bootstrap` or `jas dream` session, or
+  a run logged before `--resume` shipped, which has no `kind: run`); a
+  session open in another jas process; a session whose `root` is not the
+  current project root (symlinks resolved); and, without `--allow-drift`, a
+  profile hash or scenario hash that differs from the last one the session
+  recorded (one present on one side only counts as a difference).
+  `--name` with `--resume` is a usage error.
+- `latest` picks the most recently written session log, so avoid it when
+  other jas sessions may run at the same time.
 
 `jas run` has no background task tools (`task_shell` and the rest are chat only).
 
@@ -1818,8 +1852,8 @@ one bumps `v`.
 
 | type | payload |
 |---|---|
-| `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain`, `read_only` (`true` under `jas run --read-only`), `session_id` (the `<id>` in the log path; `jas run` and the chat); sandbox (`jas run` and the chat: `level`, `backend` (`none` when off or no backend fits), `hides` (`home`, `project`, `ipc`), `writable` (every path a command can write; empty without a backend), `note` (why a stronger backend was not used)) |
-| `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`) |
+| `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain`, `read_only` (`true` under `jas run --read-only`), `kind` (`run` on `jas run`), `session_id` (the `<id>` in the log path; `jas run` and the chat); sandbox (`jas run` and the chat: `level`, `backend` (`none` when off or no backend fits), `hides` (`home`, `project`, `ipc`), `writable` (every path a command can write; empty without a backend), `note` (why a stronger backend was not used)) |
+| `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`), from the chat or `jas run --resume`; optional `drift` (`profile_hash` and/or `scenario_hash`, each `{from, to}`: what `--allow-drift` let change) |
 | `user_message` | content; `steer: true` for steering text |
 | `turn_started` | — |
 | `assistant_message` | text, content (may carry `thinking` blocks from an `anthropic-messages` model), final, finish_reason |

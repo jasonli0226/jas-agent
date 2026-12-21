@@ -162,7 +162,9 @@ an existing file logs added lines only. An `edit` logs no diff.
 - Optional: `api` (the provider's wire protocol, `openai-completions` or
   `anthropic-messages`; logs from before #378 lack it), `title`
   (`jas run --name`), `record_path`, `reasoning_effort` (the setting, when
-  set), `read_only` (`true` under `jas run --read-only`), `memory`, `dream`,
+  set), `read_only` (`true` under `jas run --read-only`), `kind` (`run` on
+  a `jas run` log, which is what `jas run --resume` accepts; absent on chat
+  logs and on runs logged before #470), `memory`, `dream`,
   `scenario` and `sandbox` (below), `bootstrap` (`{root}`, on
   `jas bootstrap`'s own log), `profile_hash` and `profile_chain` (below),
   `session_id` (the `<id>` directory name; `jas run` and the chat write it,
@@ -231,8 +233,12 @@ Readers that do not know `scenario` ignore it.
 
 Readers that do not know `sandbox` ignore it.
 
-**`session_resumed`** — once per reopen, after replay. Same fields as
-`session_started`.
+**`session_resumed`** — once per reopen, after replay (the chat's
+`--continue` / `/resume`, or `jas run --resume`). Same fields as
+`session_started`, plus optional `drift`: written by `jas run --resume
+--allow-drift` when a hash differs from the session's last recorded one,
+with `profile_hash` and/or `scenario_hash`, each `{"from": ..., "to": ...}`
+(`""` for none).
 
 **`session_ended`** — once each time the session closes; missing after a
 crash.

@@ -42,6 +42,9 @@ type runArgs struct {
 
 	outputSchema string // --output-schema: JSON Schema file the final reply must match
 	output       string // -o/--output: file that receives the validated JSON
+
+	resume     string // --resume: session id, "latest" or log path to continue
+	allowDrift bool   // --allow-drift: resume although the profile or scenario changed
 }
 
 const readOnlyNote = "This run is read-only: you have no tools that write files or run commands. Report findings and proposed changes instead of making them."
@@ -65,9 +68,31 @@ func runCmd(ctx context.Context, args []string) error {
 	if err != nil { // before the log opens: a bad schema or -o is a usage error
 		return err
 	}
-	prompt, err := e.runPrompt(ra.prompt) // before the log opens: an unknown skill is a usage error
-	if err != nil {
-		return err
+	var tee io.Writer
+	var ui core.UI = core.NewPrinter(os.Stdout, isTerminal(int(os.Stdout.Fd())))
+	if ra.json {
+		tee, ui = os.Stdout, core.NewQuietUI()
+	}
+	ui = core.NewRedactingUI(ui, e.red.Redact)
+	var rawLog core.EventLog
+	defer func() {
+		if rawLog != nil {
+			rawLog.Close()
+		}
+	}()
+	var res *resumed
+	if ra.resume != "" {
+		if res, err = e.openResume(ra, tee); err != nil {
+			return err
+		}
+		rawLog = res.log
+		e.cfg.Model = e.resumeModel(ra, res.st)
+	}
+	prompt := resumeNudge
+	if res == nil || ra.prompt != "" {
+		if prompt, err = e.runPrompt(ra.prompt); err != nil { // before the log opens: an unknown skill is a usage error
+			return err
+		}
 	}
 	if err := e.resolveSandbox(); err != nil { // before the log opens: an unmet level is a usage error
 		return err
@@ -91,25 +116,21 @@ func runCmd(ctx context.Context, args []string) error {
 	red := e.red
 
 	path := filepath.Join(e.home, sessionsDir, core.NewSessionID(time.Now()), eventsFile)
-	var tee io.Writer
-	var ui core.UI = core.NewPrinter(os.Stdout, isTerminal(int(os.Stdout.Fd())))
-	if ra.json {
-		tee, ui = os.Stdout, core.NewQuietUI()
-	}
-	ui = core.NewRedactingUI(ui, red.Redact)
-
-	// Open the log only once the session can start, so a setup failure
-	// leaves no log without session_started/session_ended.
-	log, err := core.OpenEventLog(path, tee, red.Redact)
-	if err != nil {
-		return err
-	}
-	defer log.Close()
-	log = core.NewUILog(log, ui)
 	title := ra.name
 	if title == "" {
 		title = ra.prompt
 	}
+	var replayed *core.ReplayState
+	if res != nil {
+		path, title, replayed = res.path, resumeTitle(res.st, ra.prompt), &res.st
+	} else {
+		// Open the log only once the session can start, so a setup failure
+		// leaves no log without session_started/session_ended.
+		if rawLog, err = core.OpenEventLog(path, tee, red.Redact); err != nil {
+			return err
+		}
+	}
+	log := core.NewUILog(rawLog, ui)
 	rec, recErr := registerRecord(ctx, e.root, "run", path, title, red.Redact)
 	if recErr != nil {
 		fmt.Fprintln(os.Stderr, core.Sanitize(red.Redact("jas: session record: "+recErr.Error())))
@@ -140,7 +161,11 @@ func runCmd(ctx context.Context, args []string) error {
 	}
 	e.warnUnknownWindow(e.cfg.Model)
 	meta := e.sessionMeta(e.cfg.Model)
+	meta["kind"] = runKind
 	withSessionID(meta, path)
+	if res != nil && res.drift != nil {
+		meta["drift"] = res.drift
+	}
 	if ra.name != "" {
 		meta["title"] = ra.name
 	}
@@ -165,7 +190,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Budget:      e.budget(e.cfg.Model),
 		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: ra.tokenPool(e.cfg),
 		Compact: ra.compactConfig(e.cfg), WrapUp: ra.wrapUp, Timeout: ra.timeout, LoopStop: true,
-		Check: check, CheckCmd: scenarioCheck(e),
+		Check: check, CheckCmd: scenarioCheck(e), Resume: replayed,
 	})
 	if err == nil && !ra.json {
 		fmt.Println()
@@ -174,7 +199,7 @@ func runCmd(ctx context.Context, args []string) error {
 }
 
 // runOnlyFlags are jas run flags that are not stored settings.
-var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true, "output-schema": true, "output": true, "o": true}
+var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true, "output-schema": true, "output": true, "o": true, "resume": true, "allow-drift": true}
 
 // tools is the run's toolset: the scenario toolset, or with --read-only only
 // the read-only and opted-in web tools.
@@ -254,6 +279,8 @@ func parseRun(args []string) (runArgs, error) {
 	fs.StringVar(&ra.outputSchema, "output-schema", "", "JSON Schema file the final reply must match (one repair turn, else exit 6)")
 	fs.StringVar(&ra.output, "output", "", "write the validated JSON to this file")
 	fs.StringVar(&ra.output, "o", "", "shorthand for --output")
+	fs.StringVar(&ra.resume, "resume", "", "continue a saved jas run session: its id, latest, or its events.jsonl path")
+	fs.BoolVar(&ra.allowDrift, "allow-drift", false, "with --resume, continue although the profile or scenario changed since the session was recorded")
 	for _, k := range settings.Keys {
 		if k.Flag {
 			fs.String(strings.ReplaceAll(k.Name, "_", "-"), "", k.Name+" (overrides "+k.EnvName()+" and stored config)")
@@ -262,8 +289,8 @@ func parseRun(args []string) (runArgs, error) {
 	if err := fs.Parse(args); err != nil {
 		return ra, usageErr("%v", err)
 	}
-	if fs.NArg() != 1 || strings.TrimSpace(fs.Arg(0)) == "" {
-		return ra, usageErr(`expected exactly one task argument: jas run [flags] "task"`)
+	if err := checkRunArgs(fs, ra); err != nil {
+		return ra, err
 	}
 	ra.prompt = fs.Arg(0)
 	var err error
@@ -287,6 +314,26 @@ func parseRun(args []string) (runArgs, error) {
 		}
 	})
 	return ra, nil
+}
+
+// checkRunArgs checks the task argument count and the --resume combinations.
+func checkRunArgs(fs *flag.FlagSet, ra runArgs) error {
+	if ra.resume == "" {
+		if ra.allowDrift {
+			return usageErr("--allow-drift needs --resume")
+		}
+		if fs.NArg() != 1 || strings.TrimSpace(fs.Arg(0)) == "" {
+			return usageErr(`expected exactly one task argument: jas run [flags] "task"`)
+		}
+		return nil
+	}
+	if fs.NArg() > 1 || (fs.NArg() == 1 && strings.TrimSpace(fs.Arg(0)) == "") {
+		return usageErr(`expected at most one task argument with --resume: jas run --resume <id> ["task"]`)
+	}
+	if ra.name != "" {
+		return usageErr("--name cannot be used with --resume")
+	}
+	return nil
 }
 
 // withSessionID names the session in an opening event's payload, so a

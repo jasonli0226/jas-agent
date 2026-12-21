@@ -175,7 +175,7 @@ corrupt — crash mid-task, re-run, the log still tells you what happened.
 **Done when:** each run reports its turn/token counts (design §7) and leaves
 an event log that reconstructs what it did.
 
-### 3.1 Crash-resume (log rules shipped; `jas resume <id>` proposed)
+### 3.1 Crash-resume (shipped)
 
 **Who:** anyone running a 20-turn task on a laptop. **Job:** know what
 happened when the run dies mid-task.
@@ -186,8 +186,9 @@ replay records `interrupted`. The call is **not** re-executed; the model sees
 the interrupted result and decides next. File writes are atomic (temp file +
 rename), so a file is either old or new. A shell command may have run
 partially, so the model is told to inspect before retrying. A chat session
-reopens with `jas --continue` or `/resume` under these rules; for a `jas run`
-you find the call that was in flight when the run died:
+reopens with `jas --continue` or `/resume` under these rules, and a `jas run`
+continues headlessly with `jas run --resume <id>` (or `latest`), from a
+script or CI job. To see which call was in flight when the run died:
 
 ```sh
 # tool_started events with no matching tool_result
@@ -196,8 +197,8 @@ jq -s 'map(select(.type == "tool_result") | .call_id) as $done
   ~/.jas/sessions/<id>/events.jsonl
 ```
 
-**Done when (proposed):** `jas resume <id>` continues a `jas run` from the
-log; no mutating tool call from before the crash ever runs twice.
+**Done when:** `jas run --resume <id>` continues a `jas run` from the log;
+no mutating tool call from before the crash ever runs twice.
 
 ### 3.2 Context-full and turn-cap stops (shipped)
 

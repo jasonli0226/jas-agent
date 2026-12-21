@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 ### Added
+- `jas run --resume <id|latest|path> ["task"]` continues a saved `jas run` session headlessly from its log, appending `session_resumed`; an interrupted tool call is reported, never re-run. It refuses chat, bootstrap and dream logs, a locked session, another project root, and a changed profile or scenario hash unless `--allow-drift` (recorded as `drift`). `jas run` logs now carry `kind: "run"` (#470).
 - `jas run --output-schema FILE` makes the final reply JSON validated against a JSON Schema (stdlib validator, a fixed keyword set; others exit 2): one repair turn on a mismatch, then exit 6. `-o FILE` writes the validated, redacted JSON atomically on success. Each check logs `output_checked`, and the receipt carries `structured_output` (#469).
 - `jas receipt [--json] <session-id|latest|path>` prints one outcome summary derived from a session's event log (status, exit code, turns, tokens, tool calls, approvals, checks, hashes, final message); a killed run reads `ended: false`. `jas receipt verify` checks the log's `parent_id` chain and prints its SHA-256. `session_started` and `session_resumed` carry `session_id` so a script can name its own run (#434).
 - `jas bootstrap --check [--json]` validates `.jas/scenario.yaml` without a run, model or trust, and exits 2 when it is invalid, for pre-commit hooks and CI (#454).
