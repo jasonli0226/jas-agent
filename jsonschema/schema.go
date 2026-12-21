@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -36,6 +37,10 @@ type node struct {
 	addl     *node
 	minProps *int
 	maxProps *int
+
+	allOf, anyOf, oneOf []*node
+	not                 *node
+	ref                 *node
 
 	items    *node
 	minItems *int
@@ -86,8 +91,12 @@ func Compile(data []byte) (*Schema, error) {
 	if err != nil {
 		return nil, fmt.Errorf("schema is not valid JSON: %w", err)
 	}
-	n, err := compileNode(raw, "", true)
+	c := &compiler{nodes: map[string]*node{}}
+	n, err := c.compileNode(raw, "", true)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.resolveRefs(); err != nil {
 		return nil, err
 	}
 	return &Schema{root: n}, nil
@@ -106,23 +115,24 @@ func escapeToken(s string) string {
 	return strings.ReplaceAll(s, "/", "~1")
 }
 
-func compileNode(raw any, ptr string, isRoot bool) (*node, error) {
+func (c *compiler) compileNode(raw any, ptr string, isRoot bool) (*node, error) {
 	switch v := raw.(type) {
 	case bool:
 		return &node{reject: !v}, nil
 	case map[string]any:
-		return compileObject(v, ptr, isRoot)
+		return c.compileObject(v, ptr, isRoot)
 	}
 	return nil, compileErr(ptr, "schema must be an object or boolean")
 }
 
-func compileObject(m map[string]any, ptr string, isRoot bool) (*node, error) {
+func (c *compiler) compileObject(m map[string]any, ptr string, isRoot bool) (*node, error) {
 	keys := make([]string, 0, len(m))
 	for k := range m {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
 	n := &node{}
+	c.nodes[ptr] = n
 	for _, k := range keys {
 		if annotations[k] || (k == "$id" && isRoot) {
 			continue
@@ -131,14 +141,28 @@ func compileObject(m map[string]any, ptr string, isRoot bool) (*node, error) {
 		if !ok {
 			return nil, compileErr(ptr, "unsupported keyword %q", k)
 		}
-		if err := fn(n, m[k], ptr); err != nil {
+		if err := fn(c, n, m[k], ptr); err != nil {
 			return nil, err
 		}
 	}
 	return n, nil
 }
 
-type keywordCompiler func(n *node, raw any, ptr string) error
+// compiler holds the state $ref needs: every compiled schema is registered
+// under its JSON pointer so references resolve to the shared node, which is
+// what lets a recursive schema terminate.
+type compiler struct {
+	nodes map[string]*node
+	refs  []pendingRef
+}
+
+type pendingRef struct {
+	n      *node
+	target string
+	ptr    string
+}
+
+type keywordCompiler func(c *compiler, n *node, raw any, ptr string) error
 
 var keywordCompilers map[string]keywordCompiler
 
@@ -146,46 +170,83 @@ func init() {
 	keywordCompilers = map[string]keywordCompiler{
 		"type":       compileType,
 		"enum":       compileEnum,
-		"const":      func(n *node, raw any, _ string) error { n.hasConst, n.constVal = true, raw; return nil },
+		"const":      func(c *compiler, n *node, raw any, _ string) error { n.hasConst, n.constVal = true, raw; return nil },
 		"properties": compileProperties,
 		"required":   compileRequired,
-		"additionalProperties": func(n *node, raw any, ptr string) (err error) {
-			n.addl, err = compileNode(raw, childPtr(ptr, "additionalProperties"), false)
+		"additionalProperties": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.addl, err = c.compileNode(raw, childPtr(ptr, "additionalProperties"), false)
 			return
 		},
-		"minProperties": func(n *node, raw any, ptr string) (err error) {
+		"minProperties": func(c *compiler, n *node, raw any, ptr string) (err error) {
 			n.minProps, err = count(raw, ptr, "minProperties")
 			return
 		},
-		"maxProperties": func(n *node, raw any, ptr string) (err error) {
+		"maxProperties": func(c *compiler, n *node, raw any, ptr string) (err error) {
 			n.maxProps, err = count(raw, ptr, "maxProperties")
 			return
 		},
-		"items": func(n *node, raw any, ptr string) (err error) {
-			n.items, err = compileNode(raw, childPtr(ptr, "items"), false)
+		"items": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.items, err = c.compileNode(raw, childPtr(ptr, "items"), false)
 			return
 		},
-		"minItems":    func(n *node, raw any, ptr string) (err error) { n.minItems, err = count(raw, ptr, "minItems"); return },
-		"maxItems":    func(n *node, raw any, ptr string) (err error) { n.maxItems, err = count(raw, ptr, "maxItems"); return },
+		"minItems": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.minItems, err = count(raw, ptr, "minItems")
+			return
+		},
+		"maxItems": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.maxItems, err = count(raw, ptr, "maxItems")
+			return
+		},
 		"uniqueItems": compileUnique,
-		"minLength":   func(n *node, raw any, ptr string) (err error) { n.minLen, err = count(raw, ptr, "minLength"); return },
-		"maxLength":   func(n *node, raw any, ptr string) (err error) { n.maxLen, err = count(raw, ptr, "maxLength"); return },
-		"pattern":     compilePattern,
-		"minimum":     func(n *node, raw any, ptr string) (err error) { n.min, err = number(raw, ptr, "minimum"); return },
-		"maximum":     func(n *node, raw any, ptr string) (err error) { n.max, err = number(raw, ptr, "maximum"); return },
-		"exclusiveMinimum": func(n *node, raw any, ptr string) (err error) {
+		"minLength": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.minLen, err = count(raw, ptr, "minLength")
+			return
+		},
+		"maxLength": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.maxLen, err = count(raw, ptr, "maxLength")
+			return
+		},
+		"pattern": compilePattern,
+		"minimum": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.min, err = number(raw, ptr, "minimum")
+			return
+		},
+		"maximum": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.max, err = number(raw, ptr, "maximum")
+			return
+		},
+		"exclusiveMinimum": func(c *compiler, n *node, raw any, ptr string) (err error) {
 			n.exMin, err = number(raw, ptr, "exclusiveMinimum")
 			return
 		},
-		"exclusiveMaximum": func(n *node, raw any, ptr string) (err error) {
+		"exclusiveMaximum": func(c *compiler, n *node, raw any, ptr string) (err error) {
 			n.exMax, err = number(raw, ptr, "exclusiveMaximum")
 			return
 		},
 		"multipleOf": compileMultipleOf,
+		"allOf": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.allOf, err = c.compileList(raw, ptr, "allOf")
+			return
+		},
+		"anyOf": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.anyOf, err = c.compileList(raw, ptr, "anyOf")
+			return
+		},
+		"oneOf": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.oneOf, err = c.compileList(raw, ptr, "oneOf")
+			return
+		},
+		"not": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.not, err = c.compileNode(raw, childPtr(ptr, "not"), false)
+			return
+		},
+		"$ref":        compileRef,
+		"$defs":       func(c *compiler, _ *node, raw any, ptr string) error { return c.compileDefs(raw, ptr, "$defs") },
+		"definitions": func(c *compiler, _ *node, raw any, ptr string) error { return c.compileDefs(raw, ptr, "definitions") },
 	}
 }
 
-func compileType(n *node, raw any, ptr string) error {
+func compileType(c *compiler, n *node, raw any, ptr string) error {
 	var names []any
 	switch v := raw.(type) {
 	case string:
@@ -208,7 +269,7 @@ func compileType(n *node, raw any, ptr string) error {
 	return nil
 }
 
-func compileEnum(n *node, raw any, ptr string) error {
+func compileEnum(c *compiler, n *node, raw any, ptr string) error {
 	list, ok := raw.([]any)
 	if !ok || len(list) == 0 {
 		return compileErr(ptr, `"enum" must be a non-empty array`)
@@ -217,24 +278,23 @@ func compileEnum(n *node, raw any, ptr string) error {
 	return nil
 }
 
-func compileProperties(n *node, raw any, ptr string) error {
+func compileProperties(c *compiler, n *node, raw any, ptr string) error {
 	m, ok := raw.(map[string]any)
 	if !ok {
 		return compileErr(ptr, `"properties" must be an object`)
 	}
 	base := childPtr(ptr, "properties")
-	for name, sub := range m {
-		c, err := compileNode(sub, childPtr(base, name), false)
+	for _, name := range sortedKeys(m) {
+		c2, err := c.compileNode(m[name], childPtr(base, name), false)
 		if err != nil {
 			return err
 		}
-		n.props = append(n.props, prop{name, c})
+		n.props = append(n.props, prop{name, c2})
 	}
-	sort.Slice(n.props, func(i, j int) bool { return n.props[i].name < n.props[j].name })
 	return nil
 }
 
-func compileRequired(n *node, raw any, ptr string) error {
+func compileRequired(c *compiler, n *node, raw any, ptr string) error {
 	list, ok := raw.([]any)
 	if !ok {
 		return compileErr(ptr, `"required" must be an array of strings`)
@@ -249,7 +309,7 @@ func compileRequired(n *node, raw any, ptr string) error {
 	return nil
 }
 
-func compileUnique(n *node, raw any, ptr string) error {
+func compileUnique(c *compiler, n *node, raw any, ptr string) error {
 	b, ok := raw.(bool)
 	if !ok {
 		return compileErr(ptr, `"uniqueItems" must be a boolean`)
@@ -258,7 +318,7 @@ func compileUnique(n *node, raw any, ptr string) error {
 	return nil
 }
 
-func compilePattern(n *node, raw any, ptr string) error {
+func compilePattern(c *compiler, n *node, raw any, ptr string) error {
 	s, ok := raw.(string)
 	if !ok {
 		return compileErr(ptr, `"pattern" must be a string`)
@@ -271,7 +331,7 @@ func compilePattern(n *node, raw any, ptr string) error {
 	return nil
 }
 
-func compileMultipleOf(n *node, raw any, ptr string) error {
+func compileMultipleOf(c *compiler, n *node, raw any, ptr string) error {
 	r, err := number(raw, ptr, "multipleOf")
 	if err != nil {
 		return err
@@ -309,4 +369,138 @@ func count(raw any, ptr, kw string) (*int, error) {
 
 func toRat(n json.Number) (*big.Rat, bool) {
 	return new(big.Rat).SetString(n.String())
+}
+
+func (c *compiler) compileList(raw any, ptr, kw string) ([]*node, error) {
+	list, ok := raw.([]any)
+	if !ok || len(list) == 0 {
+		return nil, compileErr(ptr, "%q must be a non-empty array of schemas", kw)
+	}
+	base := childPtr(ptr, kw)
+	out := make([]*node, 0, len(list))
+	for i, e := range list {
+		sub, err := c.compileNode(e, childPtr(base, fmt.Sprint(i)), false)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sub)
+	}
+	return out, nil
+}
+
+// compileDefs compiles every entry eagerly so an unsupported keyword in an
+// unreferenced definition is still a compile error.
+func (c *compiler) compileDefs(raw any, ptr, kw string) error {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return compileErr(ptr, "%q must be an object", kw)
+	}
+	base := childPtr(ptr, kw)
+	for _, name := range sortedKeys(m) {
+		if _, err := c.compileNode(m[name], childPtr(base, name), false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func compileRef(c *compiler, n *node, raw any, ptr string) error {
+	s, ok := raw.(string)
+	if !ok {
+		return compileErr(ptr, `"$ref" must be a string`)
+	}
+	c.refs = append(c.refs, pendingRef{n: n, target: s, ptr: ptr})
+	return nil
+}
+
+// resolveRefs runs after the whole document is compiled so a reference may
+// point forward.
+func (c *compiler) resolveRefs() error {
+	for _, r := range c.refs {
+		ptr, err := refPointer(r.target)
+		if err != nil {
+			return compileErr(r.ptr, "%v", err)
+		}
+		target, ok := c.nodes[ptr]
+		if !ok {
+			return compileErr(r.ptr, "$ref %q does not resolve to a schema in this document", r.target)
+		}
+		r.n.ref = target
+	}
+	return c.checkCycles()
+}
+
+// refPointer converts a "#/a/b" fragment to the pointer form used as node
+// keys. Remote documents and anchors are rejected: a schema must be
+// self-contained.
+func refPointer(ref string) (string, error) {
+	frag, ok := strings.CutPrefix(ref, "#")
+	if !ok || (frag != "" && !strings.HasPrefix(frag, "/")) {
+		return "", fmt.Errorf("$ref %q is not supported: only local JSON pointers (\"#\" or \"#/...\") resolve", ref)
+	}
+	frag, err := url.PathUnescape(frag)
+	if err != nil {
+		return "", fmt.Errorf("$ref %q is not a valid URI fragment: %v", ref, err)
+	}
+	if frag == "" {
+		return "", nil
+	}
+	ptr := ""
+	for _, tok := range strings.Split(frag[1:], "/") {
+		tok = strings.ReplaceAll(tok, "~1", "/")
+		ptr = childPtr(ptr, strings.ReplaceAll(tok, "~0", "~"))
+	}
+	return ptr, nil
+}
+
+// sameInstanceEdges are the links that re-validate the same instance value, so
+// a cycle through them never terminates. Descending keywords (properties,
+// items, ...) consume input and are safe.
+func (n *node) sameInstanceEdges() []*node {
+	var out []*node
+	if n.ref != nil {
+		out = append(out, n.ref)
+	}
+	if n.not != nil {
+		out = append(out, n.not)
+	}
+	out = append(out, n.allOf...)
+	out = append(out, n.anyOf...)
+	return append(out, n.oneOf...)
+}
+
+func (c *compiler) checkCycles() error {
+	ptrs := make([]string, 0, len(c.nodes))
+	for p := range c.nodes {
+		ptrs = append(ptrs, p)
+	}
+	sort.Strings(ptrs)
+	const (
+		visiting = 1
+		done     = 2
+	)
+	state := make(map[*node]int, len(c.nodes))
+	var walk func(n *node) bool
+	walk = func(n *node) bool {
+		switch state[n] {
+		case visiting:
+			return true
+		case done:
+			return false
+		}
+		state[n] = visiting
+		for _, next := range n.sameInstanceEdges() {
+			if walk(next) {
+				return true
+			}
+		}
+		state[n] = done
+		return false
+	}
+	for _, p := range ptrs {
+		if walk(c.nodes[p]) {
+			return compileErr(p, "$ref cycle: the schema refers back to itself without consuming any input")
+		}
+	}
+	return nil
 }

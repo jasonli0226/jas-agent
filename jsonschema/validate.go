@@ -43,6 +43,7 @@ func (n *node) validate(v any, path string, errs []Error) []Error {
 	if n.hasConst && !equal(n.constVal, v) {
 		add("value does not equal the required const")
 	}
+	errs = n.validateComposition(v, path, errs)
 	switch x := v.(type) {
 	case map[string]any:
 		errs = n.validateObject(x, path, errs)
@@ -54,6 +55,37 @@ func (n *node) validate(v any, path string, errs []Error) []Error {
 		errs = n.validateNumber(x, path, errs)
 	}
 	return errs
+}
+
+func (n *node) validateComposition(v any, path string, errs []Error) []Error {
+	if n.ref != nil {
+		errs = n.ref.validate(v, path, errs)
+	}
+	for _, sub := range n.allOf {
+		errs = sub.validate(v, path, errs)
+	}
+	if len(n.anyOf) > 0 && countValid(n.anyOf, v, path) == 0 {
+		errs = append(errs, Error{path, fmt.Sprintf("does not match any of the %d anyOf schemas", len(n.anyOf))})
+	}
+	if len(n.oneOf) > 0 {
+		if k := countValid(n.oneOf, v, path); k != 1 {
+			errs = append(errs, Error{path, fmt.Sprintf("matches %d of the %d oneOf schemas, expected exactly 1", k, len(n.oneOf))})
+		}
+	}
+	if n.not != nil && len(n.not.validate(v, path, nil)) == 0 {
+		errs = append(errs, Error{path, "matches a schema that is not allowed"})
+	}
+	return errs
+}
+
+func countValid(subs []*node, v any, path string) int {
+	k := 0
+	for _, sub := range subs {
+		if len(sub.validate(v, path, nil)) == 0 {
+			k++
+		}
+	}
+	return k
 }
 
 func (n *node) validateObject(m map[string]any, path string, errs []Error) []Error {
