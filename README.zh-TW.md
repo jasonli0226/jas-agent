@@ -5,7 +5,7 @@
 
 English | [简体中文](README.zh-CN.md) | 繁體中文
 
-> 本文是英文版的摘要翻譯，以[英文版](README.md)為準（基於 `07dd23b`）。
+> 本文是英文版的摘要翻譯，以[英文版](README.md)為準（基於 `e89d49e`）。
 
 專案名為 jas-agent，安裝後的命令是 `jas`。
 
