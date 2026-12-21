@@ -1,6 +1,7 @@
 package jsonschema
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -68,4 +69,34 @@ func TestValidate_OrdinaryBigNumbersKept(t *testing.T) {
 	assert.Eq(t, len(validate(t, s, `1e301`)), 1)
 	s = mustCompile(t, `{"type":"integer"}`)
 	assert.Eq(t, len(validate(t, s, strings.Repeat("7", 500))), 0)
+}
+
+// maxUniqueItemsCost bounds uniqueItems on a large array: a pairwise compare
+// of 30k numbers is ~4.5e8 big.Rat comparisons, minutes past --timeout.
+const maxUniqueItemsCost = 2 * time.Second
+
+func TestValidate_UniqueItemsLargeArrayFast(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("[")
+	for i := 0; i < 30000; i++ {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(strconv.Itoa(i))
+	}
+	b.WriteString("]")
+	s := mustCompile(t, `{"uniqueItems":true}`)
+	start := time.Now()
+	assert.Eq(t, len(validate(t, s, b.String())), 0)
+	if d := time.Since(start); d > maxUniqueItemsCost {
+		t.Fatalf("uniqueItems took %v, want under %v", d, maxUniqueItemsCost)
+	}
+}
+
+func TestValidate_UniqueItemsReportsFirstRepeat(t *testing.T) {
+	s := mustCompile(t, `{"uniqueItems":true}`)
+	errs := validate(t, s, `[{"a":1,"b":[2]}, "x", {"b":[2.0],"a":1.0}, "x"]`)
+	assert.Eq(t, len(errs), 1)
+	assert.Contains(t, errs[0].Message, "items 0 and 2 are equal")
+	assert.Eq(t, len(validate(t, s, `[1, "1", true, null, [1], {"1":1}]`)), 0)
 }

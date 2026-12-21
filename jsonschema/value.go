@@ -95,15 +95,68 @@ func equal(a, b any) bool {
 	return a == b
 }
 
+// firstDuplicate keys each item by canonicalKey instead of comparing pairs:
+// a pairwise scan of a large array runs for minutes and ignores --timeout.
 func firstDuplicate(a []any) (int, int, bool) {
-	for j := 1; j < len(a); j++ {
-		for i := 0; i < j; i++ {
-			if equal(a[i], a[j]) {
-				return i, j, true
-			}
+	seen := make(map[string]int, len(a))
+	var b strings.Builder
+	for j, v := range a {
+		b.Reset()
+		canonicalKey(&b, v)
+		k := b.String()
+		if i, ok := seen[k]; ok {
+			return i, j, true
 		}
+		seen[k] = j
 	}
 	return 0, 0, false
+}
+
+// canonicalKey writes a key that is equal for two values exactly when equal
+// reports them equal: numbers by exact value, object keys sorted.
+func canonicalKey(b *strings.Builder, v any) {
+	switch x := v.(type) {
+	case nil:
+		b.WriteString("null")
+	case bool:
+		if x {
+			b.WriteString("true")
+		} else {
+			b.WriteString("false")
+		}
+	case string:
+		b.WriteByte('s')
+		writeQuoted(b, x)
+	case json.Number:
+		if r, ok := toRat(x); ok {
+			b.WriteByte('n')
+			b.WriteString(r.RatString())
+		} else {
+			b.WriteByte('N') // an out-of-range number equals only its own spelling
+			b.WriteString(string(x))
+		}
+	case []any:
+		b.WriteByte('[')
+		for _, e := range x {
+			canonicalKey(b, e)
+			b.WriteByte(',')
+		}
+		b.WriteByte(']')
+	case map[string]any:
+		b.WriteByte('{')
+		for _, k := range sortedKeys(x) {
+			writeQuoted(b, k)
+			b.WriteByte(':')
+			canonicalKey(b, x[k])
+			b.WriteByte(',')
+		}
+		b.WriteByte('}')
+	}
+}
+
+func writeQuoted(b *strings.Builder, s string) {
+	q, _ := json.Marshal(s) // a Go string always marshals
+	b.Write(q)
 }
 
 func sortedKeys(m map[string]any) []string {
