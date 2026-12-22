@@ -311,8 +311,10 @@ session is still open), never a pass. `--json` fields: `session_id`, `path`,
 `errors`: the count; only when `--output-schema` ran), `structured_output`
 (the answer as JSON, only when the last output check passed; the text form
 prints `output: valid (round N)` or `output: invalid after N rounds` from
-that last check), `scenario_hash`, `profile_hash`,
-`final_message`, `unreadable_lines`.
+that last check), `scenario_hash`, `profile_hash`, `jas_version`,
+`git_head`, `git_dirty` (these three from the last open that recorded them;
+the text form prints `jas: <version>` and `git: <commit>`, marked
+`(uncommitted changes)` when dirty), `final_message`, `unreadable_lines`.
 
 `verify` reports the file's SHA-256, its event count and seq range, and
 `ended`. Each event's `parent_id` must name the event written before it and
@@ -1863,7 +1865,7 @@ one bumps `v`.
 
 | type | payload |
 |---|---|
-| `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain`, `read_only` (`true` under `jas run --read-only`), `kind` (`run` on `jas run`), `session_id` (the `<id>` in the log path; `jas run` and the chat); sandbox (`jas run` and the chat: `level`, `backend` (`none` when off or no backend fits), `hides` (`home`, `project`, `ipc`), `writable` (every path a command can write; empty without a backend), `note` (why a stronger backend was not used)) |
+| `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain`, `read_only` (`true` under `jas run --read-only`), `kind` (`run` on `jas run`), `session_id` (the `<id>` in the log path; `jas run` and the chat), `jas_version`, `git_head` and `git_dirty` (the project's commit and whether its work tree had changes; absent outside git); sandbox (`jas run` and the chat: `level`, `backend` (`none` when off or no backend fits), `hides` (`home`, `project`, `ipc`), `writable` (every path a command can write; empty without a backend), `note` (why a stronger backend was not used)) |
 | `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`), from the chat or `jas run --resume`; optional `drift` (`profile_hash` and/or `scenario_hash`, each `{from, to}`: what `--allow-drift` let change) |
 | `user_message` | content; `steer: true` for steering text |
 | `turn_started` | — |

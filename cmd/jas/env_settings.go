@@ -179,7 +179,9 @@ func (e *env) sessionMeta(model string) map[string]any {
 	meta := map[string]any{
 		"profile": e.activeProfile(), "provider": e.cfg.Provider, "base_url": e.cfg.BaseURL, "api": e.cfg.API, "approve": e.level.String(), "root": e.root, "context_files": e.pc.files, "skills": e.skillList,
 		"context_window": window, "window_known": known, "web_tools": e.cfg.WebTools,
+		"jas_version": version,
 	}
+	withGitProvenance(meta, e.root)
 	if e.cfg.ReasoningEffort != "" {
 		meta["reasoning_effort"] = e.cfg.ReasoningEffort
 	}

@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file. The format is b
 - `jas bootstrap --check [--json]` validates `.jas/scenario.yaml` without a run, model or trust, and exits 2 when it is invalid, for pre-commit hooks and CI (#454).
 - `jas bootstrap` ends the draft with a commented example for each scenario key it did not fill, so a new repo's draft shows what the file can hold (#453).
 - `jas run` without `--json` ends with `jas: session <id>` on stderr, so a caller can resume the run or read its receipt without parsing the event log (#479).
+- `session_started` and `session_resumed` record `jas_version`, and in a git repository `git_head` and `git_dirty`; `jas receipt` shows them, so a receipt says which jas build and which project commit produced the run (#471).
 ### Changed
 - The system prompt ends with the local date the session started, in the chat and `jas run`, so the model stops inventing dates (a spec was stamped six days ahead) (#480).
 - `web_fetch` keeps links when it converts an HTML page to text, as `[text](url)` resolved against the page (or its `<base href>`), so the model can follow links it finds mid-page; fragment-only and `javascript:` links keep only their text (#446).

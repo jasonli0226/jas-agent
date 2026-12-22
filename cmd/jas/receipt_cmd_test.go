@@ -137,3 +137,19 @@ func TestPrintSummary_OutputLine(t *testing.T) {
 		t.Fatalf("out = %q", sb.String())
 	}
 }
+
+func TestPrintSummary_Provenance(t *testing.T) {
+	dirty := true
+	var sb strings.Builder
+	printSummary(&sb, receipt.Summary{JasVersion: "0.9.0", GitHead: "abc", GitDirty: &dirty})
+	for _, want := range []string{"jas: 0.9.0\n", "git: abc (uncommitted changes)\n"} {
+		if !strings.Contains(sb.String(), want) {
+			t.Fatalf("out lacks %q: %q", want, sb.String())
+		}
+	}
+	sb.Reset()
+	printSummary(&sb, receipt.Summary{})
+	if strings.Contains(sb.String(), "jas:") || strings.Contains(sb.String(), "git:") {
+		t.Fatalf("out = %q", sb.String())
+	}
+}

@@ -270,3 +270,27 @@ func TestSummary_NoOutputChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestSummarize_Provenance(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", m{"jas_version": "0.9.0", "git_head": "aaa", "git_dirty": true}).
+		add("session_ended", m{"status": "ok", "exit_code": 0}).
+		add("session_resumed", m{"jas_version": "0.9.1", "git_head": "bbb", "git_dirty": false}).
+		add("session_ended", m{"status": "ok", "exit_code": 0})
+	s := summarize(t, b)
+	assert.Eq(t, s.JasVersion, "0.9.1")
+	assert.Eq(t, s.GitHead, "bbb")
+	if s.GitDirty == nil || *s.GitDirty {
+		t.Fatalf("git_dirty = %v, want false from the last open", s.GitDirty)
+	}
+}
+
+func TestSummarize_NoProvenance(t *testing.T) {
+	b := (&logBuilder{}).add("session_started", nil).add("session_ended", m{"status": "ok", "exit_code": 0})
+	s := summarize(t, b)
+	assert.Eq(t, s.JasVersion, "")
+	assert.Eq(t, s.GitHead, "")
+	if s.GitDirty != nil {
+		t.Fatalf("git_dirty = %v, want absent", *s.GitDirty)
+	}
+}

@@ -36,6 +36,9 @@ type Summary struct {
 	Checks           []Check         `json:"checks"`
 	ScenarioHash     string          `json:"scenario_hash,omitempty"`
 	ProfileHash      string          `json:"profile_hash,omitempty"`
+	JasVersion       string          `json:"jas_version,omitempty"`
+	GitHead          string          `json:"git_head,omitempty"`
+	GitDirty         *bool           `json:"git_dirty,omitempty"`
 	FinalMessage     string          `json:"final_message,omitempty"`
 	StructuredOutput json.RawMessage `json:"structured_output,omitempty"`
 	OutputChecks     []OutputCheck   `json:"output_checks,omitempty"`
@@ -87,6 +90,9 @@ type payload struct {
 	tokens
 	SessionID   string `json:"session_id"`
 	ProfileHash string `json:"profile_hash"`
+	JasVersion  string `json:"jas_version"`
+	GitHead     string `json:"git_head"`
+	GitDirty    *bool  `json:"git_dirty"`
 	Scenario    *struct {
 		Hash string `json:"hash"`
 	} `json:"scenario"`
@@ -220,6 +226,13 @@ func (s *Summary) takeHashes(p payload) {
 	}
 	if p.Scenario != nil && p.Scenario.Hash != "" {
 		s.ScenarioHash = p.Scenario.Hash
+	}
+	if p.JasVersion != "" {
+		s.JasVersion = p.JasVersion
+	}
+	// Head and dirty come from one git call pair, so they move together.
+	if p.GitHead != "" {
+		s.GitHead, s.GitDirty = p.GitHead, p.GitDirty
 	}
 }
 

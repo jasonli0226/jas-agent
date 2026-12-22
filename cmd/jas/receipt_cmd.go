@@ -123,6 +123,12 @@ func printSummary(w io.Writer, s receipt.Summary) {
 	if s.ProfileHash != "" {
 		fmt.Fprintf(w, "profile: %s\n", s.ProfileHash)
 	}
+	if s.JasVersion != "" {
+		fmt.Fprintf(w, "jas: %s\n", s.JasVersion)
+	}
+	if s.GitHead != "" {
+		fmt.Fprintf(w, "git: %s%s\n", s.GitHead, dirtyNote(s.GitDirty))
+	}
 	if s.UnreadableLines > 0 {
 		fmt.Fprintf(w, "unreadable lines: %d\n", s.UnreadableLines)
 	}
@@ -171,4 +177,11 @@ func printVerify(w io.Writer, v receipt.VerifyResult) {
 	} else {
 		fmt.Fprintln(w, "FAILED")
 	}
+}
+
+func dirtyNote(dirty *bool) string {
+	if dirty != nil && *dirty {
+		return " (uncommitted changes)"
+	}
+	return ""
 }
