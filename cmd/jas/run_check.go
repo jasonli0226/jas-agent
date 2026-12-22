@@ -70,7 +70,7 @@ func gitTreeSnapshot(root string) (string, bool) {
 		return "", false
 	}
 	dir := strings.TrimSpace(string(top))
-	status, err := exec.CommandContext(ctx, "git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all").Output()
+	status, err := readOnlyGit(ctx, dir, "status", "--porcelain", "-z", "--untracked-files=all").Output()
 	if err != nil {
 		return "", false
 	}
@@ -78,7 +78,7 @@ func gitTreeSnapshot(root string) (string, bool) {
 	h.Write(status)
 	// --cached works on an unborn branch, where git diff HEAD fails.
 	for _, args := range [][]string{{"diff", "--binary"}, {"diff", "--cached", "--binary"}} {
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+		cmd := readOnlyGit(ctx, dir, append(args, "--no-ext-diff", "--no-textconv")...)
 		cmd.Stdout = h
 		if cmd.Run() != nil {
 			return "", false

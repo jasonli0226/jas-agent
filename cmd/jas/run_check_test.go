@@ -260,3 +260,17 @@ func TestRunCheckHook_Round2SkipsWhenNeverRan(t *testing.T) {
 	assert.Eq(t, out.Failed, false)
 	assert.Eq(t, len(log.types), 0)
 }
+
+func TestGitTreeSnapshot_IgnoresRepoCommands(t *testing.T) {
+	dir := gitRepo(t)
+	marker := filepath.Join(t.TempDir(), "ran")
+	gitIn(t, dir, "config", "core.fsmonitor", "touch "+marker+"; false")
+	gitIn(t, dir, "config", "diff.external", "sh -c 'touch "+marker+"'")
+	assert.NoErr(t, os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte("changed\n"), 0o644))
+	if _, ok := gitTreeSnapshot(dir); !ok {
+		t.Fatal("snapshot failed")
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatal("a command from the repo's git config ran during the snapshot")
+	}
+}
