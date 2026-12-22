@@ -1373,6 +1373,12 @@ read on demand and can change without a new prompt. Trust an older jas recorded 
 the project has only `AGENTS.md` / `CLAUDE.md`; with project skills,
 `.jas/scenario.yaml` or settings files it is asked once more.
 
+The system prompt ends with the local date the session started
+(`Today's date is 2026-12-22 ...`), so the model does not invent one.
+It is fixed for the session: `/new`, `/reload` and `/profile` keep it, and
+the next start (or `jas run --resume`) takes a new one. Placed last, it
+leaves the rest of the prompt prefix cacheable across days.
+
 User skills are read only from the active profile's `skills/` folder. A jas that
 finds none there but some in `~/.agents/skills`, `~/.claude/skills` or
 `<config dir>/jas/skills` prints a one-time notice naming them and the new

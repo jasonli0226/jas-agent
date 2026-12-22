@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -246,4 +247,19 @@ func TestRun_UnknownSkillIsUsageError(t *testing.T) {
 	assert.Contains(t, errOut, `unknown skill "audti"`)
 	assert.Contains(t, errOut, "audit")
 	assert.Eq(t, len(bodies()), 0)
+}
+
+// The prompt ends with the date the session started, after every cacheable
+// section and after jas run's per-run notes.
+func TestRun_SystemPromptEndsWithDate(t *testing.T) {
+	for _, flags := range [][]string{nil, {"--read-only"}} {
+		url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}})
+		before := time.Now()
+		_, _, code := runJas(t, jasEnv(t.TempDir(), url), append(append([]string{"run"}, flags...), "q")...)
+		assert.Eq(t, code, 0)
+		sys := systemPrompt(t, bodies()[0])
+		if !strings.HasSuffix(sys, core.DateNote(before)) && !strings.HasSuffix(sys, core.DateNote(time.Now())) {
+			t.Fatalf("%v: system prompt does not end with the date note:\n...%s", flags, sys[max(0, len(sys)-200):])
+		}
+	}
 }

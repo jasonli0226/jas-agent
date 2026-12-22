@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -10,4 +11,11 @@ import (
 // The base prompt tells the model a policy refusal is final (#340).
 func TestBasePrompt_PolicyLine(t *testing.T) {
 	assert.Contains(t, core.BasePrompt, "do not try to work around a denial")
+}
+
+// The model has no clock; without the date it invents one (a spec stamped
+// six days ahead).
+func TestDateNote(t *testing.T) {
+	at := time.Date(2026, 12, 22, 23, 30, 0, 0, time.Local)
+	assert.Contains(t, core.DateNote(at), "2026-12-22")
 }

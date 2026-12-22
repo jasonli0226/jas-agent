@@ -302,7 +302,7 @@ func (b *chatBackend) Reload(s *core.Session, ask func(string) string) ([]string
 	}
 	files := contextFilesMeta(b.e.pc.files)
 	meta := b.e.reloadMeta(map[string]any{"context_files": files, "skills": b.e.skillList})
-	if err := s.SetSystem(b.e.pc.system, meta); err != nil {
+	if err := s.SetSystem(b.e.system(), meta); err != nil {
 		return notices, err
 	}
 	return notices, nil

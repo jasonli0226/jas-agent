@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/memory"
@@ -55,6 +56,15 @@ type env struct {
 	sandbox       *sandbox.Session
 	sandboxTemp   string // the private temp folder the session owns
 	sandboxNotice string // auto's fallback warning
+	// today is the date note, fixed at start so /new and /reload keep the
+	// prompt prefix stable across midnight.
+	today string
+}
+
+// system is the session's system prompt: the project context with the date
+// note last.
+func (e *env) system() string {
+	return core.BuildSystem(e.pc.system, e.today)
 }
 
 // prepare resolves settings from flags, env and the Claude-style config
@@ -251,6 +261,7 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 		cfg: cfg, layers: layers, files: files, settingsTrusted: in.trusted, flags: flags, level: level, key: key, auth: auth,
 		root: in.root, home: home, red: red, policy: policy, stdin: in.stdin, interactive: in.interactive,
 		profile: prof.name, profileSrc: profileSrc, prof: prof, mem: memoryState{mode: memory.ModeOff},
+		today: core.DateNote(time.Now()),
 	}
 	if e.provider, err = newProvider(home, cfg.API, cfg.BaseURL, key, providers.CacheMode(cfg.PromptCache), red.Redact, e.warn); err != nil {
 		if !in.keyless {

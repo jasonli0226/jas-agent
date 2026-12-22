@@ -105,7 +105,7 @@ func (b *chatBackend) SwitchProfile(s *core.Session, name string, ask func(strin
 	if n := e.rewireScenario(s); n != "" {
 		sw.Notices = append(sw.Notices, n)
 	}
-	err = s.SetSystem(e.pc.system, e.reloadMeta(map[string]any{"context_files": files, "skills": e.skillList}))
+	err = s.SetSystem(e.system(), e.reloadMeta(map[string]any{"context_files": files, "skills": e.skillList}))
 	if lerr := s.LogProfileChanged(e.withProfileReceipt(map[string]any{
 		"from": from, "to": e.activeProfile(), "context_files": files, "skills": e.skillList, "deferred": sw.Deferred,
 	})); err == nil {

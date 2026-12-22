@@ -192,7 +192,7 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 		meta["scenario"] = sc
 	}
 	return core.SessionConfig{
-		Provider: prov, Model: model, System: e.pc.system,
+		Provider: prov, Model: model, System: e.system(),
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
 		Budget: e.budget(model), Meta: meta,
 		Compact:   &core.CompactConfig{Reserve: e.cfg.CompactReserve, Keep: e.cfg.CompactKeep, Model: e.cfg.CompactModel},

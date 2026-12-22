@@ -183,6 +183,7 @@ func runCmd(ctx context.Context, args []string) error {
 	if outSpec != nil {
 		system = core.BuildSystem(system, outSpec.systemNote())
 	}
+	system = core.BuildSystem(system, e.today)
 	_, err = core.Run(ctx, core.RunConfig{
 		Provider: e.provider,
 		Model:    e.cfg.Model, Prompt: prompt, System: system,

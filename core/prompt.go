@@ -1,5 +1,7 @@
 package core
 
+import "time"
+
 // BasePrompt is the system prompt for the coding agent. It is a constant so
 // the request prefix stays byte-identical across turns (prompt caching).
 const BasePrompt = `You are jas, a coding agent working inside a project directory.
@@ -23,4 +25,12 @@ func BuildSystem(base string, sections ...string) string {
 		}
 	}
 	return out
+}
+
+// DateNote tells the model the local date at t; the model has no clock and
+// invents dates without it. Callers fix t at session start and put the note
+// last, so the prompt stays byte-identical for the session and only this
+// line changes between days.
+func DateNote(t time.Time) string {
+	return "Today's date is " + t.Format("2006-01-02") + " (local time, when this session started)."
 }
