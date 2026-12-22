@@ -140,11 +140,11 @@ type outputErrors struct {
 }
 
 type outputChecked struct {
-	Round            int            `json:"round"`
-	Valid            bool           `json:"valid"`
-	Errors           []outputErrors `json:"errors,omitempty"`
-	StructuredOutput any            `json:"structured_output,omitempty"`
-	SchemaHash       string         `json:"schema_hash"`
+	Round            int             `json:"round"`
+	Valid            bool            `json:"valid"`
+	Errors           []outputErrors  `json:"errors,omitempty"`
+	StructuredOutput json.RawMessage `json:"structured_output,omitempty"` // raw, so a valid null stays "null", not omitted
+	SchemaHash       string          `json:"schema_hash"`
 }
 
 // outputCheckHook is the schema half of RunConfig.Check. The value is
@@ -181,7 +181,7 @@ func outputCheckHook(o *outputSpec, log core.EventLog, redact func(string) strin
 			}
 			if len(errs) == 0 {
 				ev.Valid = true
-				ev.StructuredOutput = value
+				ev.StructuredOutput, _ = json.Marshal(value)
 			}
 		}
 		if lerr := log.Append(core.EvOutputChecked, ev); lerr != nil {

@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -14,8 +15,7 @@ func TestWithGitProvenance(t *testing.T) {
 	dir := gitRepo(t)
 	meta := map[string]any{}
 	withGitProvenance(meta, dir)
-	head, _ := meta["git_head"].(string)
-	assert.Eq(t, len(head), 40)
+	assertCommitID(t, meta["git_head"])
 	assert.Eq(t, meta["git_dirty"], any(false))
 
 	assert.NoErr(t, os.WriteFile(filepath.Join(dir, "new.txt"), []byte("x"), 0o644))
@@ -43,9 +43,19 @@ func TestCLI_RunRecordsProvenance(t *testing.T) {
 	if v, _ := first["jas_version"].(string); v == "" {
 		t.Fatalf("no jas_version in %v", first)
 	}
-	head, _ := first["git_head"].(string)
-	if len(head) != 40 || strings.Contains(errOut, "git") {
-		t.Fatalf("git_head = %q, stderr %q", head, errOut)
+	assertCommitID(t, first["git_head"])
+	if strings.Contains(errOut, "git") {
+		t.Fatalf("stderr %q", errOut)
+	}
+}
+
+// commitID is a full SHA-1 or SHA-256 object id.
+var commitID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
+
+func assertCommitID(t *testing.T, v any) {
+	t.Helper()
+	if s, _ := v.(string); !commitID.MatchString(s) {
+		t.Fatalf("git_head = %v, want a commit id", v)
 	}
 }
 

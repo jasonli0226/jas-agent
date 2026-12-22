@@ -94,7 +94,7 @@ func runCmd(ctx context.Context, args []string) error {
 		rawLog = res.log
 		e.cfg.Model = e.resumeModel(ra, res.st)
 	}
-	if err := e.resolveSandbox(); err != nil { // before the log opens: an unmet level is a usage error
+	if err := e.resolveSandbox(); err != nil { // before anything is logged: an unmet level is a usage error
 		return err
 	}
 	defer func() {
@@ -105,7 +105,7 @@ func runCmd(ctx context.Context, args []string) error {
 	if e.sandboxNotice != "" {
 		e.warn(e.sandboxNotice)
 	}
-	if err := e.checkModel(ctx, e.provider); err != nil { // before the log opens: a refused model is a usage error
+	if err := e.checkModel(ctx, e.provider); err != nil { // before anything is logged: a refused model is a usage error
 		return err
 	}
 	if ra.timeout > 0 {

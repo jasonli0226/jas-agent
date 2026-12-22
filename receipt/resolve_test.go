@@ -2,6 +2,7 @@ package receipt
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -98,5 +99,30 @@ func TestResolve_DotIDIsNotASession(t *testing.T) {
 		if _, err := Resolve(home, ref); !errors.Is(err, ErrNotFound) {
 			t.Errorf("Resolve(%q) err = %v, want ErrNotFound", ref, err)
 		}
+	}
+}
+
+// countingReader counts the bytes read through it.
+type countingReader struct {
+	r io.Reader
+	n int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
+}
+
+func TestEachEvent_StopEndsReading(t *testing.T) {
+	b := (&logBuilder{}).add("session_started", nil)
+	for range 20000 {
+		b.add("usage", m{"prompt_tokens": 1})
+	}
+	cr := &countingReader{r: b.reader()}
+	_, err := eachEvent(cr, func(int, header, []byte) bool { return false })
+	assert.NoErr(t, err)
+	if total := len(b.String()); cr.n > total/4 {
+		t.Fatalf("read %d of %d bytes after the callback stopped", cr.n, total)
 	}
 }

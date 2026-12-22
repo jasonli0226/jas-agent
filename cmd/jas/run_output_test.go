@@ -249,3 +249,15 @@ func TestComposeChecks_WriteFailureAborts(t *testing.T) {
 	assert.Contains(t, res.Abort, "could not write -o "+out)
 	assert.Eq(t, res.Failed, false)
 }
+
+func TestOutputCheckHook_ValidNullLogged(t *testing.T) {
+	o, _ := testSpec(t, `{"type":["object","null"]}`)
+	log := &memLog{}
+	hook := outputCheckHook(o, log, (&core.Redactor{}).Redact, &bytes.Buffer{})
+	assert.Eq(t, hook(context.Background(), 1, "null"), core.CheckOutcome{})
+	b, err := json.Marshal(lastOutputEvent(t, log))
+	assert.NoErr(t, err)
+	if !strings.Contains(string(b), `"structured_output":null`) {
+		t.Fatalf("valid null not logged: %s", b)
+	}
+}

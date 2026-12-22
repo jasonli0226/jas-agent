@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -262,4 +263,32 @@ func TestRun_SystemPromptEndsWithDate(t *testing.T) {
 			t.Fatalf("%v: system prompt does not end with the date note:\n...%s", flags, sys[max(0, len(sys)-200):])
 		}
 	}
+}
+
+// endsWithDate fails t unless the first request's system prompt ends with
+// a date note from the test's run.
+func endsWithDate(t *testing.T, body []byte, before time.Time) {
+	t.Helper()
+	sys := systemPrompt(t, body)
+	if !strings.HasSuffix(sys, core.DateNote(before)) && !strings.HasSuffix(sys, core.DateNote(time.Now())) {
+		t.Fatalf("system prompt does not end with the date note:\n...%s", sys[max(0, len(sys)-200):])
+	}
+}
+
+func TestBootstrapStudy_SystemPromptEndsWithDate(t *testing.T) {
+	_, _, bodies := newStudyFixture(t, []fake.Turn{readmeTurn(), submit("")})
+	before := time.Now()
+	_, errOut, code := runBootstrap(t)
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	endsWithDate(t, bodies()[0], before)
+}
+
+func TestDream_SystemPromptEndsWithDate(t *testing.T) {
+	_, bodies := newDreamFixture(t, []fake.Turn{{Text: "done"}})
+	before := time.Now()
+	_, err := runDreamCmd(t, context.Background())
+	assert.NoErr(t, err)
+	endsWithDate(t, bodies()[0], before)
 }

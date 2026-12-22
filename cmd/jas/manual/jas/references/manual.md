@@ -1379,7 +1379,8 @@ the project has only `AGENTS.md` / `CLAUDE.md`; with project skills,
 `.jas/scenario.yaml` or settings files it is asked once more.
 
 The system prompt ends with the local date the session started
-(`Today's date is 2026-12-22 ...`), so the model does not invent one.
+(`Today's date is 2026-12-22 ...`), so the model does not invent one. The
+chat, `jas run`, the `jas bootstrap` study and `jas dream` all carry it.
 It is fixed for the session: `/new`, `/reload` and `/profile` keep it, and
 the next start (or `jas run --resume`) takes a new one. Placed last, it
 leaves the rest of the prompt prefix cacheable across days.

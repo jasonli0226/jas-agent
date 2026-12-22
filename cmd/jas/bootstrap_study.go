@@ -85,7 +85,7 @@ func runStudy(ctx context.Context, e *env, base scenario.Result, ba bootstrapArg
 	pool := rootPool("bootstrap", ba.maxTokens, e.cfg)
 	_, err := core.Run(runCtx, core.RunConfig{
 		Provider: e.provider, Model: e.cfg.Model,
-		System: core.BuildSystem(scenario.StudySystem(), e.pc.instructions), Prompt: study.Kickoff(),
+		System: core.BuildSystem(scenario.StudySystem(), e.pc.instructions, e.today), Prompt: study.Kickoff(),
 		Exec: exec, Log: events, UI: ui, MaxTurns: bootstrapMaxTurns, Budget: e.budget(e.cfg.Model),
 		SessionMeta: log.meta(e), MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: pool,
 	})

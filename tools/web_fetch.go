@@ -241,8 +241,17 @@ func writeLink(b *bytes.Buffer, href string, body func()) {
 		b.Truncate(start)
 		return
 	}
+	text := linkTextEscaper.Replace(string(b.Bytes()[start+1:]))
+	b.Truncate(start + 1)
+	b.WriteString(text)
+	if strings.ContainsAny(href, "() ") {
+		href = "<" + href + ">"
+	}
 	b.WriteString("](" + href + ")")
 }
+
+// linkTextEscaper keeps a bracket in the text from closing the link early.
+var linkTextEscaper = strings.NewReplacer(`[`, `\[`, `]`, `\]`)
 
 // linkTarget returns the anchor's absolute href, or "" for fragment-only
 // links and schemes the model cannot fetch or should not see (javascript:).

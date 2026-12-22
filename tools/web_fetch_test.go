@@ -161,6 +161,9 @@ func TestHTMLToText_Links(t *testing.T) {
 		{"javascript keeps text", `<a href="javascript:alert(1)">Click</a>`, "Click"},
 		{"no href keeps text", `<a name="n">Anchor</a>`, "Anchor"},
 		{"base element", `<head><base href="https://cdn.example.org/v2/"></head><a href="api">API</a>`, "[API](https://cdn.example.org/v2/api)"},
+		{"brackets in text escaped", `<a href="/w">[docs] v2</a>`, `[\[docs\] v2](https://example.com/w)`},
+		{"paren in href wrapped", `<a href="/wiki/Go_(language)">Go</a>`, "[Go](<https://example.com/wiki/Go_(language)>)"},
+		{"nested link keeps outer", `<a href="/o">out <a href="/i">in</a></a>`, "[out](https://example.com/o) [in](https://example.com/i)"},
 		{"block inside link", `<ul><li><a href="/c"><div><h3>Card</h3><p>Desc</p></div></a></li><li>Next</li></ul>`, "[Card Desc](https://example.com/c)\nNext"},
 		{"mailto", `<a href="mailto:a@b.c">Mail</a>`, "[Mail](mailto:a@b.c)"},
 	}

@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 	"syscall"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/sandbox"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 // version is set with -ldflags "-X main.version=..." (release builds and
@@ -126,11 +128,7 @@ func report(err error) int {
 	if err == nil {
 		return core.ExitOK
 	}
-	redactor := reportRedactor
-	if redactor == nil {
-		redactor = newRedactor(os.Getenv("JAS_API_KEY"))
-	}
-	redact := redactor.Redact
+	redact := errorRedactor().Redact
 	var ee *core.ExitError
 	if errors.As(err, &ee) {
 		if ee.Code != core.ExitInterrupted {
@@ -144,4 +142,19 @@ func report(err error) int {
 
 func usageErr(format string, a ...any) error {
 	return &core.ExitError{Code: core.ExitUsage, Reason: fmt.Sprintf(format, a...)}
+}
+
+// errorRedactor is the session's redactor, or before setup built one, a
+// redactor over the env keys and the keys stored in auth.json, so an error
+// that quotes a stored key is masked too. An unreadable auth.json is skipped:
+// the error being reported matters more than a complete key list.
+func errorRedactor() *core.Redactor {
+	if reportRedactor != nil {
+		return reportRedactor
+	}
+	var auth map[string]settings.AuthEntry
+	if home, err := settingsHome(); err == nil {
+		auth, _ = settings.LoadAuth(filepath.Join(home, authFile))
+	}
+	return newRedactor(authKeys(auth, os.Getenv)...)
 }

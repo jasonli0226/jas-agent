@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 // emptyGitRepo is a temp git repo with no files.
@@ -162,4 +164,16 @@ func TestBootstrapCheck_UnreadableCountsAsPresent(t *testing.T) {
 	}
 	assert.Eq(t, rep.Exists, true)
 	assert.Eq(t, rep.Valid, false)
+}
+
+func TestBootstrapCheck_JSONErrorRedactsStoredKey(t *testing.T) {
+	const key = "zq9Xk2mV8pLw4Rt7Yb3Nc6Hd"
+	repo := checkRepo(t, key+": x\n")
+	home := testutil.TempHome(t)
+	assert.NoErr(t, settings.SaveAuth(filepath.Join(home, authFile), map[string]settings.AuthEntry{"openrouter": {Key: key}}))
+	out, errOut, code := runJasIn(t, repo, []string{"JAS_HOME=" + home}, "bootstrap", "--check", "--json")
+	assert.Eq(t, code, 2)
+	if strings.Contains(out, key) || strings.Contains(errOut, key) {
+		t.Errorf("stored key not redacted: %q %q", out, errOut)
+	}
 }

@@ -328,7 +328,7 @@ func dreamModelPass(ctx context.Context, e *env, da dreamArgs, in dreamInputs, c
 	pool := rootPool("dream", da.maxTokens, e.cfg)
 	_, err = core.Run(runCtx, core.RunConfig{
 		Provider: e.provider, Model: e.cfg.Model,
-		System: dream.SystemPrompt(in.ws), Prompt: dream.Kickoff(in.stats, in.before),
+		System: core.BuildSystem(dream.SystemPrompt(in.ws), e.today), Prompt: dream.Kickoff(in.stats, in.before),
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns, Budget: e.budget(e.cfg.Model),
 		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: pool,
 	})

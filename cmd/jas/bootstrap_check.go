@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/scenario"
@@ -36,11 +35,7 @@ func bootstrapCheck(root string, asJSON bool, out io.Writer) error {
 	if asJSON {
 		// The error can quote the file, so it is redacted as report() does
 		// for the stderr line.
-		redactor := reportRedactor
-		if redactor == nil {
-			redactor = newRedactor(os.Getenv("JAS_API_KEY"))
-		}
-		rep.Error = redactor.Redact(rep.Error)
+		rep.Error = errorRedactor().Redact(rep.Error)
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(rep); err != nil {

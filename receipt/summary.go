@@ -187,7 +187,8 @@ func Summarize(r io.Reader) (Summary, error) {
 			// only the last check counts: an answer a later round rejected is not the outcome
 			s.StructuredOutput = nil
 			if valid {
-				// a valid null answer unmarshals to empty bytes; omitempty would drop it
+				// a valid null answer unmarshals to empty bytes, and logs written
+				// before #463 omitted it altogether; omitempty would drop it
 				s.StructuredOutput = p.StructuredOutput
 				if len(s.StructuredOutput) == 0 {
 					s.StructuredOutput = json.RawMessage("null")
