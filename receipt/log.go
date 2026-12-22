@@ -33,8 +33,8 @@ func (e *NewerVersionError) Error() string {
 
 // eachEvent calls fn for every readable event and returns the line numbers
 // of unreadable ones. Blank lines are skipped silently. Once fn returns
-// false the rest of r is still drained, so a caller hashing r sees every
-// byte.
+// false reading stops, leaving the rest of r unread: a caller hashing
+// through r must drain it afterwards.
 func eachEvent(r io.Reader, fn func(line int, h header, raw []byte) bool) ([]int, error) {
 	var unreadable []int
 	stopped := false

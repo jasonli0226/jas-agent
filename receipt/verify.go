@@ -105,6 +105,10 @@ func Verify(r io.Reader) (VerifyResult, error) {
 	if err != nil {
 		return VerifyResult{}, err
 	}
+	// An early stop leaves the tail unread; the hash must cover the whole file.
+	if _, err := io.Copy(h, r); err != nil {
+		return VerifyResult{}, err
+	}
 	for _, line := range unreadable {
 		add(line, KindUnreadable, "line is not a readable event")
 	}

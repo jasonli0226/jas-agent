@@ -100,6 +100,16 @@ func TestVerify_NewerVersion(t *testing.T) {
 	assert.Eq(t, kinds(v), KindNewerVersion)
 }
 
+// The hash covers the whole file even when an early stop leaves events unread.
+func TestVerify_NewerVersionHashesWholeFile(t *testing.T) {
+	in := lines(ev("e000001", "", 1, "session_started"),
+		`{"v":2,"id":"e000002","parent_id":"e000001","seq":2,"ts":"2026-12-21T10:00:00Z","type":"turn_started"}`) +
+		strings.Repeat(ev("e000003", "e000002", 3, "usage")+"\n", 20000)
+	v := verify(t, in)
+	sum := sha256.Sum256([]byte(in))
+	assert.Eq(t, v.SHA256, hex.EncodeToString(sum[:]))
+}
+
 func TestVerify_ResumedNotEnded(t *testing.T) {
 	log := (&logBuilder{}).add("session_started", nil).add("session_ended", nil).
 		add("session_resumed", nil).add("turn_started", nil).String()
