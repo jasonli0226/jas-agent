@@ -193,8 +193,14 @@ func runCmd(ctx context.Context, args []string) error {
 		Compact: ra.compactConfig(e.cfg), WrapUp: ra.wrapUp, Timeout: ra.timeout, LoopStop: true,
 		Check: check, CheckCmd: scenarioCheck(e), Resume: replayed,
 	})
-	if err == nil && !ra.json {
-		fmt.Println()
+	if !ra.json {
+		if err == nil {
+			fmt.Println()
+		}
+		// stderr, so stdout stays the answer alone; --json carries it on the first event.
+		if id, ok := meta["session_id"].(string); ok {
+			fmt.Fprintln(os.Stderr, "jas: session "+id)
+		}
 	}
 	return err
 }

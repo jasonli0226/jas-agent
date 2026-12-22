@@ -359,3 +359,49 @@ func TestResumeTitle(t *testing.T) {
 	assert.Eq(t, resumeTitle(st, "new task"), "named")
 	assert.Eq(t, resumeTitle(core.ReplayState{}, ""), "")
 }
+
+// plainRun is r.run without --json.
+func (r resumeRig) plainRun(t *testing.T, turns []fake.Turn, env []string, args ...string) (out, errOut string, code int) {
+	t.Helper()
+	url, _ := testutil.FakeOpenAI(t, turns)
+	return runJasIn(t, r.proj, append(jasEnv(r.userHome, url), env...), append([]string{"run", "--approve=never"}, args...)...)
+}
+
+// sessionLine is the id on the `jas: session <id>` stderr line, "" when absent.
+func sessionLine(errOut string) string {
+	for _, l := range strings.Split(errOut, "\n") {
+		if id, ok := strings.CutPrefix(l, "jas: session "); ok {
+			return id
+		}
+	}
+	return ""
+}
+
+func TestCLI_RunPlainPrintsSessionID(t *testing.T) {
+	r := newResumeRig(t)
+	out, errOut, code := r.plainRun(t, []fake.Turn{writeX}, []string{"JAS_MAX_TURNS=1"}, "q")
+	assert.Eq(t, code, core.ExitTurnCap)
+	id := sessionLine(errOut)
+	if id == "" {
+		t.Fatalf("no session line on stderr: %q", errOut)
+	}
+	if strings.Contains(out, id) {
+		t.Fatalf("session id leaked to stdout: %q", out)
+	}
+	_, err := os.Stat(r.logPath(id))
+	assert.NoErr(t, err)
+
+	out, errOut, code = r.plainRun(t, []fake.Turn{{Text: "finished"}}, nil, "--resume", id)
+	assert.Eq(t, code, 0)
+	assert.Eq(t, sessionLine(errOut), id)
+	if !strings.Contains(out, "finished") {
+		t.Fatalf("no final answer: %s %s", out, errOut)
+	}
+}
+
+func TestCLI_RunJSONOmitsSessionLine(t *testing.T) {
+	r := newResumeRig(t)
+	_, errOut, code, _ := r.run(t, []fake.Turn{{Text: "a"}}, nil, "q")
+	assert.Eq(t, code, 0)
+	assert.Eq(t, sessionLine(errOut), "")
+}

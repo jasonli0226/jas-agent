@@ -90,7 +90,9 @@ name exits 2 before the session opens.
 | `--output-schema FILE` | the final reply must be one JSON value matching this JSON Schema file (stdlib validator: types, enums, required, nested objects and arrays, `$ref` to local `#/$defs`, and composition keywords). The schema goes into the system prompt; after the final answer the JSON is extracted (the whole reply, or the one fenced block) and validated, and a mismatch goes back to the model for one repair turn in the same session. Each check logs `output_checked` (`valid`, `errors`, `structured_output`, `schema_hash`). A second mismatch exits 6. Composes with the scenario `check`: one fix message covers both. An invalid or unreadable schema is exit 2 before any log is written. Details: [Structured output](#structured-output---output-schema) |
 | `-o FILE`, `--output FILE` | with `--output-schema`, write the validated JSON (compact, newline-terminated, secrets redacted) to FILE atomically, only when the run's checks all pass; before `session_ended`. An existing file is left untouched on failure. Requires `--output-schema` and an existing parent directory (else exit 2) |
 
-`jas run` prints diffs only on a terminal.
+`jas run` prints diffs only on a terminal. Without `--json`, it ends with
+`jas: session <id>` on stderr, whatever the exit code, so a caller can pass
+that id to `jas receipt` or `--resume`; stdout stays the answer alone.
 
 #### Structured output (`--output-schema`)
 
@@ -291,7 +293,8 @@ Both only read the log.
 `jas run --json` stream), or `latest`: the session log written most
 recently, finished or live, skipping `jas bootstrap` and `jas dream` logs.
 `latest` is racy when several sessions run at once; a script names its own
-run by the `session_id` on the first `--json` event, or by the saved stream.
+run by the `session_id` on the first `--json` event (without `--json`, the
+`jas: session <id>` line on stderr), or by the saved stream.
 
 The summary covers every open of the session (a resumed session has
 several): `turns` and token counts are summed over all of them; `ended`,

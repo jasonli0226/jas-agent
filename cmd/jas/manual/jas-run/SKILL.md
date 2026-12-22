@@ -122,14 +122,17 @@ The exit code is the contract:
   moves `~/.jas`); with `--json` the same lines are on stdout. Tool
   errors the model saw are events too; they never set the exit code.
 - For one outcome object, run `jas receipt --json <id>` afterwards: `<id>`
-  is the `session_id` on the first `--json` event, or pass the path of a
+  is the `session_id` on the first `--json` event (without `--json`, the
+  `jas: session <id>` line jas prints on stderr at exit), or pass the path of a
   saved `--json` stream. Check `ended` before trusting `status`.
   `jas receipt verify <id>` checks the log's chain (not tamper-proof).
   Avoid `latest` when other jas sessions may run at the same time.
 - To continue a run that stopped (exit 3, 4, 7, 9 or 130, a crash, a
   killed job) or to send a follow-up, run
   `jas run --json --resume <session_id> ["next instruction"]` from the
-  same project root. It appends to the same log; a tool call that was in
+  same project root. If you may resume, run the first job with `--json`
+  or keep its stderr; do not search `~/.jas/sessions` for it (a jas
+  agent's deny floor blocks that path). It appends to the same log; a tool call that was in
   flight is not re-run but reported to the model as `interrupted`. The
   task is optional (default: continue the task). It exits 2 before any
   model call for a log that is not a `jas run` session, a session
