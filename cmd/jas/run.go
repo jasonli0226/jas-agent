@@ -143,7 +143,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Gate: &core.Approver{
 			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive, Redact: red.Redact,
 		},
-		Log: log, Filter: red.Filter, Redact: red.Redact,
+		Log: log, Filter: red.Filter, Redact: red.Redact, Guard: e.sessionGuard(),
 	}
 	guardMemory(exec, e.mem, !e.interactive, red.Redact)
 	e.wireScenario(exec, log)

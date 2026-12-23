@@ -36,7 +36,7 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 		// red is read under envMu too: SwitchProfile restores *b.e on a
 		// failed switch, which rewrites every field of env.
 		b.envMu.Lock()
-		red, cfg, policy, system := b.e.red, b.e.cfg, b.e.policy, b.e.system()
+		red, cfg, policy, system, guardOf := b.e.red, b.e.cfg, b.e.policy, b.e.system(), b.e.sessionGuard()
 		b.envMu.Unlock()
 		log, err := core.OpenEventLog(spec.EventsPath, nil, red.Redact)
 		if err != nil {
@@ -50,7 +50,7 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 		exec := &core.Executor{
 			Reg:    core.NewRegistry(toolset...),
 			Policy: policy, Gate: tg.ForTask(spec.ID, spec.Waiting), Log: log,
-			Filter: red.Filter, Redact: red.Redact,
+			Filter: red.Filter, Redact: red.Redact, Guard: guardOf,
 		}
 		s, err := core.NewSession(core.SessionConfig{
 			Provider: prov, Model: model(), System: core.BuildSystem(system, researchBrief),

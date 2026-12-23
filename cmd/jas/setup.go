@@ -47,7 +47,8 @@ type env struct {
 	profile         string          // active profile name
 	profileSrc      settings.Source // the layer that chose it
 	prof            profileState
-	profHash        string // profile_hash of what pc and skillList loaded from prof
+	guard           core.Guard // nil: guard_model unset
+	profHash        string     // profile_hash of what pc and skillList loaded from prof
 	mem             memoryState
 	scenario        *scenario.Scenario // nil: none, untrusted or invalid
 	scenarioErr     error              // set when the trusted file is invalid
@@ -270,6 +271,9 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 		// An api this jas does not know (a newer jas wrote the config): a
 		// command that calls no model still runs.
 		e.provider = failingProvider{err}
+	}
+	if e.guard, err = buildGuard(home, cfg, layers.Merged(), auth, red); err != nil && !in.keyless {
+		return nil, err
 	}
 	if !in.quiet {
 		for _, w := range append(early, cfg.Warnings...) {

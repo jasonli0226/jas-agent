@@ -170,7 +170,7 @@ an existing file logs added lines only. An `edit` logs no diff.
   `jas bootstrap`'s own log), `profile_hash` and `profile_chain` (below),
   `session_id` (the `<id>` directory name; `jas run` and the chat write it,
   logs from before #434 and `jas dream` / `jas bootstrap` logs lack it),
-  `jas_version` (the version `jas --version` reports), `git_head` (the
+  `guard_model` (the `guard_model` setting, when set), `jas_version` (the version `jas --version` reports), `git_head` (the
   project root's `HEAD` commit, absent outside a git repository or before
   the first commit) and `git_dirty` (bool: the work tree had uncommitted or
   untracked changes; absent when `git status` failed). No remote, branch or
