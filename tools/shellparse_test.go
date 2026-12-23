@@ -33,6 +33,22 @@ func TestBlockedCommand_ParsedShellSyntax(t *testing.T) {
 		`cat $'\x2e'env`,
 		`$'cat' $'\56\145nv'`,
 		`$'e\x6ev'`,
+		"X=nv; e$X",
+		"X=nv e$X",
+		"X=env; $X",
+		"export X=printenv; \"$X\"",
+		"e$X",
+		"${X}nv",
+		"/usr/bin/pr${X}",
+		"X=.e; cat ${X}nv",
+		"command env",
+		"nohup env",
+		"nice -n 5 env",
+		"timeout 5 env",
+		"xargs env",
+		"xargs -0 env",
+		"sudo -u root env",
+		"sudo -E nohup env",
 	} {
 		if !blockedCommand(p, cmd) {
 			t.Errorf("%q: want blocked", cmd)
@@ -51,6 +67,14 @@ func TestBlockedCommand_ParsedShellSyntaxAllowsOrdinaryCommands(t *testing.T) {
 		"echo $(date) ${X:-default}",
 		"[[ -n $x ]] && echo ok",
 		"for f in *.go; do gofmt -l \"$f\"; done",
+		"$CMD --version",
+		`"$GOBIN"/gofmt -l .`,
+		"X=go; $X env GOPATH",
+		"nohup go env GOPATH",
+		"sudo go env GOPATH",
+		"time go test ./...",
+		"xargs grep env",
+		"timeout 30 go test ./...",
 	} {
 		if blockedCommand(p, cmd) {
 			t.Errorf("%q: want allowed", cmd)

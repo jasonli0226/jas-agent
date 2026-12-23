@@ -1260,9 +1260,13 @@ another spelling or tool`. The system prompt says the same once. The shell
 deny patterns are best-effort, not a security boundary: they catch the
 common ways to print secrets, not every one. On macOS and Linux the command
 is also parsed as the shell reads it, so quoting (`.e''nv`), `$IFS`, nested
-`$(...)` or backticks and redirects do not hide a denied path or `env`; a
-variable or substitution whose value is unknown is read both as empty and as
-a word break, and a command that does not parse is refused.
+`$(...)` or backticks, ANSI-C quotes (`$'\56env'`) and redirects do not hide
+a denied path or `env`. A variable assigned in the same command is read as
+each value it gets; any other variable or substitution is read both as empty
+and as a word break. `env` is also caught behind `sudo`, `exec`, `command`,
+`nohup`, `nice`, `xargs`, `timeout`, `doas`, `stdbuf` and `setsid`, and as a
+command name whose unknown parts could spell it (`e$X`). A command that does
+not parse is refused.
 
 ### Loop stop
 

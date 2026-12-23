@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 ### Changed
-- On macOS and Linux the shell deny filter also parses each command as the shell reads it, so split quotes (`cat .e''nv`), `$IFS`, `$(...)`, backticks and redirects no longer hide a denied path or `env`; an unknown variable or substitution is read both as empty and as a word break, and a command that does not parse is refused. It applies to `shell`, background tasks and scenario project tools (#474).
+- On macOS and Linux the shell deny filter also parses each command as the shell reads it, so split quotes (`cat .e''nv`), `$IFS`, `$(...)`, backticks, ANSI-C quotes and redirects no longer hide a denied path or `env`. A variable assigned in the same command is read as each of its values, and any other variable or substitution both as empty and as a word break. `env` is also caught behind wrappers such as `command`, `nohup`, `xargs` or `sudo -u root`. A command that does not parse is refused. It applies to `shell`, background tasks and scenario project tools (#474).
 
 ## [1.7.0] — 2026-12-24
 ### Added
