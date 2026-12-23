@@ -79,8 +79,8 @@ func TestBuildSpec_HidesHomeCredentialStores(t *testing.T) {
 	s, err := BuildSpec(tr.input())
 	assert.NoErr(t, err)
 	var want []string
-	for _, rel := range []string{".netrc", ".git-credentials", ".config/gh/hosts.yml", "AppData/Roaming/GitHub CLI/hosts.yml", ".gnupg", ".kube",
-		".docker/config.json", ".config/gcloud", ".azure", ".bash_history", ".zsh_history",
+	for _, rel := range []string{".netrc", "_netrc", ".git-credentials", ".config/gh/hosts.yml", "AppData/Roaming/GitHub CLI/hosts.yml", ".gnupg", ".kube",
+		".docker/config.json", ".config/gcloud", "AppData/Roaming/gcloud", ".azure", ".bash_history", ".zsh_history",
 		".local/share/fish/fish_history"} {
 		want = append(want, filepath.Join(tr.home, filepath.FromSlash(rel)))
 	}

@@ -8,8 +8,8 @@ import (
 // homeCredentialStores are the floor's single files and folders in $HOME
 // beyond ~/.ssh, ~/.aws and the jas home.
 var homeCredentialStores = []string{
-	".netrc", ".git-credentials", ".config/gh/hosts.yml", "AppData/Roaming/GitHub CLI/hosts.yml", ".gnupg/pubring.kbx",
-	".kube/config", ".docker/config.json", ".config/gcloud/credentials.db",
+	".netrc", "_netrc", ".git-credentials", ".config/gh/hosts.yml", "AppData/Roaming/GitHub CLI/hosts.yml", ".gnupg/pubring.kbx",
+	".kube/config", ".docker/config.json", ".config/gcloud/credentials.db", "AppData/Roaming/gcloud/credentials.db",
 	".azure/msal_token_cache.json", ".bash_history", ".zsh_history",
 	".local/share/fish/fish_history",
 }
