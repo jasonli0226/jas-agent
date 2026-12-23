@@ -75,6 +75,8 @@ func TestBlockedCommand_ParsedShellSyntaxAllowsOrdinaryCommands(t *testing.T) {
 		"time go test ./...",
 		"xargs grep env",
 		"timeout 30 go test ./...",
+		"cat .env.example sub/.env.sample",
+		`diff .env.template "$f"`,
 	} {
 		if blockedCommand(p, cmd) {
 			t.Errorf("%q: want allowed", cmd)

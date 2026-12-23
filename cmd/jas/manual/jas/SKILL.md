@@ -139,7 +139,8 @@ replacing the parent's; see `jas profile show --resolved`).
   `mutating` the chat asks `[y/N/always/view]` before the model reads a
   fetched page (`always` trusts the host until quit, `view` opens it in
   `$VISUAL`/`$EDITOR`); `jas run` never asks.
-- Deny floor, always on for file tools: `.env*`, `secrets/**`, `*.pem`,
+- Deny floor, always on for file tools: `.env*` (except the templates
+  `.env.example`, `.env.sample`, `.env.template`), `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,
   `~/.jas/**`, and in `$HOME` `.netrc` (Windows: `_netrc`), `.git-credentials`,
   `.config/gh/hosts.yml` (Windows: `AppData/Roaming/GitHub CLI/hosts.yml`),

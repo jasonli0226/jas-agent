@@ -1232,7 +1232,11 @@ File tools are confined to the project and a deny floor: `.env*`, `secrets/**`,
 `~/.docker/config.json`, `~/.config/gcloud` (Windows:
 `~/AppData/Roaming/gcloud`), `~/.azure` and shell history
 (`~/.bash_history`, `~/.zsh_history`, `~/.local/share/fish/fish_history`).
-The sandbox hides the same home entries from commands, so tools that read
+The env templates `.env.example`, `.env.sample` and `.env.template` are
+exempt from the `.env*` entries, so the agent can read which config a project
+needs; a template that links elsewhere is checked as its target, a template
+under `secrets/` stays denied, and a configured deny pattern can still deny
+one. The sandbox still hides templates from commands. The sandbox hides the same home entries from commands, so tools that read
 them (`gh`, `kubectl`, `gcloud`, `docker login`) lose their credentials
 inside it. The openings in `~/.jas` are the active profile's `skills/`
 and `memory/` folders, which `read`, `ls` and `grep` may open and `write` and

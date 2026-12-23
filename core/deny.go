@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -185,6 +186,15 @@ func (p ExecPolicy) RedactSkipped(abs string) bool {
 	return err == nil && matchAny(p.RedactSkip, filepath.ToSlash(rel))
 }
 
+// envFloor are the floor's .env patterns; envTemplates are the file names
+// they skip. Templates hold placeholders and say which config a project
+// needs. Every other pattern, floor or configured, still applies to them, and
+// a template that is a symlink is also checked as its target (Denied).
+var (
+	envFloor     = map[string]bool{".env*": true, "**/.env": true, "**/.env.*": true}
+	envTemplates = map[string]bool{".env.example": true, ".env.sample": true, ".env.template": true}
+)
+
 func matchDeny(pats []string, root, home, abs string) bool {
 	rel := ""
 	if within(root, abs) {
@@ -211,7 +221,7 @@ func matchDeny(pats []string, root, home, abs string) bool {
 			}
 			continue
 		}
-		if rel == "" {
+		if rel == "" || envFloor[pat] && envTemplates[path.Base(rel)] {
 			continue
 		}
 		if ok, _ := doublestar.Match(pat, rel); ok {
