@@ -147,3 +147,22 @@ func TestDecisions_CtxCancelled(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestDecisions_ErrorHidesKeyAtCut(t *testing.T) {
+	const key = "sk-or-v1-ABCDEFGHIJKLMNOP"
+	body := `{"error":"` + strings.Repeat("é", 90) + ` bad key ` + key + `"}`
+	d := serve(t, 401, []byte(body), nil)
+	d.APIKey = key
+	_, _, _, _, err := d.Score(context.Background(), core.UntrustedResult{Text: "x"})
+	if err == nil {
+		t.Fatal("want error")
+	}
+	for n := 8; n <= len(key); n++ {
+		if strings.Contains(err.Error(), key[:n]) {
+			t.Fatalf("key prefix %q leaked: %v", key[:n], err)
+		}
+	}
+	if !utf8.ValidString(err.Error()) {
+		t.Error("error is not valid UTF-8")
+	}
+}

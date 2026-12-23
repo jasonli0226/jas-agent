@@ -96,10 +96,8 @@ func (d *Decisions) call(ctx context.Context, body []byte) (map[string]float64, 
 		return nil, "", core.GuardUsage{}, fmt.Errorf("decisions read: %w", err)
 	}
 	if resp.StatusCode/100 != 2 {
-		snippet := raw
-		if len(snippet) > maxErrBodyBytes {
-			snippet = snippet[:maxErrBodyBytes]
-		}
+		// Scrub before cutting: a key straddling the cut would survive a partial match.
+		snippet, _ := cutUTF8(d.scrub(string(raw)), maxErrBodyBytes)
 		return nil, "", core.GuardUsage{}, fmt.Errorf("decisions status %d: %s", resp.StatusCode, snippet)
 	}
 	return parseDecisions(raw)
