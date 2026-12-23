@@ -1263,7 +1263,7 @@ common ways to print secrets, not every one.
 ### Loop stop
 
 In the chat and `jas run`, each of your messages (each `jas run` prompt) is
-watched for two loops that burn tokens without progress:
+watched for loops that burn tokens without progress:
 
 - **Repeats:** the same failing tool call with the same error. Errors are
   compared with digit runs ignored (timings, counts); the same call with a
@@ -1283,12 +1283,19 @@ watched for two loops that burn tokens without progress:
   a note telling the agent to end its turn, and the sixth ends the message
   with status `ok` and a reason starting `waiting:`. The chat prints
   `stopped: waiting: …`; the results arrive per `auto_continue_tasks`.
+- **Re-reads after elision:** successful calls that return exactly what an
+  earlier call returned before elision (`elide_at`) replaced its
+  result with a stub (digit runs ignored, as for repeats). A file edited
+  since reads differently and does not count. The tenth gets a note telling
+  the agent to write down its findings and finish; the thirtieth ends the
+  message as stuck, e.g. `stuck: 30 re-reads of results elided to fit the
+  context window`.
 
 The note is appended to that tool-results message (event `loop_note`) and
 asks the agent to change approach or stop and report. A stop always comes
 after a note in an earlier request. With `--wrap-up`, the stop is one last
 request asking for the final answer and what blocked it
-(`wrap_up` reason `stuck`); either way a repeat or denial stop ends with status
+(`wrap_up` reason `stuck`); either way a repeat, denial or re-read stop ends with status
 `turn_cap`, exit 4, and a reason starting `stuck:`, e.g.
 `stuck: 6 denied calls in a row`. Counters start fresh with each message,
 and a steering message typed while the agent works clears a pending stop.
@@ -1885,7 +1892,7 @@ one bumps `v`.
 | `tool_started` | tool, call_id, args, mutating |
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); `stage: "result"` when it answers a fetched page or search result rather than a call; only when someone was asked, not for calls the approve level or a standing grant lets through |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
-| `loop_note` | kind (`repeat` \| `denied` \| `poll`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, gets 3 denials in a row, or only polls background tasks 3 times in a row; see [Loop stop](#loop-stop) |
+| `loop_note` | kind (`repeat` \| `denied` \| `poll` \| `reread`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, gets 3 denials in a row, only polls background tasks 3 times in a row, or re-reads 10 results that elision dropped; see [Loop stop](#loop-stop) |
 | `elided` | count, tokens_before, tokens_after |
 | `turn_ended` | status, exit_code, reason, turns, prompt_tokens, completion_tokens, prompt_tokens_last |
 | `model_changed` | model, provider, base_url, api |

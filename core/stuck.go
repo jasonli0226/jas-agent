@@ -12,7 +12,9 @@ import (
 // or keeps hitting denials (policy refusals, or the user's "no"), gets one note in the tool results; if it
 // carries on, the user message ends as stuck. A model that only polls
 // background tasks gets a note too, and then the message ends as waiting
-// (#336): their results arrive on their own.
+// (#336): their results arrive on their own. A model that keeps re-reading
+// results elision dropped (#487) gets a note to keep notes and finish, then
+// the message ends as stuck: each pass would only drop them again.
 
 // Thresholds per user message.
 const (
@@ -22,6 +24,11 @@ const (
 	stuckDenyStop   = 6 // ... stop
 	stuckPollNote   = 3 // poll-only batches in a row: note
 	stuckPollStop   = 6 // ... end as waiting
+	// Re-reads of elided results: a long read-only job re-reads dozens of
+	// files after each pass (#487), while a coding run rarely re-reads an
+	// unchanged file it already saw.
+	stuckRereadNote = 10 // calls returning an elided result unchanged: note
+	stuckRereadStop = 30 // ... stop
 )
 
 // Verdict kinds (the loop_note event's kind).
@@ -29,6 +36,7 @@ const (
 	stuckKindRepeat = "repeat"
 	stuckKindDenied = "denied"
 	stuckKindPoll   = "poll"
+	stuckKindReread = "reread"
 )
 
 // StuckPrefix starts every reason the loop stop ends a message with.
@@ -41,8 +49,9 @@ const WaitingPrefix = "waiting: "
 // stuckDenyKey and stuckPollKey are the streaks' entries in
 // stuckDetector.notedAt.
 const (
-	stuckDenyKey = "\x00denied"
-	stuckPollKey = "\x00poll"
+	stuckDenyKey   = "\x00denied"
+	stuckPollKey   = "\x00poll"
+	stuckRereadKey = "\x00reread"
 )
 
 var digitsRe = regexp.MustCompile(`[0-9]+`)
@@ -84,10 +93,21 @@ type stuckVerdict struct {
 // count as repeats, not toward the streak.
 type stuckDetector struct {
 	batches int
-	counts  map[string]int // repeat key → failing calls seen
-	notedAt map[string]int // repeat key or stuckDenyKey → batch of its note
-	streak  int            // consecutive denied results
-	polls   int            // consecutive poll-only batches
+	counts  map[string]int  // repeat key → failing calls seen
+	notedAt map[string]int  // repeat key or stuckDenyKey → batch of its note
+	streak  int             // consecutive denied results
+	polls   int             // consecutive poll-only batches
+	elided  map[string]bool // repeat keys of results elision replaced
+	rereads int             // successful calls whose result was in elided
+}
+
+// markElided records a result elision is about to replace, keyed with its
+// original text: a later call returning the same text re-reads it.
+func (d *stuckDetector) markElided(call providers.ContentBlock, text string) {
+	if d.elided == nil {
+		d.elided = map[string]bool{}
+	}
+	d.elided[repeatKey(call, text)] = true
 }
 
 // observe feeds one batch: calls and their results and statuses, in call
@@ -116,6 +136,9 @@ func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuse
 		}
 		d.streak = 0
 		delete(d.notedAt, stuckDenyKey)
+		if statuses[i] == statusOK && d.elided[repeatKey(call, r.Text)] {
+			d.observeReread(&v)
+		}
 		if !failing(call, r, statuses[i]) {
 			continue
 		}
@@ -131,6 +154,19 @@ func (d *stuckDetector) observe(calls, results []providers.ContentBlock, statuse
 			stuckKindRepeat)
 	}
 	return v
+}
+
+// observeReread counts one call that returned an elided result unchanged.
+func (d *stuckDetector) observeReread(v *stuckVerdict) {
+	d.rereads++
+	d.hit(v, stuckRereadKey, d.rereads, stuckRereadNote, stuckRereadStop,
+		func() string {
+			return fmt.Sprintf("[jas] %d calls returned exactly what an earlier call returned before its result was elided to fit the context window; re-read results get elided again. Write down what you have found so far in your reply, read only what you still need, then finish.", d.rereads)
+		},
+		func() string {
+			return fmt.Sprintf(StuckPrefix+"%d re-reads of results elided to fit the context window", d.rereads)
+		},
+		stuckKindReread)
 }
 
 // observePolls counts a batch made only of successful task_status and

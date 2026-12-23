@@ -103,7 +103,7 @@ The exit code is the contract:
 | 1 | provider failure after retries, unreadable config/auth/trust file, or internal error |
 | 2 | usage error: bad flags, invalid setting, invalid `.jas/scenario.yaml`, missing model or key, a model id the endpoint refused in the last 7 days (reason in `~/.jas/provider-rejects.json`) or that OpenRouter does not list, a `sandbox` level this machine cannot meet or an invalid `sandbox_writable` (stderr ends `; run jas sandbox check`); no session is opened |
 | 3 | context full |
-| 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same failing call with the same error 5 times, or 6 denied calls in a row (`reason` starts `stuck:`) |
+| 4 | turn cap (`max_turns`) hit, or stopped as stuck: the same failing call with the same error 5 times, 6 denied calls in a row, or 30 re-reads of results elided to fit the context (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
 | 6 | a check run by jas failed after one fix round: the scenario's `check`, or the reply did not match `--output-schema` |
 | 7 | budget exceeded: `--max-tokens` / `--timeout` |

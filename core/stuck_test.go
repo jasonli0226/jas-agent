@@ -158,3 +158,62 @@ func TestStuck_SecondKeyInBatchGetsItsOwnNote(t *testing.T) {
 	assert.Eq(t, v.Count, 4)
 	assert.Eq(t, v.Stop, "")
 }
+
+// A successful call that returns exactly what an elided result held is a
+// re-read; a changed result (the file was edited since) is not.
+func TestStuck_RereadOfElidedNoteThenStop(t *testing.T) {
+	d := &stuckDetector{}
+	read := func(i int) string { return fmt.Sprintf(`{"path":"f%d.go"}`, i) }
+	for i := 0; i < stuckRereadStop; i++ {
+		d.markElided(providers.ContentBlock{Name: "read", Input: json.RawMessage(read(i))}, fmt.Sprintf("body %d", i))
+	}
+	edited := d.see(batch{}.add("read", read(0), "body 0 edited", statusOK))
+	assert.Eq(t, edited, stuckVerdict{})
+	var got []stuckVerdict
+	for i := 1; i < stuckRereadStop; i++ {
+		got = append(got, d.see(batch{}.add("read", read(i), fmt.Sprintf("body %d", i), statusOK)))
+	}
+	note := got[stuckRereadNote-1]
+	assert.Eq(t, note.Kind, "reread")
+	assert.Eq(t, note.Count, stuckRereadNote)
+	assert.Contains(t, note.Note, "elided")
+	for _, v := range got[:stuckRereadNote-1] {
+		assert.Eq(t, v, stuckVerdict{})
+	}
+	assert.Eq(t, got[len(got)-1].Stop, "")
+	v := d.see(batch{}.add("read", read(0), "body 0", statusOK))
+	assert.Eq(t, v.Stop, fmt.Sprintf("stuck: %d re-reads of results elided to fit the context window", stuckRereadStop))
+}
+
+// Without an elision, identical successful reads never count.
+func TestStuck_RereadWithoutElisionIgnored(t *testing.T) {
+	d := &stuckDetector{}
+	for i := 0; i < 2*stuckRereadStop; i++ {
+		assert.Eq(t, d.see(batch{}.add("read", `{"path":"a.go"}`, "same", statusOK)), stuckVerdict{})
+	}
+}
+
+// markElided records exactly the results an elision pass replaced, so
+// re-reading one counts and re-reading a kept one does not.
+func TestMarkElided_RecordsReplacedResults(t *testing.T) {
+	var msgs []providers.Message
+	for i := 0; i < 8; i++ {
+		id := fmt.Sprintf("r%d", i)
+		msgs = append(msgs,
+			providers.Message{Role: providers.RoleAssistant, Content: []providers.ContentBlock{{Type: providers.BlockToolUse, ToolUseID: id, Name: "read", Input: json.RawMessage(fmt.Sprintf(`{"path":"f%d.go"}`, i))}}},
+			providers.Message{Role: providers.RoleUser, Content: []providers.ContentBlock{{Type: providers.BlockToolResult, ToolUseID: id, Text: strings.Repeat(fmt.Sprintf("line %d\n", i), 100)}}})
+	}
+	b := &Budget{Window: 1000, ElideAt: 0.6, Keep: 6}
+	after, st := b.MaybeElide(msgs)
+	if st == nil || st.Count != 2 {
+		t.Fatalf("elision = %+v, want 2 results replaced", st)
+	}
+	d := &stuckDetector{}
+	markElided(d, msgs, after)
+	assert.Eq(t, len(d.elided), 2)
+	body := func(i int) string { return strings.Repeat(fmt.Sprintf("line %d\n", i), 100) }
+	d.see(batch{}.add("read", `{"path":"f1.go"}`, body(1), statusOK))
+	assert.Eq(t, d.rereads, 1)
+	d.see(batch{}.add("read", `{"path":"f7.go"}`, body(7), statusOK))
+	assert.Eq(t, d.rereads, 1)
+}

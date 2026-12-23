@@ -20,6 +20,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Fixed
 - Builds use `golang.org/x/net` v0.64.0 and Go 1.27.5 or newer (`toolchain` in `go.mod`), which fix two CPU-exhaustion advisories in IDNA and trailer handling (GO-2026-7051, GO-2026-7052) (#486).
 - A FIFO or an oversized file at `.jas/scenario.yaml`, `.jas/config.json` or `.jas/config.local.json` no longer hangs or exhausts memory at startup: these files must be regular and at most 1 MiB, or the start fails with an error naming the file. `read` and `edit` refuse a file over 16 MiB instead of loading it whole (#489).
+- A long session no longer re-reads the same files after each elision pass with nothing to stop it: the loop stop counts calls that return a result elision dropped, unchanged, and notes the tenth (write down findings and finish) and ends the message as `stuck:` at the thirtieth (`loop_note` kind `reread`) (#487).
 - An error printed before setup (for example `jas bootstrap --check --json`) now masks keys stored with `jas auth add`, not only `JAS_API_KEY` (#463).
 - `jas run` expands a task that starts with `/skill:<name>` as the chat does, so skills hidden from the model are reachable from scripts; an unknown skill name exits 2 (#451).
 - `web_fetch` refuses loopback, private, link-local (including cloud metadata) and other local addresses, checked after DNS and on every redirect, so a prompt-injected fetch cannot reach the machine or its network (#444).

@@ -122,7 +122,7 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 		}
 	}
 	if !s.wrapUpNext(m) {
-		s.elide()
+		s.elide(m)
 	}
 	return false, "", 0, ""
 }
@@ -256,8 +256,9 @@ func (s *Session) wrapUpNext(m *msgState) bool {
 	return stuck || m.turns+1 == c.MaxTurns
 }
 
-// elide replaces old tool results with stubs when the budget says so.
-func (s *Session) elide() {
+// elide replaces old tool results with stubs when the budget says so, and
+// tells the loop stop of m (nil outside a message) which results it dropped.
+func (s *Session) elide(m *msgState) {
 	if s.c.Budget == nil {
 		return
 	}
@@ -265,10 +266,29 @@ func (s *Session) elide() {
 	if st == nil {
 		return
 	}
+	if s.c.LoopStop && m != nil {
+		if m.stuck == nil {
+			m.stuck = &stuckDetector{}
+		}
+		markElided(m.stuck, s.messages, msgs)
+	}
 	s.messages = msgs
 	s.note(s.c.Log.Append(EvElided, map[string]any{
 		"count": st.Count, "tokens_before": st.TokensBefore, "tokens_after": st.TokensAfter,
 	}))
+}
+
+// markElided feeds d each tool result whose text differs between before
+// and after, with its text from before.
+func markElided(d *stuckDetector, before, after []providers.Message) {
+	uses := toolUses(before)
+	for i, m := range before {
+		for j, blk := range m.Content {
+			if blk.Type == providers.BlockToolResult && after[i].Content[j].Text != blk.Text {
+				d.markElided(uses[blk.ToolUseID], blk.Text)
+			}
+		}
+	}
 }
 
 // streamFailed maps a provider error to an exit. On cancellation, tool calls

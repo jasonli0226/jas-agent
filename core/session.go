@@ -144,7 +144,7 @@ func ResumeSession(c SessionConfig, st ReplayState) (*Session, error) {
 	s.note(s.c.Log.Sync())
 	// Replay restores full tool outputs; re-stub them before the first
 	// budget check, or a long session could never be resumed.
-	s.elide()
+	s.elide(nil)
 	if s.logErr != nil {
 		return nil, s.logErr
 	}
