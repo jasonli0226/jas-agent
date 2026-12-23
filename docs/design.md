@@ -551,7 +551,9 @@ Concretely, four layers (defense in depth — any one failing must not leak):
 
 Also denied at the **shell** layer as a best-effort filter: `env`, `printenv`,
 `cat .env*` style commands are matched against the same deny semantics (the
-shell tool inspects the command string for deny-pattern hits before exec).
+shell tool inspects the command string for deny-pattern hits before exec;
+on POSIX it also parses the command, so quoting, `$IFS` and substitutions do
+not hide a path, #474).
 **Not a security boundary** — §3.1 / #1. Layer 2 (output redaction) is the
 backstop; containers are the isolation answer.
 

@@ -132,13 +132,13 @@ func blockedCommand(p core.ExecPolicy, cmd string) bool {
 		return true
 	}
 	home, _ := os.UserHomeDir()
-	cmd = normalizeCmd(cmd, home, runtime.GOOS == "windows")
-	for _, tok := range strings.FieldsFunc(cmd, shellTokenSep) {
+	windows := runtime.GOOS == "windows"
+	for _, tok := range strings.FieldsFunc(normalizeCmd(cmd, home, windows), shellTokenSep) {
 		if p.DeniedToken(tok) {
 			return true
 		}
 	}
-	return false
+	return !windows && parsedDenied(p, cmd, home)
 }
 
 var userProfileRe = regexp.MustCompile(`(?i)%USERPROFILE%`)
