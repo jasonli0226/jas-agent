@@ -32,6 +32,16 @@ are the CI-grade receipt that chat and one-shot share: chat when you drive,
 Versus pi: different jobs (interactive product depth vs chat + scenarios on an
 auditable harness); see §14 and [use-cases.md](use-cases.md).
 
+**Direction (2026-12-23):** jas stays a small, independent harness in Go. The
+product is the invocable `jas run` job and the receipt it leaves: the versioned
+JSONL event log, stable exit codes, and `jas receipt`. Inline chat stays the
+workshop when you are driving. jas is not an orchestrator and not a multi-tenant
+host. Coordinating several agents, and the isolation, authentication, and quotas
+a service needs for many users, belong to whatever calls jas. The farm, which
+split work across agents, was removed (#290). The parallelism and visibility
+points above are the original motivation; they are not a reason to bring that
+orchestration back.
+
 ## 2. Language choice: Go (decided)
 
 Rust was considered. **The bottleneck is the LLM round-trip (~2s), not the
