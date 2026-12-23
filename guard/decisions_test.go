@@ -150,12 +150,15 @@ func TestDecisions_CtxCancelled(t *testing.T) {
 
 func TestDecisions_ErrorHidesKeyAtCut(t *testing.T) {
 	const key = "sk-or-v1-ABCDEFGHIJKLMNOP"
-	body := `{"error":"` + strings.Repeat("é", 90) + ` bad key ` + key + `"}`
+	body := `{"error":"` + strings.Repeat("é", 85) + ` bad key ` + key + `"}`
 	d := serve(t, 401, []byte(body), nil)
 	d.APIKey = key
 	_, _, _, _, err := d.Score(context.Background(), core.UntrustedResult{Text: "x"})
 	if err == nil {
 		t.Fatal("want error")
+	}
+	if !strings.Contains(err.Error(), "[redacted]") {
+		t.Fatalf("key not replaced: %v", err)
 	}
 	for n := 8; n <= len(key); n++ {
 		if strings.Contains(err.Error(), key[:n]) {
