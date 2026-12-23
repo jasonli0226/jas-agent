@@ -152,7 +152,7 @@ func (Write) Refuse(p core.ExecPolicy, args json.RawMessage) string {
 	if info, err := os.Stat(full); err != nil || !info.Mode().IsRegular() {
 		return ""
 	}
-	data, err := os.ReadFile(full)
+	data, err := readFileCtx(context.Background(), full)
 	if err != nil || !p.Stamps.Stale(full, data) {
 		return ""
 	}

@@ -6,15 +6,19 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"go.yaml.in/yaml/v3"
 	"io"
 	"regexp"
 	"strings"
 	"time"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // File is the scenario's path relative to the repo root.
 const File = ".jas/scenario.yaml"
+
+// MaxFileBytes caps every repo file the package reads, the scenario included.
+const MaxFileBytes = 1 << 20
 
 // Types is the v1 set of repo types.
 var Types = []string{"web", "server", "cli", "library", "ml", "infra", "other"}

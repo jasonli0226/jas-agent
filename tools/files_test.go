@@ -75,6 +75,31 @@ func TestRead_CapsOutput(t *testing.T) {
 	assert.Contains(t, r.Output, "[truncated:")
 }
 
+// sparse creates rel as a sparse file of size bytes, cheap even past the cap.
+func sparse(t *testing.T, p core.ExecPolicy, rel string, size int64) {
+	t.Helper()
+	f, err := os.Create(filepath.Join(p.Root, rel))
+	assert.NoErr(t, err)
+	assert.NoErr(t, f.Truncate(size))
+	assert.NoErr(t, f.Close())
+}
+
+func TestRead_RefusesFileOverCap(t *testing.T) {
+	p := policy(t)
+	sparse(t, p, "big.bin", maxFileBytes+1)
+	r := call(t, Read{}, p, `{"path":"big.bin"}`)
+	assert.Eq(t, r.IsError, true)
+	assert.Contains(t, r.Output, "MiB limit")
+}
+
+func TestEdit_RefusesFileOverCap(t *testing.T) {
+	p := policy(t)
+	sparse(t, p, "big.bin", maxFileBytes+1)
+	r := call(t, Edit{}, p, `{"path":"big.bin","old_string":"a","new_string":"b"}`)
+	assert.Eq(t, r.IsError, true)
+	assert.Contains(t, r.Output, "MiB limit")
+}
+
 func TestLs_SortedDirsSuffixed(t *testing.T) {
 	p := policy(t)
 	write(t, p, "b.txt", "")

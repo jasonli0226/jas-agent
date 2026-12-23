@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/fsread"
 )
 
 // Fact is one thing jas bootstrap found in a repo. Source is the
@@ -78,7 +79,7 @@ func newScanner(root string) *scanner {
 	return &scanner{
 		root: root,
 		deny: core.ExecPolicy{Root: root}.DenyMatcher(),
-		read: os.ReadFile,
+		read: func(abs string) ([]byte, error) { return fsread.ReadRegular(abs, MaxFileBytes) },
 	}
 }
 

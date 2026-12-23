@@ -2,15 +2,16 @@ package scenario
 
 import (
 	"errors"
-	"github.com/bmatcuk/doublestar/v4"
-	"github.com/jasonli0226/jas-agent/core"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/bmatcuk/doublestar/v4"
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/fsread"
 )
 
 // Validate reports the first problem, naming the file and key.
@@ -154,7 +155,7 @@ func (s Scenario) toolNames() []string {
 // Load reads root's scenario file. It returns nil, nil, nil when the file is
 // absent; the raw bytes are for the trust bundle.
 func Load(root string) (*Scenario, []byte, error) {
-	b, err := os.ReadFile(filepath.Join(root, File))
+	b, err := fsread.ReadRegular(filepath.Join(root, File), MaxFileBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, nil
 	}

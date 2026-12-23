@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/fsread"
 	"github.com/jasonli0226/jas-agent/scenario"
 )
 
@@ -325,7 +326,7 @@ func proposedRows(d scenario.Draft) []string {
 }
 
 func readExistingScenario(root string) (string, bool, error) {
-	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(scenario.File)))
+	b, err := fsread.ReadRegular(filepath.Join(root, filepath.FromSlash(scenario.File)), scenario.MaxFileBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", false, nil
 	}

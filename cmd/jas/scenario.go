@@ -5,13 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/fsread"
 	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/tools"
 )
@@ -32,7 +32,7 @@ func readScenarioFile(root string) ([]byte, error) {
 	if root == "" {
 		return nil, nil
 	}
-	b, err := os.ReadFile(filepath.Join(root, scenario.File))
+	b, err := fsread.ReadRegular(filepath.Join(root, scenario.File), scenario.MaxFileBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/fsread"
 	"github.com/jasonli0226/jas-agent/memory"
 	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/settings"
@@ -336,7 +337,7 @@ func readProjectSettings(root string) []projectFile {
 	}
 	var out []projectFile
 	for _, p := range []string{settings.ProjectConfigPath(root), settings.LocalConfigPath(root)} {
-		b, err := os.ReadFile(p)
+		b, err := fsread.ReadRegular(p, settings.MaxFileBytes)
 		if err != nil {
 			continue
 		}

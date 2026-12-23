@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/jasonli0226/jas-agent/internal/fsread"
 )
 
 const (
@@ -59,9 +61,12 @@ func (f File) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
+// MaxFileBytes caps a settings file: project ones come from the repository.
+const MaxFileBytes = 1 << 20
+
 // LoadFile reads path; a missing file is an empty File.
 func LoadFile(path string) (File, error) {
-	b, err := os.ReadFile(path)
+	b, err := fsread.ReadRegular(path, MaxFileBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return File{}, nil
 	}
