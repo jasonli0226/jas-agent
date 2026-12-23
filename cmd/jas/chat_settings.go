@@ -243,7 +243,11 @@ func (b *chatBackend) reconfigure() error {
 	if err != nil {
 		return err
 	}
-	b.e.cfg, b.e.level = cfg, level
+	g, err := buildGuard(b.e.home, cfg, b.e.layers.Merged(), b.e.auth, b.e.red)
+	if err != nil {
+		return err
+	}
+	b.e.cfg, b.e.level, b.e.guard = cfg, level, g
 	b.e.policy.MaxOutput, b.e.policy.RedactSkip = cfg.MaxToolOutput, cfg.RedactSkipPaths
 	return nil
 }
