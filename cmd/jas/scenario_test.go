@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -466,4 +467,35 @@ func TestRun_UnreadableScenarioExit2(t *testing.T) {
 	_, errOut, code := runJasIn(t, proj, jasEnv(t.TempDir(), url), "run", "--json", "--trust-project", "q")
 	assert.Eq(t, code, 2)
 	assert.Contains(t, errOut, scenario.File)
+}
+
+// A project grant names a tool, not its command, so only rewireScenario may
+// swap a live session's project tool: it drops the grants of every tool
+// whose command changed. Every reload path (/reload, profile switch) goes
+// through it; a new one must too (#491).
+func TestProjectToolReplacedOnlyByRewireScenario(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	assert.NoErr(t, err)
+	var sites []string
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		assert.NoErr(t, err)
+		for i, line := range strings.Split(string(b), "\n") {
+			if strings.Contains(line, ".Replace(scenario.ToolName") {
+				sites = append(sites, fmt.Sprintf("%s:%d", f, i+1))
+			}
+		}
+	}
+	if len(sites) != 1 || !strings.HasPrefix(sites[0], "scenario.go:") {
+		t.Fatalf("project tool replaced at %v; only rewireScenario (scenario.go) may, after dropping changed grants", sites)
+	}
+	src, err := os.ReadFile("scenario.go")
+	assert.NoErr(t, err)
+	fn := string(src)[strings.Index(string(src), "func (e *env) rewireScenario("):]
+	fn = fn[:strings.Index(fn, "\n}\n")]
+	assert.Contains(t, fn, "dropChangedProjectGrants(")
+	assert.Contains(t, fn, ".Replace(scenario.ToolName")
 }

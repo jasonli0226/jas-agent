@@ -1,12 +1,14 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/jasonli0226/jas-agent/internal/gitx"
 )
 
 // DefaultMaxOutput is the tool output cap in bytes when ExecPolicy.MaxOutput is 0.
@@ -23,9 +25,7 @@ func (p ExecPolicy) OutputLimit() int {
 // FindRoot returns the git top-level directory containing cwd, or cwd itself
 // when cwd is not inside a git repository.
 func FindRoot(cwd string) string {
-	cmd := exec.Command("git", "rev-parse", "--show-toplevel")
-	cmd.Dir = cwd
-	out, err := cmd.Output()
+	out, err := gitx.ReadOnly(context.Background(), cwd, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return cwd
 	}

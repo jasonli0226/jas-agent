@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/receipt"
@@ -54,7 +55,7 @@ func receiptCmd(args []string, stdout io.Writer) error {
 	if *asJSON {
 		return writeReceiptJSON(stdout, s)
 	}
-	printSummary(stdout, s)
+	printSanitized(stdout, func(w io.Writer) { printSummary(w, s) })
 	return nil
 }
 
@@ -69,17 +70,26 @@ func receiptVerify(r io.Reader, path string, asJSON bool, stdout io.Writer) erro
 			return err
 		}
 	} else {
-		printVerify(stdout, v)
+		printSanitized(stdout, func(w io.Writer) { printVerify(w, v) })
 	}
 	if v.OK {
 		return nil
 	}
 	for _, p := range v.Problems {
 		if p.Fails() {
-			return &core.ExitError{Code: core.ExitFailure, Reason: fmt.Sprintf("receipt verify failed: line %d: %s: %s", p.Line, p.Kind, p.Detail)}
+			return &core.ExitError{Code: core.ExitFailure, Reason: core.SanitizeLine(fmt.Sprintf("receipt verify failed: line %d: %s: %s", p.Line, p.Kind, p.Detail))}
 		}
 	}
 	return &core.ExitError{Code: core.ExitFailure, Reason: "receipt verify failed"}
+}
+
+// printSanitized escapes control and format runes in everything print
+// writes: receipt text comes from a log file that may be crafted, and any
+// path can be passed, so it must not drive the terminal.
+func printSanitized(w io.Writer, print func(io.Writer)) {
+	var b strings.Builder
+	print(&b)
+	io.WriteString(w, core.SanitizeText(b.String()))
 }
 
 func writeReceiptJSON(w io.Writer, v any) error {

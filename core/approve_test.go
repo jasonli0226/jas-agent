@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -266,4 +267,61 @@ func TestApprover_RedactsCommand(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Contains(t, out.String(), `approve project: leak (curl -H tok:[REDACTED]\x1b[2J)?`)
 	assert.Eq(t, strings.Contains(out.String(), "sekret"), false)
+}
+
+// A prompt cancelled while waiting for input gives up its turn: the next
+// prompt shows at once and takes the next line typed (#491).
+func TestApprover_CancelledPromptDoesNotBlockNext(t *testing.T) {
+	pr, pw := io.Pipe()
+	defer pw.Close()
+	var out syncBuffer
+	a := &core.Approver{Level: core.ShellOnly, In: pr, Out: &out, Interactive: true}
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan error, 1)
+	go func() {
+		_, err := a.Allow(ctx, toolByName(t, "shell"), json.RawMessage(`{"command":"one"}`), nil)
+		first <- err
+	}()
+	waitFor(t, func() bool { return strings.Contains(out.String(), "one?") })
+	cancel()
+	if err := <-first; err == nil {
+		t.Fatal("cancelled prompt returned no error")
+	}
+	second := make(chan core.Decision, 1)
+	go func() {
+		d, _ := a.Allow(context.Background(), toolByName(t, "shell"), json.RawMessage(`{"command":"two"}`), nil)
+		second <- d
+	}()
+	waitFor(t, func() bool { return strings.Contains(out.String(), "two?") })
+	_, err := io.WriteString(pw, "y\n")
+	assert.NoErr(t, err)
+	assert.Eq(t, <-second, core.Granted)
+}
+
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not met in 5s")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }

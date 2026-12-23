@@ -116,8 +116,8 @@ one JSON value matching it, with no prose around it.
   what is logged and written is what was validated. Object keys are not
   redacted, only string values.
 - **`-o FILE`.** Written only when every check of the run passed, as compact
-  JSON plus a newline, mode 0644, through a temp file and rename in the same
-  directory. A run that exits non-zero never writes it, and an existing file
+  JSON plus a newline, mode 0600 (an existing file keeps its own mode),
+  through a temp file and rename in the same directory. A run that exits non-zero never writes it, and an existing file
   stays untouched. A write failure exits 1. Without `-o`, stdout is unchanged;
   the value is also in the event log (`output_checked`) and the
   [receipt](#jas-receipt).

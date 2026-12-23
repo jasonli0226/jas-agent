@@ -131,7 +131,24 @@ func TestOutputCheckHook_Valid(t *testing.T) {
 	assert.Eq(t, stderr.Len(), 0)
 	if runtime.GOOS != "windows" {
 		fi, _ := os.Stat(out)
-		assert.Perm(t, fi.Mode().Perm(), 0o644)
+		assert.Perm(t, fi.Mode().Perm(), 0o600)
+	}
+}
+
+// An existing -o file keeps its mode: neither widened nor narrowed.
+func TestWritePending_KeepsExistingMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Unix permission bits")
+	}
+	for _, mode := range []os.FileMode{0o600, 0o640} {
+		o, out := testSpec(t, `{"type":"object"}`)
+		assert.NoErr(t, os.WriteFile(out, []byte("old\n"), mode))
+		assert.NoErr(t, os.Chmod(out, mode)) // umask may have trimmed it
+		o.pending = []byte("{}\n")
+		assert.NoErr(t, o.writePending())
+		fi, err := os.Stat(out)
+		assert.NoErr(t, err)
+		assert.Perm(t, fi.Mode().Perm(), mode)
 	}
 }
 

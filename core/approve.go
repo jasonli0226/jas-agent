@@ -57,8 +57,29 @@ type Approver struct {
 	// Redact masks secrets in the command a prompt shows (nil: none).
 	Redact func(string) string
 
-	mu sync.Mutex // serialises prompts and guards br
-	br *bufio.Reader
+	once  sync.Once
+	turn  chan struct{} // one prompt at a time; a cancelled prompt gives it up
+	lines chan string   // In's lines, from one reader; closed at EOF or error
+}
+
+// start begins the one reader of In. A read cannot be interrupted, so it
+// outlives a cancelled prompt; its line then answers the next prompt shown.
+func (a *Approver) start() {
+	a.turn = make(chan struct{}, 1)
+	a.lines = make(chan string)
+	go func() {
+		br := bufio.NewReader(a.In)
+		for {
+			line, err := br.ReadString('\n')
+			if line != "" {
+				a.lines <- line
+			}
+			if err != nil {
+				close(a.lines)
+				return
+			}
+		}
+	}()
 }
 
 var _ Gate = (*Approver)(nil)
@@ -207,42 +228,26 @@ func (a *Approver) Allow(ctx context.Context, t Tool, args json.RawMessage, prev
 	}
 	prompt := diffBlock(t.Name(), preview) + fmt.Sprintf("approve %s: %s? [y/N] ", t.Name(), SummarizeToolRedacted(t, args, a.Redact))
 
-	type answer struct {
-		line string
-		err  error
-		werr error // prompt write failure
+	a.once.Do(a.start)
+	select {
+	case a.turn <- struct{}{}:
+	case <-ctx.Done():
+		return Denied, ctx.Err()
 	}
-	ch := make(chan answer, 1)
-	// The reader goroutine cannot be interrupted: after a cancel it stays
-	// blocked on In until input or EOF arrives. That is acceptable because a
-	// cancelled run ends the process. The buffered channel lets it exit
-	// without a receiver; the mutex keeps a later prompt from racing it.
-	go func() {
-		a.mu.Lock()
-		defer a.mu.Unlock()
-		// Written under the lock so concurrent prompts cannot interleave.
-		if _, err := io.WriteString(a.Out, prompt); err != nil {
-			ch <- answer{werr: fmt.Errorf("write approval prompt: %w", err)}
-			return
-		}
-		if a.br == nil {
-			a.br = bufio.NewReader(a.In)
-		}
-		line, err := a.br.ReadString('\n')
-		ch <- answer{line: line, err: err}
-	}()
+	defer func() { <-a.turn }()
+	// Written holding the turn so concurrent prompts cannot interleave.
+	if _, err := io.WriteString(a.Out, prompt); err != nil {
+		return Denied, fmt.Errorf("write approval prompt: %w", err)
+	}
 	select {
 	case <-ctx.Done():
 		return Denied, ctx.Err()
-	case ans := <-ch:
-		if ans.werr != nil {
-			return Denied, ans.werr
-		}
+	case line, ok := <-a.lines:
 		// EOF with no answer, or a read error, is a refusal (the default is N).
-		if ans.err != nil && ans.line == "" {
+		if !ok {
 			return Denied, nil
 		}
-		switch strings.ToLower(strings.TrimSpace(ans.line)) {
+		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "y", "yes":
 			return Granted, nil
 		}

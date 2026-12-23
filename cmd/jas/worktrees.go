@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/jasonli0226/jas-agent/internal/gitx"
 )
 
 // worktreesDenyAll is the fail-closed pattern: when staleness cannot be
@@ -55,7 +56,7 @@ func staleWorktreeDenies(ctx context.Context, root string) []string {
 func registeredWorktrees(ctx context.Context, root string) (map[string]bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", root, "worktree", "list", "--porcelain").Output()
+	out, err := gitx.ReadOnly(ctx, root, "worktree", "list", "--porcelain").Output()
 	if err != nil {
 		return nil, err
 	}

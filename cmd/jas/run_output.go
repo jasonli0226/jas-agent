@@ -255,8 +255,12 @@ func (o *outputSpec) writePending() error {
 	}
 	_, werr := tmp.Write(data)
 	cerr := tmp.Close()
-	// CreateTemp makes 0600; match a plain file write.
-	perr := os.Chmod(tmp.Name(), 0o644)
+	// CreateTemp makes 0600, like the event log, and the output may hold
+	// project data; an existing file keeps its own mode, never widened.
+	var perr error
+	if info, err := os.Stat(o.out); err == nil {
+		perr = os.Chmod(tmp.Name(), info.Mode().Perm())
+	}
 	if err := errors.Join(werr, cerr, perr); err != nil {
 		os.Remove(tmp.Name())
 		return err

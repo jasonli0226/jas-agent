@@ -4,9 +4,10 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/jasonli0226/jas-agent/internal/gitx"
 )
 
 func ensureIgnored(dir string) error {
@@ -21,9 +22,9 @@ func ensureIgnored(dir string) error {
 func gitCommonDir(root string) (string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitTimeout)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	out, err := gitx.ReadOnly(ctx, root, "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
 	if err != nil { // git before 2.31 has no --path-format; its answer may be relative
-		out, err = exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--git-common-dir").Output()
+		out, err = gitx.ReadOnly(ctx, root, "rev-parse", "--git-common-dir").Output()
 	}
 	if err != nil {
 		return "", false

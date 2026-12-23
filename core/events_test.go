@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -290,4 +291,22 @@ func TestEventLog_OpenRefusesNonEmptyLogWithNoEvent(t *testing.T) {
 		t.Fatal("OpenEventLog succeeded on a log with no complete event")
 	}
 	assert.Contains(t, err.Error(), "no complete event")
+}
+
+// A log made world-readable out of band is tightened when it is opened again.
+func TestEventLog_ReopenTightensMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no Unix permission bits")
+	}
+	p := filepath.Join(t.TempDir(), "e.jsonl")
+	l, err := OpenEventLog(p, nil, nil)
+	assert.NoErr(t, err)
+	assert.NoErr(t, l.Close())
+	assert.NoErr(t, os.Chmod(p, 0o644))
+	l, err = OpenEventLog(p, nil, nil)
+	assert.NoErr(t, err)
+	defer l.Close()
+	fi, err := os.Stat(p)
+	assert.NoErr(t, err)
+	assert.Perm(t, fi.Mode().Perm(), logFileMode)
 }

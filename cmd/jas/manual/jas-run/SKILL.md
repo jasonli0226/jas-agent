@@ -52,7 +52,8 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   repair turn on a mismatch; a second mismatch exits 6 (output did not
   match). A run that ended otherwise keeps its own exit code. `--no-check`
   does not skip it; `--read-only` still repairs. `-o FILE` (`--output`)
-  writes the validated JSON (compact, secrets redacted) atomically, only on
+  writes the validated JSON (compact, secrets redacted, mode 0600 or the
+  existing file's mode) atomically, only on
   a run that exits 0; on any other exit the file is not created or
   changed. Keywords: `type`, `enum`, `const`, `properties`, `required`,
   `additionalProperties`, `minProperties`, `maxProperties`, `items`,

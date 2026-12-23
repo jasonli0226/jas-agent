@@ -6,13 +6,13 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/gitx"
 	"github.com/jasonli0226/jas-agent/scenario"
 	"github.com/jasonli0226/jas-agent/tools"
 )
@@ -65,12 +65,12 @@ func trackChanges(x *core.Executor, root string) func() bool {
 func gitTreeSnapshot(root string) (string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitSnapshotTimeout)
 	defer cancel()
-	top, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--show-toplevel").Output()
+	top, err := gitx.ReadOnly(ctx, root, "rev-parse", "--show-toplevel").Output()
 	if err != nil {
 		return "", false
 	}
 	dir := strings.TrimSpace(string(top))
-	status, err := readOnlyGit(ctx, dir, "status", "--porcelain", "-z", "--untracked-files=all").Output()
+	status, err := gitx.ReadOnly(ctx, dir, "status", "--porcelain", "-z", "--untracked-files=all").Output()
 	if err != nil {
 		return "", false
 	}
@@ -78,7 +78,7 @@ func gitTreeSnapshot(root string) (string, bool) {
 	h.Write(status)
 	// --cached works on an unborn branch, where git diff HEAD fails.
 	for _, args := range [][]string{{"diff", "--binary"}, {"diff", "--cached", "--binary"}} {
-		cmd := readOnlyGit(ctx, dir, append(args, "--no-ext-diff", "--no-textconv")...)
+		cmd := gitx.ReadOnly(ctx, dir, append(args, "--no-ext-diff", "--no-textconv")...)
 		cmd.Stdout = h
 		if cmd.Run() != nil {
 			return "", false

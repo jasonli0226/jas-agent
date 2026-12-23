@@ -310,7 +310,9 @@ func (p ExecPolicy) profileLift(leaf string) (_ lift, why string) {
 // to a place that neither holds nor sits inside the jas home or ~/.jas (a
 // link to a dotfiles folder). A link to the jas home, its profiles
 // directory or another profile's directory would widen the lift over
-// auth.json or other profiles, so it is refused and why names the reason.
+// auth.json or other profiles, and a link to $HOME or above it would make
+// the whole home readable without a prompt, so both are refused and why
+// names the reason.
 func liftDir(dir, leaf string) (_ lift, why string) {
 	if dir == "" {
 		return lift{}, ""
@@ -346,6 +348,9 @@ func liftDir(dir, leaf string) (_ lift, why string) {
 	}
 	guarded := []string{jasHome}
 	if h := homeDir(); h != "" {
+		if within(r, h) {
+			return lift{}, fmt.Sprintf("profile %s %s ignored: it resolves to %s, which is or holds your home folder; point it at a folder inside it", leaf, clean, r)
+		}
 		floor := filepath.Join(h, ".jas")
 		if fr, err := filepath.EvalSymlinks(floor); err == nil {
 			floor = fr

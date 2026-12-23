@@ -187,6 +187,12 @@ func openEventLog(path string, tee io.Writer, redact func(string) string, syncFn
 	if err != nil {
 		return nil, fmt.Errorf("open event log: %w", err)
 	}
+	// OpenFile applies the mode only on create; a resumed log made looser
+	// out of band is tightened too.
+	if err := f.Chmod(logFileMode); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("event log mode: %w", err)
+	}
 	if err := lockFile(f); err != nil {
 		f.Close()
 		if errors.Is(err, ErrLocked) {

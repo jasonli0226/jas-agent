@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -152,4 +153,17 @@ func TestPrintSummary_Provenance(t *testing.T) {
 	if strings.Contains(sb.String(), "jas:") || strings.Contains(sb.String(), "git:") {
 		t.Fatalf("out = %q", sb.String())
 	}
+}
+
+// A crafted log cannot drive the terminal through the receipt text: every
+// field is escaped, while the layout's own newlines stay.
+func TestPrintSummary_EscapesControlRunes(t *testing.T) {
+	var sb strings.Builder
+	s := receipt.Summary{Ended: true, Status: "ok", Reason: "\x1b[2J", GitHead: "abc\x1b]0;t\x07", FinalMessage: "line1\nred \x1b[31mX‮"}
+	printSanitized(&sb, func(w io.Writer) { printSummary(w, s) })
+	out := sb.String()
+	if strings.ContainsAny(out, "\x1b\x07‮") {
+		t.Fatalf("raw control rune in %q", out)
+	}
+	assert.Contains(t, out, "final message:\nline1\nred ")
 }
