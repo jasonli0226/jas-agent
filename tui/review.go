@@ -40,7 +40,7 @@ func (g *Gate) reviewCovered(t core.Tool, r core.UntrustedResult) bool {
 // reviewByVerdict decides without a prompt when it can. With a guard verdict:
 // at level never only a clean one passes (anything else is Unavailable, which
 // core turns into a deny); a clean one passes with a notice; a host grant
-// covers everything but flagged. Without a verdict it is reviewCovered alone.
+// covers only unsure. Without a verdict it is reviewCovered alone.
 func (g *Gate) reviewByVerdict(t core.Tool, r core.UntrustedResult) (core.Decision, bool) {
 	v := r.Verdict
 	if v == nil {
@@ -55,7 +55,7 @@ func (g *Gate) reviewByVerdict(t core.Tool, r core.UntrustedResult) (core.Decisi
 		return core.AutoGranted, true
 	case g.Level() == core.Never:
 		return core.Unavailable, true
-	case v.Class != core.VerdictFlagged && g.reviewCovered(t, r):
+	case v.Class == core.VerdictUnsure && g.reviewCovered(t, r):
 		return core.AutoGranted, true
 	}
 	return core.Denied, false
