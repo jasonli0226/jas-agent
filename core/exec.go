@@ -33,6 +33,7 @@ type Executor struct {
 	Gate   Gate // nil means AllowAll
 	Log    EventLog
 	Filter func(Result) Result // redaction hook; nil means identity
+	Guard  Guard               // classifies untrusted results after Filter; nil means no guard
 	Redact func(string) string // applied to each shown diff line; nil is identity
 	// Touched, when set, hears about writes for session records: the resolved
 	// path after a successful write or edit, and tool "shell" with path ""

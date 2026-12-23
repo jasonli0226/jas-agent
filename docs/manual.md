@@ -1908,6 +1908,7 @@ one bumps `v`.
 | `usage` | prompt_tokens, completion_tokens, cached_tokens; cache_write_tokens (part of prompt_tokens) and reasoning_tokens (hidden thinking, part of completion_tokens) only when the provider reports them |
 | `tool_started` | tool, call_id, args, mutating |
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); `stage: "result"` when it answers a fetched page or search result rather than a call; only when someone was asked, not for calls the approve level or a standing grant lets through |
+| `guard_checked` | a guard classified a fetched page or search result, written before its `approval`: call_id, tool, class (`clean` \| `unsure` \| `flagged` \| `unavailable`), reason, scores, guard_model, source (`guard` \| `guard_fallback`), usage (input_tokens, cost); truncated, error when set. A result-stage `approval` may add source (`human` \| `guard`) and reason (`human_granted`, `human_denied`, `no_reviewer`) |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
 | `loop_note` | kind (`repeat` \| `denied` \| `poll` \| `reread`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, gets 3 denials in a row, only polls background tasks 3 times in a row, or re-reads 10 results that elision dropped; see [Loop stop](#loop-stop) |
 | `elided` | count, tokens_before, tokens_after |

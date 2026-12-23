@@ -1,0 +1,83 @@
+package core
+
+import "context"
+
+// VerdictClass is a guard's judgment of one untrusted result.
+type VerdictClass string
+
+const (
+	VerdictClean       VerdictClass = "clean"
+	VerdictUnsure      VerdictClass = "unsure"
+	VerdictFlagged     VerdictClass = "flagged"
+	VerdictUnavailable VerdictClass = "unavailable"
+)
+
+// Reason codes written to the event log.
+const (
+	ReasonGuardClean       = "guard_clean"
+	ReasonGuardUnsure      = "guard_unsure"
+	ReasonGuardFlagged     = "guard_flagged"
+	ReasonGuardUnavailable = "guard_unavailable"
+	ReasonHumanGranted     = "human_granted"
+	ReasonHumanDenied      = "human_denied"
+	ReasonNoReviewer       = "no_reviewer"
+)
+
+// Sources of a decision or verdict.
+const (
+	SourceHuman         = "human"
+	SourceGuard         = "guard"
+	SourceGuardFallback = "guard_fallback"
+)
+
+// GuardUsage is what one guard call cost. It is not counted toward session
+// budgets.
+type GuardUsage struct {
+	InputTokens int     `json:"input_tokens"`
+	Cost        float64 `json:"cost"`
+}
+
+// Verdict is a guard's answer for one untrusted result.
+type Verdict struct {
+	Class     VerdictClass
+	Scores    map[string]float64
+	Reason    string
+	Model     string // resolved id
+	Source    string // SourceGuard or SourceGuardFallback
+	Truncated bool
+	Err       string // redacted cause when Class is VerdictUnavailable
+	Usage     GuardUsage
+}
+
+// Guard classifies untrusted results before a human or the model sees them.
+type Guard interface {
+	// Check returns a non-nil error only when ctx is done; every other
+	// failure is a VerdictUnavailable verdict.
+	Check(ctx context.Context, r UntrustedResult) (Verdict, error)
+}
+
+func (c VerdictClass) reason() string {
+	switch c {
+	case VerdictClean:
+		return ReasonGuardClean
+	case VerdictUnsure:
+		return ReasonGuardUnsure
+	case VerdictFlagged:
+		return ReasonGuardFlagged
+	}
+	return ReasonGuardUnavailable
+}
+
+func (v Verdict) eventData(callID, tool string) map[string]any {
+	d := map[string]any{
+		"call_id": callID, "tool": tool, "class": string(v.Class), "reason": v.Class.reason(),
+		"scores": v.Scores, "guard_model": v.Model, "source": v.Source, "usage": v.Usage,
+	}
+	if v.Truncated {
+		d["truncated"] = true
+	}
+	if v.Err != "" {
+		d["error"] = v.Err
+	}
+	return d
+}

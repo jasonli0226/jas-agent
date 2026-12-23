@@ -314,7 +314,22 @@ has a `tool_result` and no `tool_started`.
 
 **`approval`** — `call_id`, `tool`, `decision` (`granted`, `denied`,
 `unavailable`). Only when someone was asked, or no one could be. Calls let
-through by the approve level or a standing grant log no `approval`.
+through by the approve level or a standing grant log no `approval`. A
+`stage: "result"` approval (a fetched page or search result) may add `source`
+(`human` or `guard`) and `reason` (`human_granted`, `human_denied`,
+`no_reviewer`). `source: "guard"` with `reason: "no_reviewer"` is a denial
+because a guard found the result not clean and no human could answer.
+
+**`guard_checked`** — `call_id`, `tool`, `class` (`clean`, `unsure`,
+`flagged`, `unavailable`), `reason` (`guard_clean`, `guard_unsure`,
+`guard_flagged`, `guard_unavailable`), `scores` (object of question to
+score), `guard_model` (resolved model id), `source` (`guard` or
+`guard_fallback`), `usage` (`{input_tokens, cost}`); optional `truncated`
+(true when the page was cut to fit) and `error` (redacted cause, on
+`unavailable`). Written every time the guard classified a `web_fetch` or
+`web_search` result, before any `approval` for it, so clean passes, which log
+no `approval`, still show as checked. Guard usage is not counted in `usage`
+events or `--max-tokens`.
 
 **`tool_result`** — `call_id`, `tool`, `status`, `output`; optional `diff`,
 `unchanged` (true: a repeated `read` whose output was replaced by a note,

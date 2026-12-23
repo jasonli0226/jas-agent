@@ -14,10 +14,13 @@ type UntrustedResult struct {
 	Path   string // escaped path of Result.Origin; "" when none
 	From   string // requested URL's host when it differs from Host; "" otherwise
 	Text   string // redacted output, before the label
+	// Verdict is the guard's answer; nil when no guard ran.
+	Verdict *Verdict
 }
 
-// ResultReviewer is an optional Gate extension; gates without it pass every
-// result. A review never stops the turn: Unavailable passes like a grant.
+// ResultReviewer is an optional Gate extension. A review never stops the
+// turn: Unavailable passes only when no guard ran or the guard found the
+// result clean.
 type ResultReviewer interface {
 	Review(ctx context.Context, t Tool, args json.RawMessage, r UntrustedResult) (Decision, error)
 }
@@ -61,9 +64,12 @@ func requestedHost(args json.RawMessage) string {
 	return urlHost(a.URL)
 }
 
-// reviewUntrusted redacts a successful untrusted result, offers it to the
-// gate's ResultReviewer if it has one, and labels it. A denial replaces the
-// output; the text is then never logged or sent to the model.
+// reviewUntrusted redacts a successful untrusted result, runs the guard if
+// one is set, offers the result to the gate's ResultReviewer if it has one,
+// and labels it. A denial replaces the output; the text is then never logged
+// or sent to the model. With a guard, no human answer (Unavailable, or no
+// reviewer) passes only a clean verdict: failing open there would let an
+// injection through exactly when nobody can look at it.
 func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 	u, ok := s.tool.(UntrustedOutput)
 	if !ok || s.status != statusOK {
@@ -74,13 +80,24 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 	}
 	s.filtered = true
 	source, host := u.UntrustedSource(), urlHost(s.res.Origin)
-	if rv, ok := r.e.Gate.(ResultReviewer); ok {
-		view := UntrustedResult{Source: source, Host: host, Path: urlPath(s.res.Origin), Text: s.res.Output}
-		if from := requestedHost(s.call.Input); host != "" && from != host {
-			view.From = from
-		}
-		d, err := rv.Review(ctx, s.tool, s.call.Input, view)
+	view := UntrustedResult{Source: source, Host: host, Path: urlPath(s.res.Origin), Text: s.res.Output}
+	if from := requestedHost(s.call.Input); host != "" && from != host {
+		view.From = from
+	}
+	if r.e.Guard != nil {
+		v, err := r.e.Guard.Check(ctx, view)
 		if err != nil {
+			s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+			return
+		}
+		view.Verdict = &v
+		r.noteLogErr(r.e.Log.Append(EvGuardChecked, v.eventData(s.call.ToolUseID, s.call.Name)))
+	}
+	d := Unavailable
+	rv, asked := r.e.Gate.(ResultReviewer)
+	if asked {
+		var err error
+		if d, err = rv.Review(ctx, s.tool, s.call.Input, view); err != nil {
 			if ctx.Err() != nil {
 				s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
 			} else {
@@ -88,15 +105,33 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 			}
 			return
 		}
-		if d == Granted || d == Denied || d == Unavailable {
-			r.noteLogErr(r.e.Log.Append(EvApproval, map[string]any{
-				"call_id": s.call.ToolUseID, "tool": s.call.Name, "decision": string(d), "stage": "result",
-			}))
-		}
-		if d == Denied {
-			s.settle(Result{Output: "denied: the user did not approve this " + source, IsError: true}, statusDenied)
-			return
-		}
+	}
+	denied := d == Denied
+	switch {
+	case d == Unavailable && view.Verdict != nil && view.Verdict.Class != VerdictClean:
+		denied = true
+		r.logResultApproval(s, Denied, SourceGuard, ReasonNoReviewer)
+	case d == Granted:
+		r.logResultApproval(s, d, SourceHuman, ReasonHumanGranted)
+	case d == Denied:
+		r.logResultApproval(s, d, SourceHuman, ReasonHumanDenied)
+	case d == Unavailable && asked && view.Verdict == nil:
+		r.logResultApproval(s, d, "", "")
+	}
+	if denied {
+		s.settle(Result{Output: "denied: the user did not approve this " + source, IsError: true}, statusDenied)
+		return
 	}
 	s.res.Output = UntrustedLabel(source, host) + "\n" + s.res.Output
+}
+
+func (r *run) logResultApproval(s *slot, d Decision, source, reason string) {
+	data := map[string]any{
+		"call_id": s.call.ToolUseID, "tool": s.call.Name, "decision": string(d), "stage": "result",
+	}
+	if source != "" {
+		data["source"] = source
+		data["reason"] = reason
+	}
+	r.noteLogErr(r.e.Log.Append(EvApproval, data))
 }

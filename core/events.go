@@ -22,6 +22,7 @@ const (
 	EvUsage            = "usage"
 	EvToolStarted      = "tool_started"
 	EvApproval         = "approval"
+	EvGuardChecked     = "guard_checked"
 	EvToolResult       = "tool_result"
 	EvElided           = "elided"
 	EvSessionEnded     = "session_ended"
