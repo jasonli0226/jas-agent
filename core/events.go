@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -179,6 +180,13 @@ func OpenEventLog(path string, tee io.Writer, redact func(string) string) (Event
 	return openEventLog(path, tee, redact, func(f *os.File) error { return f.Sync() })
 }
 
+// chmodUnsupported reports a chmod the filesystem cannot do (some CIFS, NFS
+// or FAT mounts): the mount options set the log's mode there, and failing
+// would make the log unopenable. A refused chmod still fails.
+func chmodUnsupported(err error) bool {
+	return errors.Is(err, errors.ErrUnsupported) || errors.Is(err, syscall.EINVAL)
+}
+
 func openEventLog(path string, tee io.Writer, redact func(string) string, syncFn func(*os.File) error) (EventLog, error) {
 	if err := os.MkdirAll(filepath.Dir(path), logDirMode); err != nil {
 		return nil, fmt.Errorf("create event log dir: %w", err)
@@ -189,7 +197,7 @@ func openEventLog(path string, tee io.Writer, redact func(string) string, syncFn
 	}
 	// OpenFile applies the mode only on create; a resumed log made looser
 	// out of band is tightened too.
-	if err := f.Chmod(logFileMode); err != nil {
+	if err := f.Chmod(logFileMode); err != nil && !chmodUnsupported(err) {
 		f.Close()
 		return nil, fmt.Errorf("event log mode: %w", err)
 	}

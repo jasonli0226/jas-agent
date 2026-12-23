@@ -10,7 +10,25 @@ import (
 )
 
 // rawGit is a git child started without ReadOnly.
-var rawGit = regexp.MustCompile(`exec\.Command(Context)?\([^)]*"git"`)
+var rawGit = regexp.MustCompile(`exec\.Command(Context)?\(\s*(?:[^,"]*,\s*)?"git"`)
+
+func TestRawGitPattern(t *testing.T) {
+	for _, src := range []string{
+		`exec.Command("git", "status")`,
+		"exec.CommandContext(ctx,\n\t\"git\", \"log\")",
+		`exec.CommandContext(context.Background(), "git")`,
+		"exec.Command(\n\t\"git\",\n)",
+	} {
+		if !rawGit.MatchString(src) {
+			t.Errorf("%q: want matched", src)
+		}
+	}
+	for _, src := range []string{`exec.Command("go", "test")`, `exec.Command(shell, "-c", "git status")`} {
+		if rawGit.MatchString(src) {
+			t.Errorf("%q: want not matched", src)
+		}
+	}
+}
 
 // Every non-test git child goes through ReadOnly; this file's own helper and
 // the test fixtures are the exceptions.

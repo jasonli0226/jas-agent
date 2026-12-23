@@ -117,8 +117,9 @@ one JSON value matching it, with no prose around it.
   redacted, only string values.
 - **`-o FILE`.** Written only when every check of the run passed, as compact
   JSON plus a newline, mode 0600 (an existing file keeps its own mode),
-  through a temp file and rename in the same directory. A run that exits non-zero never writes it, and an existing file
-  stays untouched. A write failure exits 1. Without `-o`, stdout is unchanged;
+  through a temp file and rename in the same directory. A run that exits
+  non-zero never writes it, and an existing file stays untouched. A write
+  failure exits 1. Without `-o`, stdout is unchanged;
   the value is also in the event log (`output_checked`) and the
   [receipt](#jas-receipt).
 - **Supported keywords.** `type`, `enum`, `const`; `properties`, `required`,
@@ -1232,13 +1233,17 @@ File tools are confined to the project and a deny floor: `.env*`, `secrets/**`,
 `~/.docker/config.json`, `~/.config/gcloud` (Windows:
 `~/AppData/Roaming/gcloud`), `~/.azure` and shell history
 (`~/.bash_history`, `~/.zsh_history`, `~/.local/share/fish/fish_history`).
+The sandbox hides the same home entries from commands, so tools that read
+them (`gh`, `kubectl`, `gcloud`, `docker login`) lose their credentials
+inside it.
+
 The env templates `.env.example`, `.env.sample` and `.env.template` are
 exempt from the `.env*` entries, so the agent can read which config a project
-needs; a template that links elsewhere is checked as its target, a template
-under `secrets/` stays denied, and a configured deny pattern can still deny
-one. The sandbox still hides templates from commands. The sandbox hides the same home entries from commands, so tools that read
-them (`gh`, `kubectl`, `gcloud`, `docker login`) lose their credentials
-inside it. The openings in `~/.jas` are the active profile's `skills/`
+needs. A template that links elsewhere is checked as its target, one under
+`secrets/` stays denied, and a configured deny pattern can still deny one;
+the sandbox still hides templates from commands.
+
+The openings in `~/.jas` are the active profile's `skills/`
 and `memory/` folders, which `read`, `ls` and `grep` may open and `write` and
 `edit` may change (always with a prompt, see [Approvals](#approvals); memory
 has extra rules, see [Memory](#memory)). `write` and `edit` may also write

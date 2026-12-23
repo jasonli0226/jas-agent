@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 - The env templates `.env.example`, `.env.sample` and `.env.template` are exempt from the deny floor's `.env*` entries, so file tools and the shell filter let the agent read which config a project needs. A template that is a symlink is checked as its target, one under `secrets/` stays denied, a configured deny pattern can still deny one, and the sandbox still hides them from commands (#502).
 - On macOS and Linux the shell deny filter also parses each command as the shell reads it, so split quotes (`cat .e''nv`), `$IFS`, `$(...)`, backticks, ANSI-C quotes and redirects no longer hide a denied path or `env`. A variable assigned in the same command is read as each of its values, and any other variable or substitution both as empty and as a word break. `env` is also caught behind wrappers such as `command`, `nohup`, `xargs` or `sudo -u root`. A command that does not parse is refused. It applies to `shell`, background tasks and scenario project tools (#474).
+### Fixed
+- A session log on a filesystem without file modes (some CIFS, NFS or FAT mounts) opens again: the chmod that tightens it is skipped when the filesystem cannot do it, and still fails when it is refused (#497).
 
 ## [1.7.0] — 2026-12-24
 ### Added

@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -309,4 +310,14 @@ func TestEventLog_ReopenTightensMode(t *testing.T) {
 	fi, err := os.Stat(p)
 	assert.NoErr(t, err)
 	assert.Perm(t, fi.Mode().Perm(), logFileMode)
+}
+
+func TestChmodUnsupported(t *testing.T) {
+	for _, err := range []error{
+		&os.PathError{Op: "chmod", Path: "x", Err: errors.ErrUnsupported},
+		&os.PathError{Op: "chmod", Path: "x", Err: syscall.EINVAL},
+	} {
+		assert.Eq(t, chmodUnsupported(err), true)
+	}
+	assert.Eq(t, chmodUnsupported(&os.PathError{Op: "chmod", Path: "x", Err: os.ErrPermission}), false)
 }

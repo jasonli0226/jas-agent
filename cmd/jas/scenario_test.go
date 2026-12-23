@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -474,22 +475,30 @@ func TestRun_UnreadableScenarioExit2(t *testing.T) {
 // whose command changed. Every reload path (/reload, profile switch) goes
 // through it; a new one must too (#491).
 func TestProjectToolReplacedOnlyByRewireScenario(t *testing.T) {
-	files, err := filepath.Glob("*.go")
-	assert.NoErr(t, err)
 	var sites []string
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") {
-			continue
+	err := filepath.WalkDir(filepath.Join("..", ".."), func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-		b, err := os.ReadFile(f)
-		assert.NoErr(t, err)
+		if d.IsDir() && (d.Name() == ".git" || d.Name() == ".jas") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+			return nil
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
 		for i, line := range strings.Split(string(b), "\n") {
-			if strings.Contains(line, ".Replace(scenario.ToolName") {
-				sites = append(sites, fmt.Sprintf("%s:%d", f, i+1))
+			if strings.Contains(line, ".Replace(scenario.ToolName") || strings.Contains(line, ".Replace(ToolName") {
+				sites = append(sites, fmt.Sprintf("%s:%d", filepath.ToSlash(p), i+1))
 			}
 		}
-	}
-	if len(sites) != 1 || !strings.HasPrefix(sites[0], "scenario.go:") {
+		return nil
+	})
+	assert.NoErr(t, err)
+	if len(sites) != 1 || !strings.HasPrefix(sites[0], "../../cmd/jas/scenario.go:") {
 		t.Fatalf("project tool replaced at %v; only rewireScenario (scenario.go) may, after dropping changed grants", sites)
 	}
 	src, err := os.ReadFile("scenario.go")
