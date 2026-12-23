@@ -74,6 +74,29 @@ func TestBuildSpec_ExpandsHomeDenyFolders(t *testing.T) {
 	assert.Eq(t, s.DenyInRoot, false)
 }
 
+func TestBuildSpec_HidesHomeCredentialStores(t *testing.T) {
+	tr := newTree(t)
+	s, err := BuildSpec(tr.input())
+	assert.NoErr(t, err)
+	var want []string
+	for _, rel := range []string{".netrc", ".git-credentials", ".config/gh/hosts.yml", ".gnupg", ".kube",
+		".docker/config.json", ".config/gcloud", ".azure", ".bash_history", ".zsh_history",
+		".local/share/fish/fish_history"} {
+		want = append(want, filepath.Join(tr.home, filepath.FromSlash(rel)))
+	}
+	hasAll(t, s.DenyDirs, want...)
+}
+
+func TestHideTargets_DenyFileBindsDevNull(t *testing.T) {
+	tr := newTree(t)
+	netrc := filepath.Join(tr.home, ".netrc")
+	assert.NoErr(t, os.WriteFile(netrc, []byte("machine x"), 0o600))
+	dirs, files := hideTargets([]string{tr.home + "/.ssh", netrc, filepath.Join(tr.home, ".zsh_history")}, nil)
+	hasAll(t, dirs, tr.home+"/.ssh")
+	hasAll(t, files, netrc)
+	assert.Eq(t, len(files), 1) // a missing deny path has nothing to hide
+}
+
 func TestBuildSpec_BothSpellingsOfSymlinkedHome(t *testing.T) {
 	tr := newTree(t)
 	link := filepath.Join(tr.tmp, "homelink")

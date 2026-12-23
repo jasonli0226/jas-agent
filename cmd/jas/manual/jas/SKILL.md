@@ -141,7 +141,10 @@ replacing the parent's; see `jas profile show --resolved`).
   `$VISUAL`/`$EDITOR`); `jas run` never asks.
 - Deny floor, always on for file tools: `.env*`, `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,
-  `~/.jas/**`. Openings: the active profile's `skills/` and `memory/`
+  `~/.jas/**`, and in `$HOME` `.netrc`, `.git-credentials`,
+  `.config/gh/hosts.yml`, `.gnupg/`, `.kube/`, `.docker/config.json`,
+  `.config/gcloud/`, `.azure/` and shell history (`.bash_history`,
+  `.zsh_history`, fish's `fish_history`). Openings: the active profile's `skills/` and `memory/`
   folders may be read, through symlinks too, and written with
   `write`/`edit` — always after a prompt, at every level. In the chat,
   `always` on a skill write covers that one skill folder until jas quits; a

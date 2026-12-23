@@ -604,3 +604,12 @@ func TestSocketAt(t *testing.T) {
 		}
 	}
 }
+
+func TestBwrap_HidesHomeCredentialFile(t *testing.T) {
+	tr := newBwrapTree(t)
+	netrc := filepath.Join(tr.home, ".netrc")
+	assert.NoErr(t, os.WriteFile(netrc, []byte(secretBody), 0o600))
+	tr.spec.DenyDirs = append(tr.spec.DenyDirs, netrc)
+	tr.wantHidden(t, "cat '"+netrc+"'")
+	tr.wantHidden(t, "cd '"+tr.home+"' && cat .netrc")
+}

@@ -1084,8 +1084,9 @@ and `note` ([Event log](#event-log)).
 - Files are read-only everywhere except the project root, a private
   per-session temp folder, a per-project build-cache folder, the paths in
   `sandbox_writable`, and a few `/dev` files. The network is not restricted.
-- The deny floor's folders (`~/.ssh`, `~/.aws`, the jas home) cannot be read
-  or written. The rest of `$HOME` stays readable. Project files matching deny
+- The deny floor's home entries (`~/.ssh`, `~/.aws`, the jas home, and the
+  credential stores and shell history listed under [Tools](#tools)) cannot be
+  read or written. The rest of `$HOME` stays readable. Project files matching deny
   patterns (`.env*`, `secrets/**`, `**/*.pem`, `.jas/sessions/**`, …) are
   hidden on bwrap and Seatbelt, not on Landlock.
 - `TMPDIR`, `TMP` and `TEMP` point at the private temp folder
@@ -1223,8 +1224,15 @@ from a sandboxed command, and tools such as `gh` keep their tokens there.
 | `task_stop` | stop a running background task (chat only) | `mutating` |
 | `task_research` | start a background researcher on a question (chat only): it returns at once with the task id; the researcher's report goes to the agent when it ends. Researchers count toward the 4 running tasks; see [Background tasks](#background-tasks) | — (the researcher's own `shell` calls are gated as usual) |
 
-File tools are confined to the project and a deny floor (secrets, `~/.jas`,
-session files); the openings in `~/.jas` are the active profile's `skills/`
+File tools are confined to the project and a deny floor: `.env*`, `secrets/**`,
+`*.pem`, `id_rsa*`, `*.p12`, `.git-credentials`, session files, `~/.ssh`,
+`~/.aws`, `~/.jas`, and the home credential stores `~/.netrc`,
+`~/.git-credentials`, `~/.config/gh/hosts.yml`, `~/.gnupg`, `~/.kube`,
+`~/.docker/config.json`, `~/.config/gcloud`, `~/.azure` and shell history
+(`~/.bash_history`, `~/.zsh_history`, `~/.local/share/fish/fish_history`).
+The sandbox hides the same home entries from commands, so tools that read
+them (`gh`, `kubectl`, `gcloud`, `docker login`) lose their credentials
+inside it. The openings in `~/.jas` are the active profile's `skills/`
 and `memory/` folders, which `read`, `ls` and `grep` may open and `write` and
 `edit` may change (always with a prompt, see [Approvals](#approvals); memory
 has extra rules, see [Memory](#memory)). `write` and `edit` may also write

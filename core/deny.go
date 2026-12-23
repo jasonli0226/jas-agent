@@ -21,6 +21,11 @@ import (
 var DenyFloor = []string{
 	".env*", "**/.env", "**/.env.*", "secrets/**", "**/secrets/**", "**/*.pem", "**/id_rsa*",
 	"**/*.p12", "**/.git-credentials", "~/.aws/**", "~/.ssh/**", JasHomeFloor,
+	// Credential stores and shell history in $HOME. Each is a single file or
+	// a folder, never a glob: the sandbox hides these by path (folderOf).
+	"~/.netrc", "~/.git-credentials", "~/.config/gh/hosts.yml", "~/.gnupg/**", "~/.kube/**",
+	"~/.docker/config.json", "~/.config/gcloud/**", "~/.azure/**",
+	"~/.bash_history", "~/.zsh_history", "~/.local/share/fish/fish_history",
 }
 
 // JasHomeFloor is the deny floor entry for the jas home (auth, config,

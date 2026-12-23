@@ -528,3 +528,18 @@ func TestScopeOnlyHelper(t *testing.T) {
 		t.Fatalf("relative program: want exit %d without running, got %v %q", helperFailExit, err, out)
 	}
 }
+
+func TestLandlock_HidesHomeCredentialFile(t *testing.T) {
+	tr := newLandlockTree(t)
+	netrc := filepath.Join(tr.home, ".netrc")
+	assert.NoErr(t, os.WriteFile(netrc, []byte(secretBody), 0o600))
+	tr.spec.DenyDirs = append(tr.spec.DenyDirs, netrc)
+	lr := landlockRun{landlockTree: tr, l: newLandlock(tr.spec)}
+	if err := lr.l.Available(); err != nil {
+		t.Skipf("landlock unavailable: %v", err)
+	}
+	lr.wantHidden(t, "cat '"+netrc+"'")
+	out, err := lr.run(t, "cat '"+filepath.Join(tr.home, ".bashrc")+"'")
+	assert.NoErr(t, err)
+	assert.Contains(t, out, "rc")
+}

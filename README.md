@@ -391,7 +391,8 @@ To confine the commands the model runs, opt in with `--sandbox` or
 Linux uses bubblewrap when installed, else Landlock; macOS uses Seatbelt; there
 is no native backend on Windows (run jas inside WSL2). Commands get a
 read-only filesystem except the project, a private temp folder and a build
-cache; `~/.ssh`, `~/.aws` and the jas home are hidden. The network is open.
+cache; `~/.ssh`, `~/.aws`, the jas home and other home credential stores
+(`~/.netrc`, `~/.kube`, `~/.config/gcloud`, shell history, …) are hidden. The network is open.
 Landlock does not hide project files such as `.env`; bwrap leaves the D-Bus
 system bus reachable; Seatbelt leaves the macOS login Keychain reachable. `jas sandbox check` shows what this machine would give
 you and how to fix a missing backend. Full limits:
