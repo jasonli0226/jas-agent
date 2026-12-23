@@ -170,8 +170,8 @@ func TestReviewPrompt_LongLineCut(t *testing.T) {
 	msg := g.reviewPrompt(fetchTool, fetchArgs("https://b.example/"), pageResult("b.example", strings.Repeat("x", 50000)))
 	rows := strings.Split(msg.prompt, "\n")
 	assert.Eq(t, len(rows), 3)
-	// the "  │ " lead plus at most reviewPreviewCols runes
-	assert.Eq(t, len([]rune(rows[1])) <= 4+reviewPreviewCols, true)
+	// the "  │ " lead plus at most core.ReviewPreviewCols runes
+	assert.Eq(t, len([]rune(rows[1])) <= 4+core.ReviewPreviewCols, true)
 }
 
 func TestReviewPrompt_Sanitized(t *testing.T) {
@@ -203,7 +203,7 @@ func TestGateReview_LongPathBounded(t *testing.T) {
 	res := reviewAsync(context.Background(), g, fetchTool, fetchArgs("https://a.example/"), r)
 	a := nextApproval(t, msgs)
 	first, _, _ := strings.Cut(a.prompt, "\n")
-	if n := len([]rune(first)); n > reviewPreviewCols+80 {
+	if n := len([]rune(first)); n > core.ReviewPreviewCols+80 {
 		t.Fatalf("header is %d runes, want bounded", n)
 	}
 	a.reply <- "n"
