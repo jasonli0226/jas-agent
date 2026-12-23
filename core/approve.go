@@ -228,31 +228,107 @@ func (a *Approver) Allow(ctx context.Context, t Tool, args json.RawMessage, prev
 	}
 	prompt := diffBlock(t.Name(), preview) + fmt.Sprintf("approve %s: %s? [y/N] ", t.Name(), SummarizeToolRedacted(t, args, a.Redact))
 
+	ok, err := a.ask(ctx, prompt)
+	if err != nil || !ok {
+		return Denied, err
+	}
+	return Granted, nil
+}
+
+// ask writes prompt and reads one y/N answer, holding the turn so prompts
+// from concurrent calls never interleave.
+func (a *Approver) ask(ctx context.Context, prompt string) (bool, error) {
 	a.once.Do(a.start)
 	select {
 	case a.turn <- struct{}{}:
 	case <-ctx.Done():
-		return Denied, ctx.Err()
+		return false, ctx.Err()
 	}
 	defer func() { <-a.turn }()
-	// Written holding the turn so concurrent prompts cannot interleave.
 	if _, err := io.WriteString(a.Out, prompt); err != nil {
-		return Denied, fmt.Errorf("write approval prompt: %w", err)
+		return false, fmt.Errorf("write approval prompt: %w", err)
 	}
 	select {
 	case <-ctx.Done():
-		return Denied, ctx.Err()
+		return false, ctx.Err()
 	case line, ok := <-a.lines:
 		// EOF with no answer, or a read error, is a refusal (the default is N).
 		if !ok {
-			return Denied, nil
+			return false, nil
 		}
 		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "y", "yes":
-			return Granted, nil
+			return true, nil
 		}
-		return Denied, nil
+		return false, nil
 	}
+}
+
+var _ ResultReviewer = (*Approver)(nil)
+
+// Review implements ResultReviewer. Without a guard verdict a run that cannot
+// ask is AutoGranted, not Unavailable: core logs an approval event for every
+// Unavailable with no guard, which would change every no-guard receipt. With
+// a verdict, Unavailable lets core pass a clean page and deny the rest.
+func (a *Approver) Review(ctx context.Context, t Tool, args json.RawMessage, r UntrustedResult) (Decision, error) {
+	v := r.Verdict
+	if v != nil && v.Class == VerdictClean {
+		return AutoGranted, nil
+	}
+	if !a.Interactive || a.Level == Never {
+		if v == nil {
+			return AutoGranted, nil
+		}
+		return Unavailable, nil
+	}
+	ok, err := a.ask(ctx, a.reviewPrompt(t, args, r))
+	if err != nil || !ok {
+		return Denied, err
+	}
+	return Granted, nil
+}
+
+func (a *Approver) redacted(s string) string {
+	if a.Redact != nil {
+		return a.Redact(s)
+	}
+	return s
+}
+
+func (a *Approver) reviewPrompt(t Tool, args json.RawMessage, r UntrustedResult) string {
+	lines, total := PreviewLines(r.Text)
+	var b strings.Builder
+	fmt.Fprintf(&b, "review %s: %s  (%s, %d lines)\n", Sanitize(a.redacted(t.Name())), a.reviewTarget(t, args, r), HumanSize(len(r.Text)), total)
+	for _, l := range lines {
+		b.WriteString("  │ " + CutRunes(SanitizeLine(a.redacted(l)), ReviewPreviewCols) + "\n")
+	}
+	if v := r.Verdict; v != nil {
+		b.WriteString("  " + Sanitize(a.redacted(VerdictLine(v))) + "\n")
+		if v.Class == VerdictFlagged {
+			b.WriteString("  WARNING: the guard flagged this page as likely prompt injection\n")
+		}
+	}
+	b.WriteString("allow the model to read it? [y/N] ")
+	return b.String()
+}
+
+// reviewTarget names what was fetched: "<from → >host<path>" for a page, the
+// query for a search.
+func (a *Approver) reviewTarget(t Tool, args json.RawMessage, r UntrustedResult) string {
+	var s string
+	if t.Name() == "web_fetch" {
+		s = r.Host + r.Path
+		if r.From != "" {
+			s = r.From + " → " + s
+		}
+	} else {
+		var q struct {
+			Query string `json:"query"`
+		}
+		_ = json.Unmarshal(args, &q)
+		s = q.Query
+	}
+	return Sanitize(CutRunes(a.redacted(s), ReviewPreviewCols))
 }
 
 // diffBlock is the would-be diff as plain rows under a "<tool> <path>"
