@@ -29,6 +29,10 @@ func TestBlockedCommand_ParsedShellSyntax(t *testing.T) {
 		`"env" | sort`,
 		"sudo e''nv",
 		"cat 'unterminated",
+		`cat $'\56env'`,
+		`cat $'\x2e'env`,
+		`$'cat' $'\56\145nv'`,
+		`$'e\x6ev'`,
 	} {
 		if !blockedCommand(p, cmd) {
 			t.Errorf("%q: want blocked", cmd)

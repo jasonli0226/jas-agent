@@ -4,6 +4,7 @@ import (
 	"path"
 	"strings"
 
+	"mvdan.cc/sh/v3/expand"
 	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -90,7 +91,13 @@ func wordReadings(w *syntax.Word, home string) []string {
 			case *syntax.Lit:
 				lit(strings.ReplaceAll(x.Value, `\`, ""))
 			case *syntax.SglQuoted:
-				lit(x.Value)
+				if !x.Dollar {
+					lit(x.Value)
+				} else if s, err := expand.Literal(nil, &syntax.Word{Parts: []syntax.WordPart{x}}); err == nil {
+					lit(s) // $'\56env' is .env to bash
+				} else {
+					brk()
+				}
 			case *syntax.DblQuoted:
 				walk(x.Parts)
 			case *syntax.ParamExp:
