@@ -142,7 +142,8 @@ replacing the parent's; see `jas profile show --resolved`).
 - Deny floor, always on for file tools: `.env*`, `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,
   `~/.jas/**`, and in `$HOME` `.netrc`, `.git-credentials`,
-  `.config/gh/hosts.yml`, `.gnupg/`, `.kube/`, `.docker/config.json`,
+  `.config/gh/hosts.yml` (Windows: `AppData/Roaming/GitHub CLI/hosts.yml`),
+  `.gnupg/`, `.kube/`, `.docker/config.json`,
   `.config/gcloud/`, `.azure/` and shell history (`.bash_history`,
   `.zsh_history`, fish's `fish_history`). Openings: the active profile's `skills/` and `memory/`
   folders may be read, through symlinks too, and written with

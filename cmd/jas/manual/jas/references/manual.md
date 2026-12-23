@@ -1227,7 +1227,8 @@ from a sandboxed command, and tools such as `gh` keep their tokens there.
 File tools are confined to the project and a deny floor: `.env*`, `secrets/**`,
 `*.pem`, `id_rsa*`, `*.p12`, `.git-credentials`, session files, `~/.ssh`,
 `~/.aws`, `~/.jas`, and the home credential stores `~/.netrc`,
-`~/.git-credentials`, `~/.config/gh/hosts.yml`, `~/.gnupg`, `~/.kube`,
+`~/.git-credentials`, `~/.config/gh/hosts.yml` (on Windows
+`~/AppData/Roaming/GitHub CLI/hosts.yml`), `~/.gnupg`, `~/.kube`,
 `~/.docker/config.json`, `~/.config/gcloud`, `~/.azure` and shell history
 (`~/.bash_history`, `~/.zsh_history`, `~/.local/share/fish/fish_history`).
 The sandbox hides the same home entries from commands, so tools that read

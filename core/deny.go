@@ -22,8 +22,10 @@ var DenyFloor = []string{
 	".env*", "**/.env", "**/.env.*", "secrets/**", "**/secrets/**", "**/*.pem", "**/id_rsa*",
 	"**/*.p12", "**/.git-credentials", "~/.aws/**", "~/.ssh/**", JasHomeFloor,
 	// Credential stores and shell history in $HOME. Each is a single file or
-	// a folder, never a glob: the sandbox hides these by path (folderOf).
-	"~/.netrc", "~/.git-credentials", "~/.config/gh/hosts.yml", "~/.gnupg/**", "~/.kube/**",
+	// a folder ending in /**, with no other glob: the sandbox hides these by
+	// path (folderOf). gh keeps its config under %AppData% on Windows.
+	"~/.netrc", "~/.git-credentials", "~/.config/gh/hosts.yml", "~/AppData/Roaming/GitHub CLI/hosts.yml",
+	"~/.gnupg/**", "~/.kube/**",
 	"~/.docker/config.json", "~/.config/gcloud/**", "~/.azure/**",
 	"~/.bash_history", "~/.zsh_history", "~/.local/share/fish/fish_history",
 }
