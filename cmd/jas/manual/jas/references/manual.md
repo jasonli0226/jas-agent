@@ -954,7 +954,8 @@ ollama, vLLM and other local servers, OpenAI, Microsoft Foundry):
 
 At `shell` and `mutating`, the chat also asks before a fetched page or search
 result reaches the model ([Reviewing web results](#reviewing-web-results)).
-`jas run` never asks: it only labels the result.
+A terminal `jas run` asks y/N before the model reads a page; with no terminal it
+only labels the result, unless a [guard](#guard) is set.
 
 A denied call returns `status: denied` to the model and the run continues.
 With no terminal, a gated call cannot be answered: jas logs
