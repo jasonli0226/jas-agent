@@ -253,6 +253,9 @@ build_prompt() {
 	cat <<PROMPT
 Review pull request #$pr before it merges. The checkout is the PR head
 ($head); the base is $base (diff with: git diff $base...HEAD).
+Work only in this checkout: use relative paths and never cd out of it.
+Any other checkout of this repository is not the PR head, so tests or
+probes run there check the wrong code.
 
 ### PR: $(jq -r '.title // ""' <<<"$pr_json")
 

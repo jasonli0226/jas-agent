@@ -1,6 +1,7 @@
 {
   "model": "openrouter/z-ai/glm-5.3",
   "approve": "never",
+  "memory": "off",
   "max_output_tokens": 48000,
   "elide_at": 0.25,
   "keep_tool_results": 16,
