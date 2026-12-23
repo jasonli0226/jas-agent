@@ -494,8 +494,16 @@ func TestProjectToolReplacedOnlyByRewireScenario(t *testing.T) {
 	}
 	src, err := os.ReadFile("scenario.go")
 	assert.NoErr(t, err)
-	fn := string(src)[strings.Index(string(src), "func (e *env) rewireScenario("):]
-	fn = fn[:strings.Index(fn, "\n}\n")]
+	// A Windows checkout may have CRLF line endings.
+	body := strings.ReplaceAll(string(src), "\r\n", "\n")
+	start := strings.Index(body, "func (e *env) rewireScenario(")
+	if start < 0 {
+		t.Fatal("rewireScenario not found in scenario.go")
+	}
+	fn := body[start:]
+	if end := strings.Index(fn, "\n}\n"); end >= 0 {
+		fn = fn[:end]
+	}
 	assert.Contains(t, fn, "dropChangedProjectGrants(")
 	assert.Contains(t, fn, ".Replace(scenario.ToolName")
 }
