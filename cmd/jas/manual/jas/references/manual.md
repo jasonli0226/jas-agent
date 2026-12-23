@@ -1245,11 +1245,14 @@ calibrated on 20 real and 20 synthetic pages (2026-12-24).
 
 With `guard_fallback_model` set, an `unsure` or failed primary verdict goes to
 the fallback (always the chat API); without one it stays `unsure` or
-`unavailable`.
+`unavailable`. The guard reads only the first 64 KB of a result; a page cut
+at that limit never rates `clean`, a `clean` score on it becomes `unsure`.
 
-What happens per verdict, at approve `shell` or above:
+What happens per verdict when a guard is set. The first and third columns
+apply at approve `shell` or above; the middle column applies at `never` or
+with no human to ask:
 
-| verdict | chat | chat at `never`, `jas run` with no terminal or `--approve never` | `jas run` on a terminal |
+| verdict | chat (`shell`+) | chat at `never`; `jas run` with no terminal or at `never` | `jas run` on a terminal (`shell`+) |
 |---|---|---|---|
 | clean | no prompt, one dim notice | passes | passes |
 | unsure | review prompt with the scores | denied | y/N page review |

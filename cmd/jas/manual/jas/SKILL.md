@@ -141,7 +141,8 @@ replacing the parent's; see `jas profile show --resolved`).
   `$VISUAL`/`$EDITOR`); a terminal `jas run` at `shell`+ asks y/N.
 - Guard: `guard_model` (with `web_tools=true`) classifies each fetched page as
   clean, unsure, flagged or unavailable. Clean passes; others prompt in the
-  chat and a terminal `jas run`, and are denied with no human. Logged as
+  chat and a terminal `jas run` at `shell`+, and are denied at `never` or
+  with no terminal. Logged as
   `guard_checked`; not a sandbox.
 - Deny floor, always on for file tools: `.env*` (except the templates
   `.env.example`, `.env.sample`, `.env.template`), `secrets/**`, `*.pem`,
