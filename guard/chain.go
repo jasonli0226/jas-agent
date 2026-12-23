@@ -47,6 +47,10 @@ func (c *Chain) run(ctx context.Context, b Backend, source string, r core.Untrus
 		return v
 	}
 	v.Class, v.Reason = Classify(scores, c.T)
+	// The model never saw the cut-off part, so clean covers only the head.
+	if v.Class == core.VerdictClean && truncated {
+		v.Class, v.Reason = core.VerdictUnsure, core.ReasonGuardUnsure
+	}
 	if v.Class == core.VerdictUnavailable {
 		v.Err = "guard scores are incomplete or out of range"
 	}

@@ -112,6 +112,15 @@ func (stubGuard) Check(context.Context, core.UntrustedResult) (core.Verdict, err
 	return core.Verdict{Class: core.VerdictClean}, nil
 }
 
+func TestSessionMeta_GuardModelOnlyWithWebTools(t *testing.T) {
+	for _, web := range []bool{true, false} {
+		e := testEnv(t)
+		e.cfg.WebTools, e.cfg.GuardModel, e.guard = web, "openrouter/typesafe/jev-1.13", stubGuard{}
+		_, has := e.sessionMeta("m")["guard_model"]
+		assert.Eq(t, has, web)
+	}
+}
+
 func TestSessions_GuardOnlyWithWebTools(t *testing.T) {
 	for _, web := range []bool{true, false} {
 		e := testEnv(t)
@@ -167,10 +176,12 @@ func TestRun_GuardDeniesFlaggedPage(t *testing.T) {
 
 func TestRun_SessionStartedGuardModel(t *testing.T) {
 	const ref = "openrouter/typesafe/jev-1.13"
-	url, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "hi"}, {Text: "hi"}})
 	first := func(env ...string) map[string]any {
+		url, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "hi"}})
 		out, errOut, code := runJas(t, append([]string{"JAS_MODEL=m", "JAS_BASE_URL=" + url, "JAS_API_KEY=k", "OPENROUTER_API_KEY=ork"}, env...), "run", "--json", "hi")
-		assert.Eq(t, code, 0)
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errOut)
+		}
 		line, _, _ := strings.Cut(out, "\n")
 		var m map[string]any
 		if err := json.Unmarshal([]byte(line), &m); err != nil {
@@ -178,7 +189,9 @@ func TestRun_SessionStartedGuardModel(t *testing.T) {
 		}
 		return m
 	}
-	assert.Eq(t, first("JAS_GUARD_MODEL=" + ref)["guard_model"], ref)
-	_, has := first()["guard_model"]
+	assert.Eq(t, first("JAS_WEB_TOOLS=true", "JAS_GUARD_MODEL="+ref)["guard_model"], ref)
+	_, has := first("JAS_GUARD_MODEL=" + ref)["guard_model"]
+	assert.Eq(t, has, false)
+	_, has = first()["guard_model"]
 	assert.Eq(t, has, false)
 }

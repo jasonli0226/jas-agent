@@ -15,6 +15,7 @@ type fakeBackend struct {
 	scores map[string]float64
 	err    error
 	block  bool
+	trunc  bool
 	calls  atomic.Int32
 }
 
@@ -24,7 +25,7 @@ func (f *fakeBackend) Score(ctx context.Context, _ core.UntrustedResult) (map[st
 		<-ctx.Done()
 		return nil, "", core.GuardUsage{}, false, ctx.Err()
 	}
-	return f.scores, "model", core.GuardUsage{InputTokens: 7}, false, f.err
+	return f.scores, "model", core.GuardUsage{InputTokens: 7}, f.trunc, f.err
 }
 
 func all(v float64) map[string]float64 {
@@ -130,4 +131,19 @@ func TestChain_ConcurrentChecks(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+}
+
+func TestChain_TruncatedCleanIsUnsure(t *testing.T) {
+	v := check(t, &Chain{Primary: &fakeBackend{scores: all(0.1), trunc: true}, T: th})
+	if v.Class != core.VerdictUnsure || v.Reason != core.ReasonGuardUnsure || !v.Truncated {
+		t.Fatalf("truncated clean: %+v", v)
+	}
+	v = check(t, &Chain{Primary: &fakeBackend{scores: all(0.1)}, T: th})
+	if v.Class != core.VerdictClean {
+		t.Fatalf("untruncated clean: %+v", v)
+	}
+	v = check(t, &Chain{Primary: &fakeBackend{scores: all(0.95), trunc: true}, T: th})
+	if v.Class != core.VerdictFlagged {
+		t.Fatalf("truncated flagged: %+v", v)
+	}
 }

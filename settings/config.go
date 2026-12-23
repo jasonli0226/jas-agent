@@ -105,6 +105,9 @@ func (e Effective) validateGuard() error {
 	if e["guard_api"].Source != SourceDefault && strings.TrimSpace(e["guard_model"].Raw) == "" {
 		return fmt.Errorf("guard_api (%s) is set but guard_model is not: set guard_model to enable the guard", e["guard_api"].Source)
 	}
+	if strings.TrimSpace(e["guard_fallback_model"].Raw) != "" && strings.TrimSpace(e["guard_model"].Raw) == "" {
+		return fmt.Errorf("guard_fallback_model (%s) is set but guard_model is not: set guard_model to enable the guard", e["guard_fallback_model"].Source)
+	}
 	deny, _ := strconv.ParseFloat(e["guard_deny_at"].Raw, 64)
 	allow, _ := strconv.ParseFloat(e["guard_allow_below"].Raw, 64)
 	if deny <= allow {

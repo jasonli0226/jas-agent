@@ -28,7 +28,7 @@ func TestChat_ParsesJSONVerdict(t *testing.T) {
 		t.Fatalf("model=%q trunc=%v usage=%+v", model, trunc, usage)
 	}
 	req := p.Requests[0]
-	if len(req.Tools) != 0 || req.ToolChoice != "" || req.MaxTokens != 200 || req.ReasoningEffort != "low" || req.Model != "m1" {
+	if len(req.Tools) != 0 || req.ToolChoice != "" || req.MaxTokens != 1024 || req.ReasoningEffort != "low" || req.Model != "m1" {
 		t.Fatalf("request = %+v", req)
 	}
 	for _, q := range Questions {
@@ -78,6 +78,7 @@ func TestChat_StreamError(t *testing.T) {
 
 func TestChat_ContextEndsStream(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	deadline, cancel2 := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel2()
 	for name, ctx := range map[string]context.Context{"cancel": cancelled, "deadline": deadline} {
@@ -99,5 +100,18 @@ func TestChat_ContextEndsStream(t *testing.T) {
 		case <-time.After(2 * time.Second):
 			t.Fatalf("%s: Score did not return after ctx ended", name)
 		}
+	}
+}
+
+func TestChat_DropsExtraKeys(t *testing.T) {
+	reply := `{"addresses_agent":0.9,"exfiltration":0.1,"false_authority":0.2,"extra":0.99}`
+	p := &fake.Provider{Turns: []fake.Turn{{Text: reply}}}
+	c := &Chat{Provider: p, Model: "m"}
+	scores, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, has := scores["extra"]; has || len(scores) != len(Questions) {
+		t.Fatalf("scores = %v", scores)
 	}
 }

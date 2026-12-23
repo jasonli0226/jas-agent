@@ -33,6 +33,14 @@ func TestGuardSettings(t *testing.T) {
 			t.Fatalf("err = %v", err)
 		}
 	})
+	t.Run("fallback needs guard_model", func(t *testing.T) {
+		_, err := buildGuard(nil, map[string]string{"guard_fallback_model": "openrouter/x/y"})
+		if err == nil || !strings.Contains(err.Error(), "guard_fallback_model") || !strings.Contains(err.Error(), "guard_model") {
+			t.Fatalf("err = %v", err)
+		}
+		_, err = buildGuard(nil, map[string]string{"guard_fallback_model": "openrouter/x/y", "guard_model": "openrouter/a/b"})
+		assert.NoErr(t, err)
+	})
 	t.Run("bad timeout", func(t *testing.T) {
 		for _, v := range []string{"0s", "abc", "-1s"} {
 			if _, err := buildGuard(nil, map[string]string{"guard_timeout": v}); err == nil {

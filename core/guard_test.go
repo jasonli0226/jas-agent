@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -69,6 +70,12 @@ func TestGuard_NoReviewerRule(t *testing.T) {
 			if tc.deny {
 				assert.Eq(t, statuses(log)[0], statusDenied)
 				assert.Eq(t, strings.HasPrefix(res[0].Text, "denied:"), true)
+				if tc.approval["source"] == "guard" {
+					want := "denied: the guard rated this web page " + string(tc.verdict.Class) + " and no one could review it"
+					assert.Eq(t, res[0].Text, want)
+				} else {
+					assert.Eq(t, res[0].Text, "denied: the user did not approve this web page")
+				}
 			} else {
 				assert.Eq(t, strings.HasPrefix(res[0].Text, untrustedLabel), true)
 			}
@@ -189,4 +196,11 @@ func TestGuard_NotCalledForErrorResult(t *testing.T) {
 	_, err := e.Run(context.Background(), []providers.ContentBlock{fetchCall()})
 	assert.NoErr(t, err)
 	assert.Eq(t, fg.calls, 0)
+}
+
+func TestGuard_NilScoresLogAsEmptyObject(t *testing.T) {
+	d := Verdict{Class: VerdictUnavailable}.eventData("c", "t")
+	b, err := json.Marshal(d["scores"])
+	assert.NoErr(t, err)
+	assert.Eq(t, string(b), "{}")
 }

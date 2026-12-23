@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	chatMaxTokens = 200
+	chatMaxTokens = 1024
 	chatEffort    = "low"
 )
 
@@ -79,12 +79,16 @@ func parseChatReply(s string) (map[string]float64, error) {
 	if err := json.Unmarshal(raw, &parsed); err != nil {
 		return nil, fmt.Errorf("guard chat reply parse: %w", err)
 	}
-	scores := make(map[string]float64, len(parsed))
+	scores := make(map[string]float64, len(Questions))
+	for _, q := range Questions {
+		if v := parsed[q.Key]; v != nil {
+			scores[q.Key] = *v
+		}
+	}
 	for k, v := range parsed {
 		if v == nil {
 			return nil, fmt.Errorf("guard chat reply: %q is null", k)
 		}
-		scores[k] = *v
 	}
 	return scores, nil
 }

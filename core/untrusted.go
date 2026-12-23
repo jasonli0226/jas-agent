@@ -107,9 +107,11 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 		}
 	}
 	denied := d == Denied
+	deniedMsg := "denied: the user did not approve this " + source
 	switch {
 	case d == Unavailable && view.Verdict != nil && view.Verdict.Class != VerdictClean:
 		denied = true
+		deniedMsg = "denied: the guard rated this " + source + " " + string(view.Verdict.Class) + " and no one could review it"
 		r.logResultApproval(s, Denied, SourceGuard, ReasonNoReviewer)
 	case d == Granted:
 		r.logResultApproval(s, d, SourceHuman, ReasonHumanGranted)
@@ -119,7 +121,7 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 		r.logResultApproval(s, d, "", "")
 	}
 	if denied {
-		s.settle(Result{Output: "denied: the user did not approve this " + source, IsError: true}, statusDenied)
+		s.settle(Result{Output: deniedMsg, IsError: true}, statusDenied)
 		return
 	}
 	s.res.Output = UntrustedLabel(source, host) + "\n" + s.res.Output

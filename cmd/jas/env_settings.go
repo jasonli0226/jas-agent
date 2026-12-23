@@ -185,7 +185,7 @@ func (e *env) sessionMeta(model string) map[string]any {
 	if e.cfg.ReasoningEffort != "" {
 		meta["reasoning_effort"] = e.cfg.ReasoningEffort
 	}
-	if e.guard != nil {
+	if e.sessionGuard() != nil {
 		meta["guard_model"] = e.cfg.GuardModel
 	}
 	if mem := e.mem.meta(); mem != nil {
