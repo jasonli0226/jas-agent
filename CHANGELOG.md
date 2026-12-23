@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+
+## [1.7.0] — 2026-12-24
 ### Added
 - `jas run --resume <id|latest|path> ["task"]` continues a saved `jas run` session headlessly from its log, appending `session_resumed`; an interrupted tool call is reported, never re-run. It refuses chat, bootstrap and dream logs, a locked session, another project root, and a changed profile or scenario hash unless `--allow-drift` (recorded as `drift`). `jas run` logs now carry `kind: "run"` (#470).
 - `jas run --output-schema FILE` makes the final reply JSON validated against a JSON Schema (stdlib validator, a fixed keyword set; others exit 2): one repair turn on a mismatch, then exit 6. `-o FILE` writes the validated, redacted JSON atomically on success. Each check logs `output_checked`, and the receipt carries `structured_output` (#469).
