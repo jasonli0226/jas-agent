@@ -155,9 +155,10 @@ func TestGuard_SeesRedactedText(t *testing.T) {
 	assert.NotContains(t, fg.got.Text, "sk-ant-")
 }
 
-type blockingGuard struct{}
+type blockingGuard struct{ entered chan struct{} }
 
-func (blockingGuard) Check(ctx context.Context, _ UntrustedResult) (Verdict, error) {
+func (g blockingGuard) Check(ctx context.Context, _ UntrustedResult) (Verdict, error) {
+	close(g.entered)
 	<-ctx.Done()
 	return Verdict{}, ctx.Err()
 }
@@ -166,9 +167,15 @@ func TestGuard_CancelledMidCheck(t *testing.T) {
 	log := &fakeLog{}
 	ctx, cancel := context.WithCancel(context.Background())
 	e := untrustedExec(log, AllowAll{}, newFetch())
-	e.Guard = blockingGuard{}
-	go cancel()
+	entered := make(chan struct{})
+	e.Guard = blockingGuard{entered: entered}
+	go func() { <-entered; cancel() }()
 	_, _ = e.Run(ctx, []providers.ContentBlock{fetchCall()})
+	select {
+	case <-entered:
+	default:
+		t.Fatal("guard was never entered")
+	}
 	assert.Eq(t, statuses(log)[0], statusCancelled)
 	assert.Eq(t, len(guardEvents(log)), 0)
 }
