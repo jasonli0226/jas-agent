@@ -954,8 +954,9 @@ ollama, vLLM and other local servers, OpenAI, Microsoft Foundry):
 
 At `shell` and `mutating`, the chat also asks before a fetched page or search
 result reaches the model ([Reviewing web results](#reviewing-web-results)).
-A terminal `jas run` asks y/N before the model reads a page; with no terminal it
-only labels the result, unless a [guard](#guard) is set.
+At `shell` and above, a terminal `jas run` asks y/N before the model reads a
+page. With no terminal or at `never`, it only labels the result, unless a
+[guard](#guard) is set, which lets clean pages through and denies the rest.
 
 A denied call returns `status: denied` to the model and the run continues.
 With no terminal, a gated call cannot be answered: jas logs
@@ -1039,8 +1040,9 @@ A fetch that redirects is judged by the final host. The prompt shows
 
 The approval event for a review carries `stage: "result"`
 ([Event log](#event-log)). A review never exits 5. With no guard and no one to ask,
-`jas run` just labels the result and goes on; a [guard](#guard) can classify
-the page first, and a terminal `jas run` asks too.
+`jas run` just labels the result and goes on. With a [guard](#guard) and no one
+to ask, non-clean pages are denied; at `shell` and above, a terminal
+`jas run` asks y/N.
 
 This is a speed bump, not a sandbox: the label asks the model to treat the
 page as data, and your `y` decides what it reads. The [shell sandbox](#shell-sandbox) does not change

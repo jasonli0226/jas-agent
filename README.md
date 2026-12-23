@@ -318,7 +318,7 @@ pages are untrusted: when `web_tools` is on and `approve` is still the
 built-in default, the session approve level rises to `shell` (an explicit
 `never` is kept). Every web result is labelled untrusted for the model; at
 `shell` and `mutating` the chat also lets you review it before the model
-reads it; a terminal `jas run` asks too. Set `guard_model` to add a
+reads it; a terminal `jas run` at `shell` or above asks too. Set `guard_model` to add a
 classifier that checks each page first and decides for unattended runs (see
 the manual's Guard section). Tool output still goes through redaction. `git_clone` is
 not shipped yet.

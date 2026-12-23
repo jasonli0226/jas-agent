@@ -12,8 +12,8 @@ import (
 	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
-// jas run never asks about a fetched page: the result carries the untrusted
-// label and no approval event is emitted (#346).
+// A run with no terminal and no guard does not ask about a fetched page: the
+// result carries the untrusted label and no approval event is emitted (#346).
 func TestRun_WebResultLabeledNoPrompt(t *testing.T) {
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
