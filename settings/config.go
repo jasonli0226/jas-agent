@@ -2,6 +2,8 @@ package settings
 
 import (
 	"fmt"
+	"strconv"
+	"strings"
 )
 
 // Source says which layer supplied a value.
@@ -93,6 +95,20 @@ func (e Effective) Validate() error {
 		if err := e.validateKey(k); err != nil {
 			return err
 		}
+	}
+	return e.validateGuard()
+}
+
+// validateGuard checks the cross-key guard rules; the Decisions/OpenRouter
+// pairing needs the resolved provider and is checked where the guard is built.
+func (e Effective) validateGuard() error {
+	if e["guard_api"].Source != SourceDefault && strings.TrimSpace(e["guard_model"].Raw) == "" {
+		return fmt.Errorf("guard_api (%s) is set but guard_model is not: set guard_model to enable the guard", e["guard_api"].Source)
+	}
+	deny, _ := strconv.ParseFloat(e["guard_deny_at"].Raw, 64)
+	allow, _ := strconv.ParseFloat(e["guard_allow_below"].Raw, 64)
+	if deny <= allow {
+		return fmt.Errorf("guard_deny_at (%s) must be greater than guard_allow_below (%s)", e["guard_deny_at"].Raw, e["guard_allow_below"].Raw)
 	}
 	return nil
 }

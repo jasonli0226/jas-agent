@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func anyValue(string) error { return nil }
@@ -114,6 +115,14 @@ func validWritableList(s string) error {
 		if !filepath.IsAbs(p) && !strings.HasPrefix(p, "~/") {
 			return fmt.Errorf("sandbox_writable: %s: must be absolute or start with ~/", p)
 		}
+	}
+	return nil
+}
+
+func positiveDuration(s string) error {
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 {
+		return fmt.Errorf("%q is not valid: want a positive duration such as 10s", s)
 	}
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Build's errors for a run with no model or no endpoint; the Run it returns
@@ -18,32 +19,38 @@ var (
 
 // Run is the typed view of Effective that `jas run` consumes.
 type Run struct {
-	Provider          string // never empty: "custom" when unset
-	API               string // the provider's wire protocol
-	Model, BaseURL    string
-	Approve           string
-	Sandbox           string   // off|auto|required|strict
-	SandboxWritable   []string // raw entries; ~/ and symlinks resolve when the sandbox spec is built
-	MaxTurns          int
-	MaxToolOutput     int
-	ElideAt           float64
-	ContextMaxTokens  int     // the window elision and compaction see; 0 = the model's window
-	CachedTokenWeight float64 // share of a cached prompt token charged against token budgets
-	CacheWriteWeight  float64 // charge per cache-write prompt token against token budgets
-	KeepToolResults   int
-	RedactSkipPaths   []string
-	CompactReserve    int
-	CompactKeep       int
-	CompactModel      string   // "" = the session's model
-	MaxOutputTokens   int      // sent as max_tokens on every model request
-	ReasoningEffort   string   // "" = omit; off|low|medium|high caps a reasoning model's thinking
-	Hints             bool     // one-time chat tips that teach a command when it would help
-	PromptCache       string   // auto|on|off: when requests carry prompt cache markers
-	ScenarioCheck     string   // off|turn: the chat runs the scenario check after a turn that changed files
-	AutoContinue      string   // ask|auto|never: the chat's move when a background task finishes while it is idle
-	WebTools          bool     // enable web_fetch + web_search
-	SearchBaseURL     string   // optional SearXNG root for web_search
-	Warnings          []string // resolution notes the caller prints (e.g. a vendor-shadowing provider)
+	Provider           string // never empty: "custom" when unset
+	API                string // the provider's wire protocol
+	Model, BaseURL     string
+	Approve            string
+	Sandbox            string   // off|auto|required|strict
+	SandboxWritable    []string // raw entries; ~/ and symlinks resolve when the sandbox spec is built
+	MaxTurns           int
+	MaxToolOutput      int
+	ElideAt            float64
+	ContextMaxTokens   int     // the window elision and compaction see; 0 = the model's window
+	CachedTokenWeight  float64 // share of a cached prompt token charged against token budgets
+	CacheWriteWeight   float64 // charge per cache-write prompt token against token budgets
+	KeepToolResults    int
+	RedactSkipPaths    []string
+	CompactReserve     int
+	CompactKeep        int
+	CompactModel       string // "" = the session's model
+	MaxOutputTokens    int    // sent as max_tokens on every model request
+	GuardModel         string // "" = off; raw ref, e.g. openrouter/typesafe/jev-1.13
+	GuardAPI           string // decisions|chat
+	GuardFallbackModel string // "" = none
+	GuardDenyAt        float64
+	GuardAllowBelow    float64
+	GuardTimeout       time.Duration
+	ReasoningEffort    string   // "" = omit; off|low|medium|high caps a reasoning model's thinking
+	Hints              bool     // one-time chat tips that teach a command when it would help
+	PromptCache        string   // auto|on|off: when requests carry prompt cache markers
+	ScenarioCheck      string   // off|turn: the chat runs the scenario check after a turn that changed files
+	AutoContinue       string   // ask|auto|never: the chat's move when a background task finishes while it is idle
+	WebTools           bool     // enable web_fetch + web_search
+	SearchBaseURL      string   // optional SearXNG root for web_search
+	Warnings           []string // resolution notes the caller prints (e.g. a vendor-shadowing provider)
 }
 
 // providersFile rebuilds the stored provider map from the keys Resolve
@@ -108,6 +115,12 @@ func (e Effective) Build() (Run, error) {
 	r.CompactKeep, _ = strconv.Atoi(e["compact_keep_tokens"].Raw)
 	r.MaxOutputTokens, _ = strconv.Atoi(e["max_output_tokens"].Raw)
 	r.ReasoningEffort = e["reasoning_effort"].Raw
+	r.GuardModel = strings.TrimSpace(e["guard_model"].Raw)
+	r.GuardAPI = e["guard_api"].Raw
+	r.GuardFallbackModel = strings.TrimSpace(e["guard_fallback_model"].Raw)
+	r.GuardDenyAt, _ = strconv.ParseFloat(e["guard_deny_at"].Raw, 64)
+	r.GuardAllowBelow, _ = strconv.ParseFloat(e["guard_allow_below"].Raw, 64)
+	r.GuardTimeout, _ = time.ParseDuration(e["guard_timeout"].Raw)
 	r.Hints = e["hints"].Raw != "false"
 	r.PromptCache = cmp.Or(e["prompt_cache"].Raw, "auto")
 	r.ScenarioCheck = e["scenario_check"].Raw
