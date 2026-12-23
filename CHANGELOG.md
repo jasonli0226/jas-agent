@@ -3,7 +3,10 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+### Added
+- A guard classifier for fetched pages: set `guard_model` with `web_tools=true` and each page is scored for prompt injection (clean, unsure, flagged, unavailable) before the model reads it. Settings `guard_model`, `guard_api`, `guard_fallback_model`, `guard_deny_at`, `guard_allow_below`, `guard_timeout` (each with a `JAS_GUARD_*` variable); the new `guard_checked` event, and `source` and `reason` on `approval`, record it. Without a human to ask, non-clean pages are denied (#363).
 ### Changed
+- A terminal `jas run` at approve `shell` or above asks y/N before the model reads a fetched page (only non-clean pages when a guard is set) (#363).
 - The env templates `.env.example`, `.env.sample` and `.env.template` are exempt from the deny floor's `.env*` entries, so file tools and the shell filter let the agent read which config a project needs. A template that is a symlink is checked as its target, one under `secrets/` stays denied, a configured deny pattern can still deny one, and the sandbox still hides them from commands (#502).
 - On macOS and Linux the shell deny filter also parses each command as the shell reads it, so split quotes (`cat .e''nv`), `$IFS`, `$(...)`, backticks, ANSI-C quotes and redirects no longer hide a denied path or `env`. A variable assigned in the same command is read as each of its values, and any other variable or substitution both as empty and as a word break. `env` is also caught behind wrappers such as `command`, `nohup`, `xargs` or `sudo -u root`. A command that does not parse is refused. It applies to `shell`, background tasks and scenario project tools (#474).
 ### Fixed

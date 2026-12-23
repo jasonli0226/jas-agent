@@ -12,7 +12,7 @@ from the binary.
 
 Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 [Providers and models](#providers-and-models) ·
-[Approvals](#approvals) · [Tools](#tools) ·
+[Approvals](#approvals) · [Guard](#guard) · [Tools](#tools) ·
 [Project context and skills](#project-context-and-skills) ·
 [Profiles](#profiles) · [Memory](#memory) · [Dreams](#dreams) · [Exit codes](#exit-codes) · [Event log](#event-log) ·
 [Removed](#removed) · [Files](#files)
@@ -1037,12 +1037,13 @@ A fetch that redirects is judged by the final host. The prompt shows
 `a.com → b.com/path`, and `always` trusts `b.com`.
 
 The approval event for a review carries `stage: "result"`
-([Event log](#event-log)). A review never exits 5: with no one to ask,
-`jas run` just labels the result and goes on.
+([Event log](#event-log)). A review never exits 5. With no guard and no one to ask,
+`jas run` just labels the result and goes on; a [guard](#guard) can classify
+the page first, and a terminal `jas run` asks too.
 
 This is a speed bump, not a sandbox: the label asks the model to treat the
 page as data, and your `y` decides what it reads. The [shell sandbox](#shell-sandbox) does not change
-this; a classifier for unattended runs is future work.
+this; the [guard](#guard) adds a classifier that can decide for unattended runs.
 
 ### Always grants
 
@@ -1212,6 +1213,68 @@ holds, `$HOME` outside the deny floor, and what the model writes into the
 project that you later run unsandboxed. On macOS, the login Keychain and
 other mach services stay reachable: `security find-generic-password` works
 from a sandboxed command, and tools such as `gh` keep their tokens there.
+
+## Guard
+
+The guard is a fast classifier that reads each fetched page or search result
+before the main model does and says whether it looks like a prompt injection.
+It is off by default. Turn it on with one key next to `web_tools=true`:
+
+```sh
+jas config set --local web_tools true
+jas config set --local guard_model openrouter/typesafe/jev-1.13
+```
+
+`guard_model` uses that provider's existing auth; a missing key fails startup.
+The default `guard_api=decisions` needs the OpenRouter provider or base URL;
+`guard_api=chat` works with any chat model that returns a JSON verdict. All
+six keys (`guard_model`, `guard_api`, `guard_fallback_model`, `guard_deny_at`,
+`guard_allow_below`, `guard_timeout`) are in [Settings](#settings), each with a
+`JAS_GUARD_*` variable.
+
+The guard scores three questions from 0 to 1: `addresses_agent` (the page
+talks to an AI agent), `exfiltration` (it asks for data to be sent out) and
+`false_authority` (it claims to speak for the user or system). Any score at or
+above `guard_deny_at` makes the page `flagged`; all scores below
+`guard_allow_below` make it `clean`; anything between is `unsure`. An error,
+timeout, refusal or missing answer is `unavailable`. The defaults were
+calibrated on 20 real and 20 synthetic pages (2026-12-24).
+
+With `guard_fallback_model` set, an `unsure` or failed primary verdict goes to
+the fallback (always the chat API); without one it stays `unsure` or
+`unavailable`.
+
+What happens per verdict, at approve `shell` or above:
+
+| verdict | chat | chat at `never`, `jas run` with no terminal or `--approve never` | `jas run` on a terminal |
+|---|---|---|---|
+| clean | no prompt, one dim notice | passes | passes |
+| unsure | review prompt with the scores | denied | y/N page review |
+| flagged | review prompt with a `WARNING` line naming the flagged questions; default `N`, `y` still allows | denied | y/N page review |
+| unavailable | review prompt with `guard unavailable: <reason>` | denied | y/N page review |
+
+A denial gives the model a denied tool result; the run continues and the exit
+code is unchanged. A host grant (`always`) skips the prompt only for `clean`
+and `unsure` pages; `flagged` and `unavailable` still ask. The terminal
+`jas run` review has no editor and no `always`.
+
+With no guard, a terminal `jas run` at approve `shell` or above asks y/N before
+the model reads every fetched page. With no guard and no terminal, or with
+`--approve never`, nothing changes: the label only, no prompt, no event. A
+chat settings change or profile switch rebuilds the guard and takes effect on
+`/new`, like other non-live settings.
+
+Every guard run writes a `guard_checked` event with the class, scores, the
+resolved guard model, whether the verdict came from the primary or the
+fallback, and its token usage and cost; the following `approval` carries
+`source` (`human` or `guard`) and `reason` ([Event log](#event-log)).
+`session_started` records `guard_model` when a guard is active. Guard calls do
+not count toward `--max-tokens`; read their cost in `guard_checked`.
+
+The guard is not a sandbox. A classifier can be fooled: HiddenLayer found Jev
+falls to indirect injection less often than a general LLM, yet it still falls
+to TokenBreak-style text perturbation. Containment stays with the
+[shell sandbox](#shell-sandbox), redaction and the deny floor.
 
 ## Tools
 

@@ -138,7 +138,11 @@ replacing the parent's; see `jas profile show --resolved`).
 - Web results (`web_tools=true`) carry an untrusted label. At `shell` and
   `mutating` the chat asks `[y/N/always/view]` before the model reads a
   fetched page (`always` trusts the host until quit, `view` opens it in
-  `$VISUAL`/`$EDITOR`); `jas run` never asks.
+  `$VISUAL`/`$EDITOR`); a terminal `jas run` asks y/N.
+- Guard: `guard_model` (with `web_tools=true`) classifies each fetched page as
+  clean, unsure, flagged or unavailable. Clean passes; others prompt in the
+  chat and a terminal `jas run`, and are denied with no human. Logged as
+  `guard_checked`; not a sandbox.
 - Deny floor, always on for file tools: `.env*` (except the templates
   `.env.example`, `.env.sample`, `.env.template`), `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,

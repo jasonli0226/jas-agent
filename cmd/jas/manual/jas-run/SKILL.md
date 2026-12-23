@@ -66,6 +66,12 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   default, `shell`, `mutating`). In a headless run a prompt cannot be
   answered, so prefer `never` and rely on the deny floor, or expect
   exit 5.
+- Fetched web pages (`web_tools=true`): on a terminal at `--approve shell`
+  or above, `jas run` asks y/N before the model reads a page. With
+  `guard_model` set, only non-clean pages ask. With `--approve never` or no
+  terminal and a guard, non-clean pages are denied: the model gets a denial
+  result, the run continues and the exit code is unchanged. Each guard run
+  logs a `guard_checked` event.
 - `--sandbox <level>` (`off` default, `auto`, `required`, `strict`)
   confines the model's shell commands on Linux (bwrap or Landlock) and
   macOS (Seatbelt). `auto` runs unconfined with a notice when no backend
