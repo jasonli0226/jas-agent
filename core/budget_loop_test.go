@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -171,4 +172,31 @@ func TestRun_ElidesBeforeWrapUpWhenFull(t *testing.T) {
 	_, err := core.Run(context.Background(), r.cfg)
 	assert.NoErr(t, err)
 	assert.Eq(t, typeBefore(r.events(t), "wrap_up"), "elided")
+}
+
+// Reading the same files over and over while each pass elides them gets
+// the re-read note once ten reads have returned an elided result (#487).
+func TestRun_RereadOfElidedResultsNoted(t *testing.T) {
+	const files, rounds = 4, 4
+	var turns []fake.Turn
+	for i := 0; i < files*rounds; i++ {
+		args := fmt.Sprintf(`{"path":"f%d.txt"}`, i%files)
+		turns = append(turns, fake.Turn{Calls: []fake.Call{{Name: "read", Args: args}}, Usage: providers.Usage{PromptTokens: 1}})
+	}
+	turns = append(turns, fake.Turn{Text: "done"})
+	r := newRig(t, turns)
+	for i := 0; i < files; i++ {
+		body := strings.Repeat(fmt.Sprintf("file %d\n", i), 150)
+		assert.NoErr(t, os.WriteFile(filepath.Join(r.root, fmt.Sprintf("f%d.txt", i)), []byte(body), 0o644))
+	}
+	r.cfg.Budget = &core.Budget{Window: 700, ElideAt: 0.35, Keep: 1}
+	r.cfg.LoopStop, r.cfg.MaxTurns = true, 2*files*rounds
+	_, err := core.Run(context.Background(), r.cfg)
+	assert.NoErr(t, err)
+	notes := eventsOf(r.events(t), "loop_note")
+	if len(notes) != 1 {
+		t.Fatalf("loop_note events = %v, want one", notes)
+	}
+	assert.Eq(t, notes[0]["kind"], "reread")
+	assert.Eq(t, notes[0]["count"].(float64), 10)
 }

@@ -340,7 +340,9 @@ with `via: "inject"`. The removed farm wrote it for board deliveries, with
 **`loop_note`** — the loop stop's note (`text`) added to a tool-results
 message, with `kind` (`repeat`: the same failing call with the same error;
 `denied`: denied calls in a row, policy refusals or the user's "no";
-`poll`: batches made only of `task_status` and `task_output` calls) and
+`poll`: batches made only of `task_status` and `task_output` calls;
+`reread`: successful calls returning, unchanged, a result elision
+replaced) and
 `count`. Replay appends `text` to
 that message, in log order with `injected`. The chat and `jas run` write
 it; see the manual's Loop stop.
