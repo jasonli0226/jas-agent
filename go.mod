@@ -2,6 +2,8 @@ module github.com/jasonli0226/jas-agent
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	charm.land/bubbles/v2 v2.2.1
 	charm.land/bubbletea/v2 v2.1.1
@@ -11,9 +13,9 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.9
 	github.com/landlock-lsm/go-landlock v0.11.2
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/net v0.62.0
-	golang.org/x/sys v0.49.0
-	golang.org/x/term v0.47.0
+	golang.org/x/net v0.64.0
+	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
 )
 
 require (

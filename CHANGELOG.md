@@ -17,6 +17,7 @@ All notable changes to this project are documented in this file. The format is b
 - The system prompt ends with the local date the session started, in the chat and `jas run`, so the model stops inventing dates (a spec was stamped six days ahead) (#480).
 - `web_fetch` keeps links when it converts an HTML page to text, as `[text](url)` resolved against the page (or its `<base href>`), so the model can follow links it finds mid-page; fragment-only and `javascript:` links keep only their text (#446).
 ### Fixed
+- Builds use `golang.org/x/net` v0.64.0 and Go 1.27.5 or newer (`toolchain` in `go.mod`), which fix two CPU-exhaustion advisories in IDNA and trailer handling (GO-2026-7051, GO-2026-7052) (#486).
 - An error printed before setup (for example `jas bootstrap --check --json`) now masks keys stored with `jas auth add`, not only `JAS_API_KEY` (#463).
 - `jas run` expands a task that starts with `/skill:<name>` as the chat does, so skills hidden from the model are reachable from scripts; an unknown skill name exits 2 (#451).
 - `web_fetch` refuses loopback, private, link-local (including cloud metadata) and other local addresses, checked after DNS and on every redirect, so a prompt-injected fetch cannot reach the machine or its network (#444).
