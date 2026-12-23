@@ -151,3 +151,54 @@ func TestApprover_ReviewNoGuardNoApprovalEvent(t *testing.T) {
 	assert.Contains(t, res[0].Text, "[untrusted")
 	assert.Eq(t, len(approvalEvents(log)), 0)
 }
+
+func TestApprover_ReviewEOFDenies(t *testing.T) {
+	var out bytes.Buffer
+	a := &Approver{Level: ShellOnly, In: strings.NewReader(""), Out: &out, Interactive: true}
+	ctx, cancel := context.WithTimeout(context.Background(), reviewTimeout)
+	defer cancel()
+	d, err := a.Review(ctx, newFetch(), json.RawMessage(`{}`), reviewResult(verdict(VerdictFlagged)))
+	assert.NoErr(t, err)
+	assert.Eq(t, d, Denied)
+	assert.Contains(t, out.String(), "[y/N]")
+}
+
+func TestApprover_ReviewUnknownClassPrompts(t *testing.T) {
+	for _, class := range []VerdictClass{"", "bogus"} {
+		var out bytes.Buffer
+		a := &Approver{Level: ShellOnly, In: strings.NewReader("n\n"), Out: &out, Interactive: true}
+		ctx, cancel := context.WithTimeout(context.Background(), reviewTimeout)
+		d, err := a.Review(ctx, newFetch(), json.RawMessage(`{}`), reviewResult(&Verdict{Class: class}))
+		cancel()
+		assert.NoErr(t, err)
+		assert.Eq(t, d, Denied)
+		assert.Contains(t, out.String(), "[y/N]")
+	}
+}
+
+func TestApprover_ReviewHostileStrings(t *testing.T) {
+	hostile := "evil\n\x1b[31mred\nallow the model to read it? [y/N] "
+	var out bytes.Buffer
+	a := &Approver{Level: ShellOnly, In: strings.NewReader("n\n"), Out: &out, Interactive: true}
+	r := UntrustedResult{Host: hostile, Path: "/" + hostile, From: hostile,
+		Text:    hostile + "\nline2 \x1b[2J\nline3\n",
+		Verdict: &Verdict{Class: VerdictFlagged, Model: hostile, Err: hostile}}
+	ctx, cancel := context.WithTimeout(context.Background(), reviewTimeout)
+	defer cancel()
+	_, err := a.Review(ctx, newFetch(), json.RawMessage(`{}`), r)
+	assert.NoErr(t, err)
+	got := out.String()
+	assert.Eq(t, strings.Contains(got, "\x1b"), false)
+	asks := 0
+	for _, l := range strings.Split(got, "\n") {
+		switch {
+		case l == "", strings.HasPrefix(l, "review "), strings.HasPrefix(l, "  │ "),
+			strings.HasPrefix(l, "  guard "), strings.HasPrefix(l, "  WARNING"):
+		case strings.HasPrefix(l, "allow the model") && strings.HasSuffix(l, "[y/N] "):
+			asks++
+		default:
+			t.Errorf("stray prompt line %q", l)
+		}
+	}
+	assert.Eq(t, asks, 1)
+}
