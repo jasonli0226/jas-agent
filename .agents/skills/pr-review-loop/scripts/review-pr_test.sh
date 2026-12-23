@@ -87,6 +87,7 @@ if [[ -e $tmp/jas-unformatted ]]; then
 	printf '\n### Findings\n\n1. **[Moderate]** a/a.go:3 — x.\n\n**Verdict: request changes.**\n'
 	exit 0
 fi
+[[ -e $tmp/jas-review ]] && { cat $tmp/jas-review; exit 0; }
 printf '## Findings\n\nNone.\n\nVERDICT: PASS\n'
 EOF
 chmod +x "$bin/gh" "$bin/jas"
@@ -228,6 +229,17 @@ rm -f "$tmp/jas-unformatted" "$bin/uname"
 [[ $code == 1 ]] || fail "a reformatted review on Git Bash exited $code, want 1: $(tail -3 <<<"$out")"
 [[ $(wc -c <"$tmp/jas-reformat-args") -lt 30000 ]] ||
 	fail "the rewrite prompt on Git Bash is $(wc -c <"$tmp/jas-reformat-args") bytes, past its cap"
+
+# A PASS with no findings logs nothing, even without a Checked section;
+# a PASS with a low finding logs only the finding.
+review nolows 'printf "package a\n\nfunc A() int { return 6 }\n" >a/a.go'
+[[ $code == 0 ]] || fail "a clean PASS exited $code: $(tail -3 <<<"$out")"
+! grep -q 'low findings not logged' <<<"$out" || fail "a PASS with no findings would log: $out"
+printf '## Findings\n\n1. [low] a/a.go:3 — x.\n\nVERDICT: PASS\n' >"$tmp/jas-review"
+review onelow 'printf "package a\n\nfunc A() int { return 7 }\n" >a/a.go'
+rm -f "$tmp/jas-review"
+grep -q 'low findings not logged' <<<"$out" || fail "a low finding would not be logged: $(tail -3 <<<"$out")"
+! grep -A3 'low findings not logged' <<<"$out" | grep -q 'VERDICT' || fail "the logged findings hold the verdict: $out"
 
 # A rewrite that is still unformatted gives up: exit 3, nothing posted, and
 # the message says the review itself finished.
