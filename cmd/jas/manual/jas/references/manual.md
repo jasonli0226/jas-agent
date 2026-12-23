@@ -868,8 +868,8 @@ or `--local` shows the file as written.
 | `guard_model` | _(unset, guard off)_ | `<provider>/<model>` of the untrusted-content classifier, e.g. `openrouter/typesafe/jev-1.13`; uses that provider's existing auth. Applies only when `web_tools` is on |
 | `guard_api` | decisions | `decisions` (OpenRouter Decisions API) or `chat` (any chat model, JSON verdict). Setting it without `guard_model` is an error |
 | `guard_fallback_model` | _(unset)_ | optional second classifier, always the `chat` API; consulted on `unsure` and when the primary fails |
-| `guard_deny_at` | 0.8 | any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Provisional until calibration |
-| `guard_allow_below` | 0.5 | every score below this is `clean`. Provisional until calibration |
+| `guard_deny_at` | 0.9 | any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Calibrated on 40 pages (2026-12-24) |
+| `guard_allow_below` | 0.6 | every score below this is `clean`. Calibrated on 40 pages (2026-12-24) |
 | `guard_timeout` | 10s | per-call timeout as a Go duration; a timeout counts as a failure |
 | `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
 | `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |

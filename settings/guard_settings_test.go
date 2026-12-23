@@ -23,8 +23,8 @@ func TestGuardSettings(t *testing.T) {
 		assert.Eq(t, r.GuardModel, "")
 		assert.Eq(t, r.GuardAPI, "decisions")
 		assert.Eq(t, r.GuardFallbackModel, "")
-		assert.Eq(t, r.GuardDenyAt, 0.8)
-		assert.Eq(t, r.GuardAllowBelow, 0.5)
+		assert.Eq(t, r.GuardDenyAt, 0.9)
+		assert.Eq(t, r.GuardAllowBelow, 0.6)
 		assert.Eq(t, r.GuardTimeout, 10*time.Second)
 	})
 	t.Run("deny_at must exceed allow_below", func(t *testing.T) {

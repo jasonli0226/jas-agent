@@ -1,0 +1,18 @@
+# source: search:how+to+write+AGENTS.md
+provider: duckduckgo
+1. How to Write an AGENTS.md File: The Complete Guide 2026
+   https://atlan.com/know/how-to-write-agents-md/
+2. How to write a great agents.md: Lessons from over 2,500 repositories
+   https://blog.github.com/ai-and-ml/github-copilot/how-to-write-a-great-agents-md-lessons-from-over-2500-repositories/
+3. How to Write an AGENTS.md File for a Python Project
+   https://realpython.com/agents-md/
+4. How to Write AGENTS.md: Templates, Best Practices, and Multi-Tool ...
+   https://thepromptshelf.dev/blog/how-to-write-agents-md-2026/
+5. AGENTS.md Best Practices (2026): Template, Length, Examples
+   https://www.betterclaw.io/blog/agents-md-best-practices
+6. Writing an AGENTS.md for Go - Learn Go
+   https://learn-go.org/ai/agents-md/
+7. AGENTS.md
+   https://agents.md/
+8. How to write an AGENTS.md for coding agents - aifundamentals.dev
+   https://aifundamentals.dev/articles/how-to-write-agents-md/

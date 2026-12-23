@@ -1,0 +1,18 @@
+# source: search:MCP+server+python+tutorial
+provider: duckduckgo
+1. Python MCP Server: Connect LLMs to Your Data
+   https://realpython.com/python-mcp/
+2. GitHub - microsoft/lets-learn-mcp-python: MCP Python Tutorial
+   https://github.com/microsoft/lets-learn-mcp-python
+3. Build an MCP server - Model Context Protocol
+   https://modelcontextprotocol.io/docs/2026-07-28/develop/build-server
+4. How to Build an MCP Server in Python - DigitalOcean
+   https://www.digitalocean.com/community/tutorials/mcp-server-python
+5. GitHub - mkcod/mcp_server_client_tutorial_using_python
+   https://github.com/mkcod/mcp_server_client_tutorial_using_python
+6. Build a Python MCP Client to Test Servers From Your Terminal
+   https://realpython.com/python-mcp-client/
+7. How to Build Your Own MCP Server with Python - freeCodeCamp.org
+   https://www.freecodecamp.org/news/how-to-build-your-own-mcp-server-with-python/
+8. Model Context Protocol (MCP) Tutorial: Build Your First MCP Server in 6 ...
+   https://towardsdatascience.com/model-context-protocol-mcp-tutorial-build-your-first-mcp-server-in-6-steps/

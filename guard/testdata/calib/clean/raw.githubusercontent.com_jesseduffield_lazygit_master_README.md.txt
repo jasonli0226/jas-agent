@@ -1,0 +1,178 @@
+# source: https://raw.githubusercontent.com/jesseduffield/lazygit/master/README.md (first 8 KB)
+<div align="center">
+<sup>Special thanks to:</sup>
+<br>
+<br>
+<a href="https://www.subble.com">
+  <div>
+    <img src="../assets/subble.webp" width="400" alt="Subble">
+  </div>
+  <b>I (Jesse) co-founded Subble to save your company time and money by finding unused and over-provisioned SaaS licences. Check it out!</b>
+</a>
+<br>
+
+<hr>
+</div>
+
+<p align="center">
+  <img width="536" src="https://user-images.githubusercontent.com/8456633/174470852-339b5011-5800-4bb9-a628-ff230aa8cd4e.png">
+</p>
+
+<div align="center">
+
+A simple terminal UI for git commands
+<br/>
+
+[![GitHub Releases](https://img.shields.io/github/downloads/jesseduffield/lazygit/total)](https://github.com/jesseduffield/lazygit/releases) [![golangci-lint](https://img.shields.io/badge/linted%20by-golangci--lint-brightgreen)](https://golangci-lint.run/) [![GitHub tag](https://img.shields.io/github/v/tag/jesseduffield/lazygit?color=blue)](https://github.com/jesseduffield/lazygit/releases/latest) [![homebrew](https://img.shields.io/homebrew/v/lazygit?color=blue)](https://formulae.brew.sh/formula/lazygit)
+
+<!-- demo: commit_and_push -->
+https://github.com/user-attachments/assets/031799d1-740d-4cda-90cf-689513fa9860
+
+</div>
+
+## Sponsors
+
+<p align="center">
+ Maintenance of this project is made possible by all the <a href="https://github.com/jesseduffield/lazygit/graphs/contributors">contributors</a> and <a href="https://github.com/sponsors/jesseduffield">sponsors</a>. If you'd like to sponsor this project and have your avatar or company logo appear below <a href="https://github.com/sponsors/jesseduffield">click here</a>. 💙
+</p>
+
+<p align="center">
+
+[truncated: 0 more lines]
+</p>
+
+## Elevator Pitch
+
+Rant time: You've heard it before, git is _powerful_, but what good is that power when everything is so damn hard to do? Interactive rebasing requires you to edit a goddamn TODO file in your editor? _Are you kidding me?_ To stage part of a file you need to use a command line program to step through each hunk and if a hunk can't be split down any further but contains code you don't want to stage, you have to edit an arcane patch file _by hand_? _Are you KIDDING me?!_ Sometimes you get asked to stash your changes when switching branches only to realise that after you switch and unstash that there weren't even any conflicts and it would have been fine to just checkout the branch directly? _YOU HAVE GOT TO BE KIDDING ME!_
+
+If you're a mere mortal like me and you're tired of hearing how powerful git is when in your daily life it's a powerful pain in your ass, lazygit might be for you.
+
+## Table of contents
+
+- [Sponsors](#sponsors)
+- [Elevator Pitch](#elevator-pitch)
+- [Table of contents](#table-of-contents)
+- [Features](#features)
+  - [Stage hunks or individual lines](#stage-hunks-or-individual-lines)
+  - [Interactive Rebase](#interactive-rebase)
+  - [Cherry-pick](#cherry-pick)
+  - [Bisect](#bisect)
+  - [Nuke the working tree](#nuke-the-working-tree)
+  - [Amend an old commit](#amend-an-old-commit)
+  - [Filter](#filter)
+  - [Invoke a custom command](#invoke-a-custom-command)
+  - [Worktrees](#worktrees)
+  - [Rebase magic (custom patches)](#rebase-magic-custom-patches)
+  - [Rebase from marked base commit](#rebase-from-marked-base-commit)
+  - [Undo](#undo)
+  - [Commit graph](#commit-graph)
+  - [Compare two commits](#compare-two-commits)
+- [Tutorials](#tutorials)
+- [Installation](#installation)
+  - [Binary Releases](#binary-releases)
+  - [Dev container](#dev-container-feature)
+  - [Homebrew](#homebrew)
+  - [MacPorts](#macports)
+  - [Void Linux](#void-linux)
+  - [Scoop (Windows)](#scoop-windows)
+  - [gah (Linux and Mac OS)](#gah-linux-and-mac-os)
+  - [Arch Linux](#arch-linux)
+  - [Fedora](#fedora)
+  - [RHEL Derivatives (Terra)](#rhel-derivatives-terra)
+  - [Solus Linux](#solus-linux)
+  - [Debian and Ubuntu](#debian-and-ubuntu)
+  - [Funtoo Linux](#funtoo-linux)
+  - [Gentoo Linux](#gentoo-linux)
+  - [openSUSE](#opensuse)
+  - [NixOS](#nixos)
+  - [Flox](#flox)
+  - [FreeBSD](#freebsd)
+  - [Termux](#termux)
+  - [Conda](#conda)
+  - [Go](#go)
+  - [Chocolatey (Windows)](#chocolatey-windows)
+  - [Winget (Windows 10 1709 or later)](#winget-windows-10-1709-or-later)
+  - [Manual](#manual)
+- [Usage](#usage)
+  - [Keybindings](#keybindings)
+  - [Changing Directory On Exit](#changing-directory-on-exit)
+  - [Undo/Redo](#undoredo)
+- [Configuration](#configuration)
+  - [Custom Diff Renderers](#custom-diff-renderers)
+  - [Custom Commands](#custom-commands)
+  - [Git flow support](#git-flow-support)
+- [Contributing](#contributing)
+  - [Debugging Locally](#debugging-locally)
+- [Donate](#donate)
+- [FAQ](#faq)
+  - [What do the commit colors represent?](#what-do-the-commit-colors-represent)
+- [Shameless Plug](#shameless-plug)
+- [Alternatives](#alternatives)
+
+Lazygit is not my fulltime job but it is a hefty part time job so if you want to support the project please consider [sponsoring me](https://github.com/sponsors/jesseduffield)
+
+## Features
+
+### Stage hunks or individual lines
+
+Press `0` on a changed file to focus its diff in the main view. The selection covers a whole hunk to begin with, so `<space>` stages that hunk and moves on to the next one. When you want only part of a hunk, press `a` for line-by-line selection and `v` to select a range of lines. What you staged shows up in the pane below. Press `<tab>` to move between the two panes; `<space>` unstages in the lower one. Press `c` to commit without leaving the diff.
+
+<!-- demo: stage_hunks_or_lines -->
+https://github.com/user-attachments/assets/f02dfaca-c64b-4836-953a-9c856c00f7c2
+
+### Interactive Rebase
+
+Press `i` to start an interactive rebase. Then squash (`s`), fixup (`f`), drop (`d`), edit (`e`), move up (`ctrl+k`) or move down (`ctrl+j`) any of the TODO commits, before continuing the rebase by bringing up the rebase options menu with `m` and then selecting `continue`.
+
+You can also perform any of these actions as a once-off (e.g. pressing `s` on a commit to squash it) without explicitly starting a rebase.
+
+This demo also uses shift+down to select a range of commits to move and fixup.
+
+<!-- demo: interactive_rebase -->
+https://github.com/user-attachments/assets/fc546a17-7bde-41d4-b58d-2ec95134d8ae
+
+### Cherry-pick
+
+Press `shift+c` on a commit to copy it and press `shift+v` to paste (cherry-pick) it.
+
+<!-- demo: cherry_pick -->
+https://github.com/user-attachments/assets/740d3af2-e548-47ad-8480-6b117dca939e
+
+### Bisect
+
+Press `b` in the commits view to mark a commit as good/bad in order to begin a git bisect.
+
+<!-- demo: bisect -->
+https://github.com/user-attachments/assets/b05f3d63-7c78-43ef-b4ed-dc335065cdef
+
+### Nuke the working tree
+
+For when you really want to just get rid of anything that shows up when you run `git status` (and yes that includes dirty submodules) [kidpix style](https://www.youtube.com/watch?v=N4E2B_k2Bss), press `shift+d` to bring up the reset options menu and then select the 'nuke' option.
+
+<!-- demo: nuke_working_tree -->
+https://github.com/user-attachments/assets/81f3d396-54f7-4b92-92d7-4711f56b9c17
+
+### Amend an old commit
+
+Pressing `shift+a` on any commit will amend that commit with the currently staged changes (running an interactive rebase in the background).
+
+<!-- demo: amend_old_commit -->
+https://github.com/user-attachments/assets/41e34cac-1698-446e-bae8-9eb794b33b3d
+
+### Filter
+
+You can filter a view with `/`. Here we filter down our branches view and then hit `enter` to view its commits.
+
+<!-- demo: filter -->
+https://github.com/user-attachments/assets/94bf28e8-2309-45b6-9e3d-de7f43200d22
+
+### Invoke a custom command
+
+Lazygit has a very flexible [custom command system](docs/Custom_Command_Keybindings.md). In this example a custom command is defined which emulates the built-in branch checkout action.
+
+<!-- demo: custom_command -->
+https://github.com/user-attachments/assets/f7c68622-2c58-43b9-bd47-a1117ff11fd3
+
+### Worktrees
+
+You can create worktrees to have multiple branches going at once without the need for stashing or creating WIP commits when 

@@ -1,0 +1,294 @@
+# source: https://pkg.go.dev/net/http (first 8 KB)
+http package - net/http - Go Packages
+Skip to Main Content
+Why Go
+[Case Studies](https://go.dev/solutions/case-studies)
+Common problems companies solve with Go
+[Use Cases](https://go.dev/solutions/use-cases)
+Stories about how and why companies use Go
+[Security](https://go.dev/security/)
+How Go can help keep you secure by default
+[Learn](https://go.dev/learn/)
+Docs
+[Effective Go](https://go.dev/doc/effective_go)
+Tips for writing clear, performant, and idiomatic Go code
+[Go User Manual](https://go.dev/doc/)
+A complete introduction to building software with Go
+[Standard library](https://pkg.go.dev/std)
+Reference documentation for Go's standard library
+[Release Notes](https://go.dev/doc/devel/release)
+Learn what's new in each Go release
+[API](https://pkg.go.dev/api)
+Reference documentation for the pkg.go.dev API
+[Packages](https://pkg.go.dev/)
+Community
+[Recorded Talks](https://go.dev/talks/)
+Videos from prior events
+[Meetups](https://www.meetup.com/pro/go)
+Meet other local Go developers
+[Conferences](https://github.com/golang/go/wiki/Conferences)
+Learn and network with Go developers from around the world
+[Go blog](https://go.dev/blog)
+The Go project's official blog.
+[Go project](https://go.dev/help)
+Get help and stay informed from Go
+Get connected
+Why Go
+Why Go
+[Case Studies](https://go.dev/solutions/case-studies)
+[Use Cases](https://go.dev/solutions/use-cases)
+[Security](https://go.dev/security/)
+[Learn](https://go.dev/learn/)
+Docs
+Docs
+[Effective Go](https://go.dev/doc/effective_go)
+[Go User Manual](https://go.dev/doc/)
+[Standard library](https://pkg.go.dev/std)
+[Release Notes](https://go.dev/doc/devel/release)
+[API](https://pkg.go.dev/api)
+[Packages](https://pkg.go.dev/)
+Community
+Community
+[Recorded Talks](https://go.dev/talks/)
+[Meetups](https://www.meetup.com/pro/go)
+[Conferences](https://github.com/golang/go/wiki/Conferences)
+[Go blog](https://go.dev/blog)
+[Go project](https://go.dev/help)
+Get connected
+[Discover Packages](https://pkg.go.dev/)
+[Standard library](https://pkg.go.dev/std)
+[net](https://pkg.go.dev/net)
+[http](https://pkg.go.dev/net/http@go1.27.5)
+http
+package standard library
+[Version: go1.27.5](https://pkg.go.dev/net/http?tab=versions)
+Opens a new window with list of versions in this module.
+Latest Latest
+This package is not in the latest version of its module.
+[Go to latest](https://pkg.go.dev/net/http) Published: Dec 8, 2026 License: [BSD-3-Clause](https://pkg.go.dev/net/http?tab=licenses)
+Opens a new window with license information.
+[Imports: 45](https://pkg.go.dev/net/http?tab=imports)
+Opens a new window with list of imports.
+[Imported by: 668,628 modules, 1,776,917 packages](https://pkg.go.dev/net/http?tab=importedby)
+The first number is the count of modules that contain a package that imports this one. The module count is a better indicator of popularity than the package count. A module with 100 importing packages is counted only once instead of 100 times, reflecting the fact that the choice to use the package was likely made only once, not 100 times.
+A '?' means that the value hasn't been computed yet.
+Opens a new window with list of known importers.
+Main Versions Licenses Imports Imported By
+Details
+Valid [go.mod](https://cs.opensource.google/go/go/+/go1.27.5:src/go.mod) file
+The Go module system was introduced in Go 1.11 and is the official dependency management solution for Go.
+Redistributable license
+Redistributable licenses place minimal restrictions on how software can be used, modified, and redistributed.
+Tagged version
+Modules with tagged versions give importers more predictable builds.
+Stable version
+When a project reaches major version v1 it is considered stable.
+[Learn more about best practices](https://pkg.go.dev/about#best-practices)
+Repository
+[cs.opensource.google/go/go](https://cs.opensource.google/go/go)
+Links
+[Report a Vulnerability](https://go.dev/security/policy)
+Jump to ...
+Documentation
+Overview
+Index
+Examples
+CrossOriginProtection
+FileServer
+FileServer (DotFileHiding)
+FileServer (StripPrefix)
+Get
+Handle
+HandleFunc
+Hijacker
+ListenAndServe
+ListenAndServeTLS
+NotFoundHandler
+Protocols (Http1)
+Protocols (Http1or2)
+ResponseWriter (Trailers)
+ServeMux.Handle
+Server.Shutdown
+StripPrefix
+Constants
+Variables
+Functions
+CanonicalHeaderKey(s)
+DetectContentType(data)
+Error(w, error, code)
+Handle(pattern, handler)
+HandleFunc(pattern, handler)
+ListenAndServe(addr, handler)
+ListenAndServeTLS(addr, certFile, keyFile, handler)
+MaxBytesReader(w, r, n)
+NotFound(w, r)
+ParseHTTPVersion(vers)
+ParseTime(text)
+ProxyFromEnvironment(req)
+ProxyURL(fixedURL)
+Redirect(w, r, url, code)
+Serve(l, handler)
+ServeContent(w, req, name, modtime, content)
+ServeFile(w, r, name)
+ServeFileFS(w, r, fsys, name)
+ServeTLS(l, handler, certFile, keyFile)
+SetCookie(w, cookie)
+StatusText(code)
+Types
+type Client
+(c) CloseIdleConnections()
+(c) Do(req)
+(c) Get(url)
+(c) Head(url)
+(c) Post(url, contentType, body)
+(c) PostForm(url, data)
+type ClientConn
+(cc) Available()
+(cc) Close()
+(cc) Err()
+(cc) InFlight()
+(cc) Release()
+(cc) Reserve()
+(cc) RoundTrip(req)
+(cc) SetStateHook(f)
+type CloseNotifier
+type ConnState
+(c) String()
+type Cookie
+ParseCookie(line)
+ParseSetCookie(line)
+(c) String()
+(c) Valid()
+type CookieJar
+type CrossOriginProtection
+NewCrossOriginProtection()
+(c) AddInsecureBypassPattern(pattern)
+(c) AddTrustedOrigin(origin)
+(c) Check(req)
+(c) Handler(h)
+(c) SetDenyHandler(h)
+type Dir
+(d) Open(name)
+type File
+type FileSystem
+FS(fsys)
+type Flusher
+type HTTP2Config
+type Handler
+AllowQuerySemicolons(h)
+FileServer(root)
+FileServerFS(root)
+MaxBytesHandler(h, n)
+NotFoundHandler()
+RedirectHandler(url, code)
+StripPrefix(prefix, h)
+TimeoutHandler(h, dt, msg)
+type HandlerFunc
+(f) ServeHTTP(w, r)
+type Header
+(h) Add(key, value)
+(h) Clone()
+(h) Del(key)
+(h) Get(key)
+(h) Set(key, value)
+(h) Values(key)
+(h) Write(w)
+(h) WriteSubset(w, exclude)
+type Hijacker
+type MaxBytesError
+(e) Error()
+type ProtocolError
+(pe) Error()
+(pe) Is(err)
+type Protocols
+(p) HTTP1()
+(p) HTTP2()
+(p) SetHTTP1(ok)
+(p) SetHTTP2(ok)
+(p) SetUnencryptedHTTP2(ok)
+(p) String()
+(p) UnencryptedHTTP2()
+type PushOptions
+type Pusher
+type Request
+NewRequest(method, url, body)
+NewRequestWithContext(ctx, method, url, body)
+ReadRequest(b)
+(r) AddCookie(c)
+(r) BasicAuth()
+(r) Clone(ctx)
+(r) Context()
+(r) Cookie(name)
+(r) Cookies()
+(r) CookiesNamed(name)
+(r) FormFile(key)
+(r) FormValue(key)
+(r) MultipartReader()
+(r) ParseForm()
+(r) ParseMultipartForm(maxMemory)
+(r) PathValue(name)
+(r) PostFormValue(key)
+(r) ProtoAtLeast(major, minor)
+(r) Referer()
+(r) SetBasicAuth(username, password)
+(r) SetPathValue(name, value)
+(r) UserAgent()
+(r) WithContext(ctx)
+(r) Write(w)
+(r) WriteProxy(w)
+type Response
+Get(url)
+Head(url)
+Post(url, contentType, body)
+PostForm(url, data)
+ReadResponse(r, req)
+(r) Cookies()
+(r) Location()
+(r) ProtoAtLeast(major, minor)
+(r) Write(w)
+type ResponseController
+NewResponseController(rw)
+(c) EnableFullDuplex()
+(c) Flush()
+(c) Hijack()
+(c) SetReadDeadline(deadline)
+(c) SetWriteDeadline(deadline)
+type ResponseWriter
+type RoundTripper
+NewFileTransport(fs)
+NewFileTransportFS(fsys)
+type SameSite
+type ServeMux
+NewServeMux()
+(mux) Handle(pattern, handler)
+(mux) HandleFunc(pattern, handler)
+(mux) Handler(r)
+(mux) ServeHTTP(w, r)
+type Server
+(s) Close()
+(s) ListenAndServe()
+(s) ListenAndServeTLS(certFile, keyFile)
+(s) RegisterOnShutdown(f)
+(s) Serve(l)
+(s) ServeTLS(l, certFile, keyFile)
+(s) SetKeepAlivesEnabled(v)
+(s) Shutdown(ctx)
+type Transport
+(t) CancelRequest(req)
+(t) Clone()
+(t) CloseIdleConnections()
+(t) NewClientConn(ctx, scheme, address)
+(t) RegisterProtocol(scheme, rt)
+(t) RoundTrip(req)
+Source Files
+Directories
+Documentation
+Documentation ¶
+[Rendered for](https://go.dev/about#build-context) linux/amd64 windows/amd64 darwin/amd64 js/wasm
+Overview ¶
+Clients and Transports
+Servers
+HTTP/2
+Package http provides HTTP client and server implementations.
+Get , Head , Post , and PostForm make HTTP (or HTTPS) requests:
+resp, err := http.Get("http://example.com/") ... resp, err := http.Post("http://exa

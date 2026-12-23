@@ -1,0 +1,93 @@
+# source: https://go.dev/blog/context (first 8 KB)
+Go Concurrency Patterns: Context - The Go Programming Language
+Skip to Main Content
+Why Go arrow_drop_down
+Press Enter to activate/deactivate dropdown
+[Case Studies](https://go.dev/solutions/case-studies)
+Common problems companies solve with Go
+[Use Cases](https://go.dev/solutions/use-cases)
+Stories about how and why companies use Go
+[Security](https://go.dev/security/)
+How Go can help keep you secure by default
+[Learn](https://go.dev/learn/)
+Press Enter to activate/deactivate dropdown
+Docs arrow_drop_down
+Press Enter to activate/deactivate dropdown
+[Go Spec](https://go.dev/ref/spec)
+The official Go language specification
+[Go User Manual](https://go.dev/doc)
+A complete introduction to building software with Go
+[Standard library](https://pkg.go.dev/std)
+Reference documentation for Go's standard library
+[Release Notes](https://go.dev/doc/devel/release)
+Learn what's new in each Go release
+[Effective Go](https://go.dev/doc/effective_go)
+Tips for writing clear, performant, and idiomatic Go code
+[Packages](https://pkg.go.dev)
+Press Enter to activate/deactivate dropdown
+Community arrow_drop_down
+Press Enter to activate/deactivate dropdown
+[Recorded Talks](https://go.dev/talks/)
+Videos from prior events
+[Meetups open_in_new](https://www.meetup.com/pro/go)
+Meet other local Go developers
+[Conferences open_in_new](https://go.dev/wiki/Conferences)
+Learn and network with Go developers from around the world
+[Go blog](https://go.dev/blog)
+The Go project's official blog.
+[Go project](https://go.dev/help)
+Get help and stay informed from Go
+Get connected
+Why Go navigate_next
+navigate_before Why Go
+[Case Studies](https://go.dev/solutions/case-studies)
+[Use Cases](https://go.dev/solutions/use-cases)
+[Security](https://go.dev/security/)
+[Learn](https://go.dev/learn/)
+Docs navigate_next
+navigate_before Docs
+[Go Spec](https://go.dev/ref/spec)
+[Go User Manual](https://go.dev/doc)
+[Standard library](https://pkg.go.dev/std)
+[Release Notes](https://go.dev/doc/devel/release)
+[Effective Go](https://go.dev/doc/effective_go)
+[Packages](https://pkg.go.dev)
+Community navigate_next
+navigate_before Community
+[Recorded Talks](https://go.dev/talks/)
+[Meetups open_in_new](https://www.meetup.com/pro/go)
+[Conferences open_in_new](https://go.dev/wiki/Conferences)
+[Go blog](https://go.dev/blog)
+[Go project](https://go.dev/help)
+Get connected
+[The Go Blog](https://go.dev/blog/)
+Go Concurrency Patterns: Context
+Sameer Ajmani
+29 July 2014
+Introduction
+In Go servers, each incoming request is handled in its own goroutine. Request handlers often start additional goroutines to access backends such as databases and RPC services. The set of goroutines working on a request typically needs access to request-specific values such as the identity of the end user, authorization tokens, and the request’s deadline. When a request is canceled or times out, all the goroutines working on that request should exit quickly so the system can reclaim any resources they are using.
+At Google, we developed a context package that makes it easy to pass request-scoped values, cancellation signals, and deadlines across API boundaries to all the goroutines involved in handling a request. The package is publicly available as [context](https://go.dev/pkg/context) . This article describes how to use the package and provides a complete working example.
+Context
+The core of the context package is the Context type:
+// A Context carries a deadline, cancellation signal, and request-scoped values // across API boundaries. Its methods are safe for simultaneous use by multiple // goroutines. type Context interface { // Done returns a channel that is closed when this Context is canceled // or times out. Done() <-chan struct{} // Err indicates why this context was canceled, after the Done channel // is closed. Err() error // Deadline returns the time when this Context will be canceled, if any. Deadline() (deadline time.Time, ok bool) // Value returns the value associated with key or nil if none. Value(key interface{}) interface{} }
+(This description is condensed; the [godoc](https://go.dev/pkg/context) is authoritative.)
+The Done method returns a channel that acts as a cancellation signal to functions running on behalf of the Context : when the channel is closed, the functions should abandon their work and return. The Err method returns an error indicating why the Context was canceled. The [Pipelines and Cancellation](https://go.dev/blog/pipelines) article discusses the Done channel idiom in more detail.
+A Context does not have a Cancel method for the same reason the Done channel is receive-only: the function receiving a cancellation signal is usually not the one that sends the signal. In particular, when a parent operation starts goroutines for sub-operations, those sub-operations should not be able to cancel the parent. Instead, the WithCancel function (described below) provides a way to cancel a new Context value.
+A Context is safe for simultaneous use by multiple goroutines. Code can pass a single Context to any number of goroutines and cancel that Context to signal all of them.
+The Deadline method allows functions to determine whether they should start work at all; if too little time is left, it may not be worthwhile. Code may also use a deadline to set timeouts for I/O operations.
+Value allows a Context to carry request-scoped data. That data must be safe for simultaneous use by multiple goroutines.
+Derived contexts
+The context package provides functions to derive new Context values from existing ones. These values form a tree: when a Context is canceled, all Contexts derived from it are also canceled.
+Background is the root of any Context tree; it is never canceled:
+// Background returns an empty Context. It is never canceled, has no deadline, // and has no values. Background is typically used in main, init, and tests, // and as the top-level Context for incoming requests. func Background() Context
+WithCancel and WithTimeout return derived Context values that can be canceled sooner than the parent Context . The Context associated with an incoming request is typically canceled when the request handler returns. WithCancel is also useful for canceling redundant requests when using multiple replicas. WithTimeout is useful for setting a deadline on requests to backend servers:
+// WithCancel returns a copy of parent whose Done channel is closed as soon as // parent.Done is closed or cancel is called. func WithCancel(parent Context) (ctx Context, cancel CancelFunc) // A CancelFunc cancels a Context. type CancelFunc func() // WithTimeout returns a copy of parent whose Done channel is closed as soon as // parent.Done is closed, cancel is called, or timeout elapses. The new // Context's Deadline is the sooner of now+timeout and the parent's deadline, if // any. If the timer is still running, the cancel function releases its // resources. func WithTimeout(parent Context, timeout time.Duration) (Context, CancelFunc)
+WithValue provides a way to associate request-scoped values with a Context :
+// WithValue returns a copy of parent whose Value method returns val for key. func WithValue(parent Context, key interface{}, val interface{}) Context
+The best way to see how to use the context package is through a worked example.
+Example: Google Web Search
+Our example is an HTTP server that handles URLs like /search?q=golang&timeout=1s by forwarding the query “golang” to the [Google Web Search API](https://developers.google.com/web-search/docs/) and rendering the results. The timeout parameter tells the server to cancel the request after that duration elapses.
+The code is split across three packages:
+[server](https://go.dev/blog/context/server/server.go) provides the main function and the handler for /search .
+[userip](https://go.dev/blog/context/userip/userip.go) provides functions for extracting a user IP address from a request and associating it with a Context .
+[google](https://go.dev/blog/context/google/google.go) provides the Search functio

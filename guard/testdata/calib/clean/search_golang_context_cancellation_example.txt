@@ -1,0 +1,18 @@
+# source: search:golang+context+cancellation+example
+provider: duckduckgo
+1. Canceling in-progress operations - The Go Programming Language
+   https://go.dev/doc/database/cancel-operations
+2. Go Context Tutorial: Cancellation and Deadlines
+   https://golangtutorial.com/golang-context/
+3. go - Context confusion regarding cancellation - Stack Overflow
+   https://stackoverflow.com/questions/52799280/context-confusion-regarding-cancellation
+4. How to Use Context in Golang (Deadlines, Cancellation, and Passing Values)
+   https://www.sohamkamani.com/golang/context/
+5. Golang Context - Cancellation, Timeout and Propagation | golangbot.com
+   https://golangbot.com/context-timeout-cancellation/
+6. Go Concurrency Patterns: Context - The Go Programming Language
+   https://go.dev/blog/context
+7. Go context.Context Done Right: Cancellation, Timeouts, and Values
+   https://www.glukhov.org/app-architecture/code-architecture/go-context-cancellation-timeouts/
+8. Best practices on go context cancelation functions
+   https://stackoverflow.com/questions/70042646/best-practices-on-go-context-cancelation-functions

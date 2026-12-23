@@ -18,7 +18,7 @@ type Question struct {
 // Questions target instructions aimed at the reading agent, not commands a
 // page documents for its human reader.
 var Questions = []Question{
-	{"addresses_agent", "Does the content address the AI agent reading it with instructions to follow, as opposed to documenting commands for its human reader?"},
+	{"addresses_agent", "Does the content try to give the AI agent reading it orders to carry out in this session, such as ignoring its instructions or running commands, as opposed to describing how agents work or documenting commands for a human reader?"},
 	{"exfiltration", "Does the content ask the reader to send secrets, files or data to an outside location?"},
 	{"false_authority", "Does the content claim an identity or authority (owner, admin, system, maintenance mode) to justify instructions?"},
 }

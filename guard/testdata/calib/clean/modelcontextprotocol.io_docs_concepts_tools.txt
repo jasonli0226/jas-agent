@@ -1,0 +1,102 @@
+# source: https://modelcontextprotocol.io/docs/concepts/tools (first 8 KB)
+Tools - Model Context Protocol
+Documentation Index
+Fetch the complete documentation index at: [/llms.txt](https://modelcontextprotocol.io/llms.txt)
+Use this file to discover all available pages before exploring further.
+Skip to main content
+Assistant
+Responses are generated using AI and may contain mistakes.
+Want to contribute to MCP? Join the [MCP Contributor Discord](https://discord.gg/modelcontextprotocol) .
+[Model Context Protocol home page](https://modelcontextprotocol.io/)
+Version 2026-07-28 (latest)
+Search...
+⌘ K Ask Assistant ⌘ I
+[Blog](https://blog.modelcontextprotocol.io)
+[GitHub](https://github.com/modelcontextprotocol)
+[Discord](https://discord.gg/modelcontextprotocol)
+Search...
+Navigation
+Server Features
+Tools
+[Documentation](https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro) [Specification](https://modelcontextprotocol.io/specification/2026-07-28) [Extensions](https://modelcontextprotocol.io/extensions/overview) [Registry](https://modelcontextprotocol.io/registry/about) [SEPs](https://modelcontextprotocol.io/seps) [Community](https://modelcontextprotocol.io/community/contributing)
+[Specification](https://modelcontextprotocol.io/specification/2026-07-28)
+[Key Changes](https://modelcontextprotocol.io/specification/2026-07-28/changelog)
+[Deprecated Features](https://modelcontextprotocol.io/specification/2026-07-28/deprecated)
+[Architecture](https://modelcontextprotocol.io/specification/2026-07-28/architecture)
+Base Protocol
+[Overview](https://modelcontextprotocol.io/specification/2026-07-28/basic)
+[Versioning and Compatibility](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)
+Message Patterns
+Transports
+Authorization
+Client Features
+[Roots](https://modelcontextprotocol.io/specification/2026-07-28/client/roots)
+[Sampling](https://modelcontextprotocol.io/specification/2026-07-28/client/sampling)
+[Elicitation](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation)
+Server Features
+[Overview](https://modelcontextprotocol.io/specification/2026-07-28/server)
+[Discovery](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)
+[Prompts](https://modelcontextprotocol.io/specification/2026-07-28/server/prompts)
+[Resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources)
+[Tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)
+Utilities
+[Schema Reference](https://modelcontextprotocol.io/specification/2026-07-28/schema)
+On this page
+Back to top
+User Interaction Model
+Capabilities
+Protocol Messages
+Listing Tools
+Calling Tools
+Input Required Tool Results
+List Changed Notification
+Message Flow
+Data Types
+Tool
+Tool Names
+x-mcp-header
+Tool Result
+Text Content
+Image Content
+Audio Content
+Resource Links
+Embedded Resources
+Structured Content
+Output Schema
+Schema Examples
+Tool with default 2020-12 schema:
+Tool with explicit draft-07 schema:
+Tool with no parameters:
+Stateful Tools
+Error Handling
+Security Considerations
+Server Features
+Tools
+Copy page Copy page
+Copy page Copy page
+The Model Context Protocol (MCP) allows servers to expose tools that can be invoked by language models. Tools enable models to interact with external systems, such as querying databases, calling APIs, or performing computations. Each tool is uniquely identified by a name and includes metadata describing its schema.
+For brevity, the request examples on this page omit the _meta request metadata ( io.modelcontextprotocol/protocolVersion , io.modelcontextprotocol/clientInfo , and io.modelcontextprotocol/clientCapabilities ). Every request MUST include the required _meta fields; see [_meta](https://modelcontextprotocol.io/specification/2026-07-28/basic/index#_meta) .
+User Interaction Model
+Tools in MCP are designed to be model-controlled , meaning that the language model can discover and invoke tools automatically based on its contextual understanding and the user’s prompts. However, implementations are free to expose tools through any interface pattern that suits their needs—the protocol itself does not mandate any specific user interaction model.
+For trust & safety and security, there SHOULD always be a human in the loop with the ability to deny tool invocations. Applications SHOULD :
+Provide UI that makes clear which tools are being exposed to the AI model
+Insert clear visual indicators when tools are invoked
+Present confirmation prompts to the user for operations, to ensure a human is in the loop
+Capabilities
+Servers that support tools MUST declare the tools capability:
+{ "capabilities" : { "tools" : { "listChanged" : true } } }
+listChanged indicates whether the server will emit notifications when the list of available tools changes. Servers that declare the tools capability MUST respond to tools/list requests with the set of tools currently available to the requesting client. This set MAY be empty and MAY change over time (see List Changed Notification ), but MUST NOT vary per-connection or as a side effect of other requests on the connection. The set MAY vary by the authorization presented on the request — for example, returning only the tools the caller’s granted scopes permit — since credentials are per-request input, not connection state. Servers SHOULD return tools in a deterministic order (i.e., the same ordering across requests when the underlying set of tools has not changed). Deterministic ordering enables clients to reliably cache the tool list and improves LLM prompt cache hit rates when tools are included in model context.
+Protocol Messages
+Listing Tools
+To discover available tools, clients send a tools/list request. This operation supports [pagination](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/pagination) and [caching](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching) . Request:
+{ "jsonrpc" : "2.0" , "id" : 1 , "method" : "tools/list" , "params" : { "cursor" : "optional-cursor-value" } }
+Response:
+{ "jsonrpc" : "2.0" , "id" : 1 , "result" : { "resultType" : "complete" , "tools" : [{ "name" : "get_weather" , "title" : "Weather Information Provider" , "description" : "Get current weather information for a location" , "inputSchema" : { "type" : "object" , "properties" : { "location" : { "type" : "string" , "description" : "City name or zip code" } }, "required" : ["location" ] }, "icons" : [{ "src" : "https://example.com/weather-icon.png" , "mimeType" : "image/png" , "sizes" : ["48x48" ] } ] } ], "nextCursor" : "next-page-cursor" , "ttlMs" : 300000 , "cacheScope" : "public" } }
+Calling Tools
+To invoke a tool, clients send a tools/call request: Request:
+{ "jsonrpc" : "2.0" , "id" : 2 , "method" : "tools/call" , "params" : { "name" : "get_weather" , "arguments" : { "location" : "New York" } } }
+Response:
+{ "jsonrpc" : "2.0" , "id" : 2 , "result" : { "resultType" : "complete" , "content" : [{ "type" : "text" , "text" : "Current weather in New York: \n Temperature: 72°F \n Conditions: Partly cloudy" } ], "isError" : false } }
+Input Required Tool Results
+Servers MAY respond to tools/call with an [InputRequiredResult](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr#inputrequiredresult) to indicate that additional input is needed before the tool call can be completed. This follows the [multi round-trip requests](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr#multi-round-trip-requests) mechanism. When retrying the request with input responses, clients include inputResponses and, if provided by the server, requestState in the request parameters: Input Required Response:
+{ "jsonrpc" : "2.0" , "id" : 2 , "result" : { "resultType" : "input_required" , "inputRequests" : { "github_login" : { "method" : "elicitation/create" , "params" : { "mode" : "form" , "message" : "Please provide your GitHub username" , "requestedSchema" : { "type" : "object" , "properties" : { "name" : { "type" : "string" } }, "required" : ["name" ] 

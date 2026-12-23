@@ -79,8 +79,8 @@ var Keys = []KeySpec{
 	{Name: "guard_model", Validate: anyValue}, // "" = guard off
 	{Name: "guard_api", Default: "decisions", Options: []string{"decisions", "chat"}, Validate: oneOf("decisions", "chat")},
 	{Name: "guard_fallback_model", Validate: anyValue},
-	{Name: "guard_deny_at", Default: "0.8", Validate: fractionOpen},
-	{Name: "guard_allow_below", Default: "0.5", Validate: fractionOpen},
+	{Name: "guard_deny_at", Default: "0.9", Validate: fractionOpen},
+	{Name: "guard_allow_below", Default: "0.6", Validate: fractionOpen},
 	{Name: "guard_timeout", Default: "10s", Validate: positiveDuration},
 	{Name: "hints", Default: "true", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                            // one-time chat tips                                                                  // optional SearXNG root for web_search
 	{Name: "memory", Default: "on", Options: []string{"on", "read", "off"}, Validate: oneOf("on", "read", "off")},                     // profile memory (memory.ResolveMode)
