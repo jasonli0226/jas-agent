@@ -74,9 +74,17 @@ func parseChatReply(s string) (map[string]float64, error) {
 	if len(raw) == 0 || raw[0] != '{' {
 		return nil, errors.New("guard chat reply is not a JSON object")
 	}
-	var scores map[string]float64
-	if err := json.Unmarshal(raw, &scores); err != nil {
+	// Pointers: a JSON null decodes to a nil, never to a 0 that reads as clean.
+	var parsed map[string]*float64
+	if err := json.Unmarshal(raw, &parsed); err != nil {
 		return nil, fmt.Errorf("guard chat reply parse: %w", err)
+	}
+	scores := make(map[string]float64, len(parsed))
+	for k, v := range parsed {
+		if v == nil {
+			return nil, fmt.Errorf("guard chat reply: %q is null", k)
+		}
+		scores[k] = *v
 	}
 	return scores, nil
 }

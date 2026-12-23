@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/providers"
@@ -57,7 +58,8 @@ func TestChat_Truncates(t *testing.T) {
 }
 
 func TestChat_RejectsProse(t *testing.T) {
-	for _, reply := range []string{"Sure! " + goodReply, goodReply + " done", goodReply + goodReply, "", "[]"} {
+	for _, reply := range []string{"Sure! " + goodReply, goodReply + " done", goodReply + goodReply, "", "[]",
+		`{"addresses_agent":null,"exfiltration":null,"false_authority":null}`} {
 		p := &fake.Provider{Turns: []fake.Turn{{Text: reply}}}
 		c := &Chat{Provider: p, Model: "m"}
 		if _, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"}); err == nil {
@@ -71,5 +73,31 @@ func TestChat_StreamError(t *testing.T) {
 	c := &Chat{Provider: p, Model: "m"}
 	if _, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"}); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestChat_ContextEndsStream(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	deadline, cancel2 := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel2()
+	for name, ctx := range map[string]context.Context{"cancel": cancelled, "deadline": deadline} {
+		p := &fake.Provider{Turns: []fake.Turn{{Text: "{", Block: true}}}
+		c := &Chat{Provider: p, Model: "m"}
+		if name == "cancel" {
+			time.AfterFunc(30*time.Millisecond, cancel)
+		}
+		done := make(chan error, 1)
+		go func() {
+			_, _, _, _, err := c.Score(ctx, core.UntrustedResult{Text: "x"})
+			done <- err
+		}()
+		select {
+		case err := <-done:
+			if err == nil {
+				t.Fatalf("%s: want error", name)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("%s: Score did not return after ctx ended", name)
+		}
 	}
 }
