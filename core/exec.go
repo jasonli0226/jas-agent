@@ -9,6 +9,7 @@ import (
 	"maps"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jasonli0226/jas-agent/providers"
 )
@@ -74,6 +75,8 @@ type Executor struct {
 
 	// taint is the session's untrusted-content state; its zero value is ready.
 	taint taintState
+
+	guardDenials atomic.Int64
 }
 
 type slot struct {

@@ -146,6 +146,7 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 		report = lastAssistantText(r.Session.Messages())
 	}
 	tainted := researcherTainted(r)
+	guardDenied := researcherGuardDenials(r)
 	// Before the report file exists: task_output reads it without checking
 	// the task's state, so the taint must already be visible.
 	m.mu.Lock()
@@ -158,7 +159,7 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 
 	t := m.snapshot(j)
 	t.State, t.StopReason, t.Outcome, t.Ended = state, m.stopReason(j, stopReason), outcome, m.now()
-	text := researchResult(t, reason, report, writeErr, m.policy.OutputLimit(), m.redact)
+	text := researchResult(t, reason, report, guardDenied, writeErr, m.policy.OutputLimit(), m.redact)
 	m.mu.Lock()
 	j.State, j.Ended = t.State, t.Ended
 	j.StopReason, j.Outcome = t.StopReason, t.Outcome
@@ -181,6 +182,19 @@ func researcherTainted(r Researcher) bool {
 	}
 	ex := r.Session.Executor()
 	return ex != nil && ex.Tainted()
+}
+
+// researcherGuardDenials counts the calls the guard denied in r's session;
+// like researcherTainted it must run before the session closes.
+func researcherGuardDenials(r Researcher) int {
+	if r.Session == nil {
+		return 0
+	}
+	ex := r.Session.Executor()
+	if ex == nil {
+		return 0
+	}
+	return ex.GuardDenials()
 }
 
 // researchState maps a researcher's turn to a task state, failure reason,

@@ -443,3 +443,18 @@ func TestAction_ReadPathCancelledMidCheck(t *testing.T) {
 	assert.Eq(t, len(approvalEvents(log)), 0)
 	assert.Eq(t, len(guardEvents(log)), 0)
 }
+
+func TestCheckAction_CountsGuardDenials(t *testing.T) {
+	g := &fakeGuard{}
+	e := actionExec(t, &fakeLog{}, AllowAll{}, g, newShell())
+	g.av = Verdict{Class: VerdictUnsure}
+	_, err := e.Run(context.Background(), []providers.ContentBlock{shellCall("2"), shellCall("3")})
+	assert.NoErr(t, err)
+	assert.Eq(t, e.GuardDenials(), 2)
+
+	gate := &actionGate{review: Denied}
+	e = actionExec(t, &fakeLog{}, gate, &fakeGuard{av: Verdict{Class: VerdictUnsure}}, newShell())
+	_, err = e.Run(context.Background(), []providers.ContentBlock{shellCall("2")})
+	assert.NoErr(t, err)
+	assert.Eq(t, e.GuardDenials(), 0)
+}

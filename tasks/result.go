@@ -192,16 +192,20 @@ func stateText(t Task) string {
 // researchResult is what Deliver hands the agent for a finished researcher:
 // a header line, the untrusted-data note, then the report (already
 // redacted, as written to its file) cut to limit bytes. A cut names the
-// byte offset in the report file where task_output reads on.
+// byte offset in the report file where task_output reads on. A research
+// that had calls denied by the guard names the count after the header.
 //
 //	[background task #2 finished: research `map the auth flow` · done · 41s]
 //	[… rest in task_output 2 from offset 32768]
-func researchResult(t Task, reason, report string, writeErr error, limit int, redact func(string) string) string {
+func researchResult(t Task, reason, report string, guardDenied int, writeErr error, limit int, redact func(string) string) string {
 	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(redact(t.Label)), stateText(t))
 	if reason != "" {
 		head += " · " + core.Sanitize(redact(reason))
 	}
 	head += " · " + formatDuration(t.Ended.Sub(t.Started)) + "]"
+	if guardDenied > 0 {
+		head += fmt.Sprintf("\n[guard denied %d call(s) in this research]", guardDenied)
+	}
 	if writeErr != nil {
 		head += "\n[could not write the report: " + core.Sanitize(redact(writeErr.Error())) + "]"
 	}

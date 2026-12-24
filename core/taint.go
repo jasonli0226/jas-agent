@@ -54,6 +54,10 @@ func (e *Executor) Tainted() bool {
 	return e.taint.tainted
 }
 
+// GuardDenials counts action-stage calls the guard denied because no one
+// could review them; a human's denial is not counted.
+func (e *Executor) GuardDenials() int { return int(e.guardDenials.Load()) }
+
 func (e *Executor) taintSnapshot() (bool, []UntrustedHead, string) {
 	e.taint.mu.Lock()
 	defer e.taint.mu.Unlock()

@@ -68,6 +68,7 @@ func (r *run) checkAction(ctx context.Context, s *slot) bool {
 	case v.Class == VerdictClean:
 		return true
 	}
+	r.e.guardDenials.Add(1)
 	r.logApproval(s, stageAction, Denied, SourceGuard, ReasonNoReviewer)
 	s.settle(Result{Output: "denied: the guard rated this call " + string(v.Class) + " and no one could review it", IsError: true}, statusDenied)
 	return false

@@ -261,3 +261,12 @@ func TestResearch_CutResultNamesOffset(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, rest, "REST")
 }
+
+func TestResearch_HeaderNamesGuardDenials(t *testing.T) {
+	task := Task{ID: 1, Kind: kindResearch, Label: "x", Started: time.Unix(0, 0), Ended: time.Unix(1, 0)}
+	redact := func(s string) string { return s }
+	got := researchResult(task, "", "report", 2, nil, 1000, redact)
+	assert.Contains(t, got, "]\n[guard denied 2 call(s) in this research]\n"+UntrustedNote)
+	got = researchResult(task, "", "report", 0, nil, 1000, redact)
+	assert.NotContains(t, got, "guard denied")
+}
