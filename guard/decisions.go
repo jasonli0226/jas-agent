@@ -50,8 +50,8 @@ type decisionsResponse struct {
 	} `json:"usage"`
 }
 
-// Score asks every Question and returns the noul values. Any failure is an
-// error for the chain's fallback; there are no retries.
+// Score asks the prompt's questions and returns the noul values. Any
+// failure is an error for the chain's fallback; there are no retries.
 func (d *Decisions) Score(ctx context.Context, p Prompt) (map[string]float64, string, core.GuardUsage, bool, error) {
 	text, truncated := cutUTF8(p.Text, MaxTextBytes)
 	qs := make(map[string]decisionQ, len(p.Questions))

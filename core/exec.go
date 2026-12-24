@@ -34,7 +34,7 @@ type Executor struct {
 	Log    EventLog
 	Filter func(Result) Result // redaction hook; nil means identity
 	Guard  Guard               // classifies untrusted results after Filter; nil means no guard
-	Redact func(string) string // applied to each shown diff line; nil is identity
+	Redact func(string) string // applied to each shown diff line and to the guard's action input and task; nil is identity
 	// GuardActions, with Guard set, scores each guarded call that would run
 	// unasked once the session has read untrusted content.
 	GuardActions bool
@@ -242,7 +242,8 @@ func (r *run) cancelRest(rest []providers.ContentBlock) {
 	}
 }
 
-// runBatch runs the unsettled slots in parallel, then logs results in call order.
+// runBatch scores the batch's eligible calls, then runs the unsettled slots in
+// parallel and logs results in call order.
 func (r *run) runBatch(ctx context.Context, batch []*slot) {
 	r.checkActions(ctx, batch)
 	var wg sync.WaitGroup

@@ -184,7 +184,7 @@ func runCmd(ctx context.Context, args []string) error {
 		system = core.BuildSystem(system, outSpec.systemNote())
 	}
 	system = core.BuildSystem(system, e.today)
-	_, err = core.Run(ctx, core.RunConfig{
+	_, err = coreRun(ctx, core.RunConfig{
 		Provider: e.provider,
 		Model:    e.cfg.Model, Prompt: prompt, System: system,
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
@@ -204,6 +204,9 @@ func runCmd(ctx context.Context, args []string) error {
 	}
 	return err
 }
+
+// coreRun is core.Run; a test swaps it to see the RunConfig jas run builds.
+var coreRun = core.Run
 
 // runOnlyFlags are jas run flags that are not stored settings.
 var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true, "output-schema": true, "output": true, "o": true, "resume": true, "allow-drift": true}

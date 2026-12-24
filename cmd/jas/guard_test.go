@@ -245,3 +245,26 @@ func TestRunExecutor_GuardActionsWired(t *testing.T) {
 	_, has := first("JAS_WEB_TOOLS=true", "JAS_GUARD_MODEL=openrouter/typesafe/jev-1.13")["guard_actions"]
 	assert.Eq(t, has, false)
 }
+
+// TestRunCmd_GuardActionsSticky pins jas run's wiring: the executor scores
+// actions, and the session keeps taint across its prompts (the check fix
+// round) because nobody is there to vouch for them.
+func TestRunCmd_GuardActionsSticky(t *testing.T) {
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "hi"}})
+	inProcessRun(t, "JAS_MODEL=m", "JAS_BASE_URL="+url, "JAS_API_KEY=k", "OPENROUTER_API_KEY=ork",
+		"JAS_WEB_TOOLS=true", "JAS_GUARD_MODEL=openrouter/typesafe/jev-1.13", "JAS_GUARD_ACTIONS=true")
+	var got core.RunConfig
+	old := coreRun
+	coreRun = func(ctx context.Context, c core.RunConfig) (core.Summary, error) {
+		got = c
+		return old(ctx, c)
+	}
+	t.Cleanup(func() { coreRun = old })
+	_, errOut, code := runInProcess(t, "--json", "hi")
+	if code != 0 {
+		t.Fatalf("code %d: %s", code, errOut)
+	}
+	assert.Eq(t, got.TaintSticky, true)
+	assert.Eq(t, got.Exec.GuardActions, true)
+	assert.Eq(t, got.Exec.Guard != nil, true)
+}
