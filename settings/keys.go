@@ -82,6 +82,7 @@ var Keys = []KeySpec{
 	{Name: "guard_deny_at", Default: "0.9", Validate: fractionOpen},
 	{Name: "guard_allow_below", Default: "0.6", Validate: fractionOpen},
 	{Name: "guard_timeout", Default: "10s", Validate: positiveDuration},
+	{Name: "guard_actions", Default: "false", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                   // also score unasked risky actions after untrusted content
 	{Name: "hints", Default: "true", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                            // one-time chat tips                                                                  // optional SearXNG root for web_search
 	{Name: "memory", Default: "on", Options: []string{"on", "read", "off"}, Validate: oneOf("on", "read", "off")},                     // profile memory (memory.ResolveMode)
 	{Name: "scenario_check", Default: "off", Options: []string{"off", "turn"}, Validate: oneOf("off", "turn")},                        // the chat checks after a turn that changed files

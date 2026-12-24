@@ -144,6 +144,13 @@ replacing the parent's; see `jas profile show --resolved`).
   chat and a terminal `jas run` at `shell`+, and are denied at `never` or
   with no terminal. Logged as
   `guard_checked`; not a sandbox.
+- Guard actions: `guard_actions=true` (needs `guard_model` and
+  `web_tools=true`) also scores `shell`, `task_shell`, `project`, `write`,
+  `edit`, `web_fetch` and `web_search` calls that would run without a prompt,
+  once the session has read untrusted content (taint clears on your next chat
+  prompt; a `jas run` stays tainted). Non-clean actions ask `[y/N]` in the chat
+  and a terminal `jas run` at `shell`+, and are denied otherwise. Costs one
+  guard call per check; researchers' own actions are not scored.
 - Deny floor, always on for file tools: `.env*` (except the templates
   `.env.example`, `.env.sample`, `.env.template`), `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,

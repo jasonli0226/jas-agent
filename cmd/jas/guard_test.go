@@ -199,3 +199,49 @@ func TestRun_SessionStartedGuardModel(t *testing.T) {
 	_, has = first()["guard_model"]
 	assert.Eq(t, has, false)
 }
+
+func TestChatExecutor_GuardActionsWired(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		e := testEnv(t)
+		e.cfg.WebTools, e.cfg.GuardModel, e.cfg.GuardActions, e.guard = true, "openrouter/typesafe/jev-1.13", on, stubGuard{}
+		b := &chatBackend{e: e}
+		c, _ := b.configProv(e.provider, e.cfg.Provider, e.cfg.BaseURL, "m", nil, core.NewQuietUI(), core.AllowAll{}, tasks.Config{})
+		assert.Eq(t, c.Exec.GuardActions, on)
+		v, has := c.Meta["guard_actions"]
+		assert.Eq(t, has, on)
+		if on {
+			assert.Eq(t, v, true)
+		}
+	}
+}
+
+func TestChatExecutor_GuardActionsNeedsGuard(t *testing.T) {
+	e := testEnv(t)
+	e.cfg.GuardActions, e.cfg.WebTools = true, false
+	e.guard = stubGuard{}
+	b := &chatBackend{e: e}
+	c, _ := b.configProv(e.provider, e.cfg.Provider, e.cfg.BaseURL, "m", nil, core.NewQuietUI(), core.AllowAll{}, tasks.Config{})
+	assert.Eq(t, c.Exec.GuardActions, false)
+	_, has := c.Meta["guard_actions"]
+	assert.Eq(t, has, false)
+}
+
+func TestRunExecutor_GuardActionsWired(t *testing.T) {
+	first := func(env ...string) map[string]any {
+		url, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "hi"}})
+		out, errOut, code := runJas(t, append([]string{"JAS_MODEL=m", "JAS_BASE_URL=" + url, "JAS_API_KEY=k", "OPENROUTER_API_KEY=ork"}, env...), "run", "--json", "hi")
+		if code != 0 {
+			t.Fatalf("code %d: %s", code, errOut)
+		}
+		line, _, _ := strings.Cut(out, "\n")
+		var m map[string]any
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			t.Fatalf("%v: %q %q", err, line, errOut)
+		}
+		return m
+	}
+	on := first("JAS_WEB_TOOLS=true", "JAS_GUARD_MODEL=openrouter/typesafe/jev-1.13", "JAS_GUARD_ACTIONS=true")
+	assert.Eq(t, on["guard_actions"], true)
+	_, has := first("JAS_WEB_TOOLS=true", "JAS_GUARD_MODEL=openrouter/typesafe/jev-1.13")["guard_actions"]
+	assert.Eq(t, has, false)
+}

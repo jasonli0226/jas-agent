@@ -187,6 +187,9 @@ func (e *env) sessionMeta(model string) map[string]any {
 	}
 	if e.sessionGuard() != nil {
 		meta["guard_model"] = e.cfg.GuardModel
+		if e.cfg.GuardActions {
+			meta["guard_actions"] = true
+		}
 	}
 	if mem := e.mem.meta(); mem != nil {
 		meta["memory"] = mem

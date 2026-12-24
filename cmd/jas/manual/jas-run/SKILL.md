@@ -72,6 +72,12 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   terminal and a guard, non-clean pages are denied: the model gets a denial
   result, the run continues and the exit code is unchanged. Each guard run
   logs a `guard_checked` event.
+- Guard actions: with `guard_actions=true` (also needs `guard_model` and
+  `web_tools=true`), once the run has read a web result, each `shell`, `write`,
+  `edit` or web call that would run unasked is scored first. Non-clean ones are
+  denied, or ask y/N on a terminal at `--approve shell` or above. A denied
+  action is a denied tool result: the run continues and exit codes are
+  unchanged. Events: `guard_checked` and `approval` with `stage: "action"`.
 - `--sandbox <level>` (`off` default, `auto`, `required`, `strict`)
   confines the model's shell commands on Linux (bwrap or Landlock) and
   macOS (Seatbelt). `auto` runs unconfined with a notice when no backend

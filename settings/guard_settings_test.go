@@ -70,3 +70,26 @@ func TestGuardSettings(t *testing.T) {
 		assert.Eq(t, r.GuardModel, "openrouter/typesafe/jev-1.13")
 	})
 }
+
+func TestValidateGuard_ActionsNeedModel(t *testing.T) {
+	_, err := buildGuard(nil, map[string]string{"guard_actions": "true", "web_tools": "true"})
+	if err == nil || !strings.Contains(err.Error(), "guard_actions") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestValidateGuard_ActionsNeedWebTools(t *testing.T) {
+	_, err := buildGuard(nil, map[string]string{"guard_actions": "true", "guard_model": "openrouter/a/b", "web_tools": "false"})
+	if err == nil || !strings.Contains(err.Error(), "guard_actions") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRunSettings_GuardActionsEnv(t *testing.T) {
+	r, err := buildGuard(nil, nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, r.GuardActions, false)
+	r, err = buildGuard(map[string]string{"JAS_GUARD_ACTIONS": "true"}, map[string]string{"guard_model": "openrouter/a/b", "web_tools": "true"})
+	assert.NoErr(t, err)
+	assert.Eq(t, r.GuardActions, true)
+}

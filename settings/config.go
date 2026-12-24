@@ -108,6 +108,14 @@ func (e Effective) validateGuard() error {
 	if strings.TrimSpace(e["guard_fallback_model"].Raw) != "" && strings.TrimSpace(e["guard_model"].Raw) == "" {
 		return fmt.Errorf("guard_fallback_model (%s) is set but guard_model is not: set guard_model to enable the guard", e["guard_fallback_model"].Source)
 	}
+	if e["guard_actions"].Raw == "true" {
+		if strings.TrimSpace(e["guard_model"].Raw) == "" {
+			return fmt.Errorf("guard_actions (%s) is set but guard_model is not: set guard_model to enable the guard", e["guard_actions"].Source)
+		}
+		if e["web_tools"].Raw != "true" {
+			return fmt.Errorf("guard_actions (%s) needs web_tools=true: the guard only runs in sessions with web tools", e["guard_actions"].Source)
+		}
+	}
 	deny, _ := strconv.ParseFloat(e["guard_deny_at"].Raw, 64)
 	allow, _ := strconv.ParseFloat(e["guard_allow_below"].Raw, 64)
 	if deny <= allow {

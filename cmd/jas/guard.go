@@ -89,3 +89,9 @@ func (e *env) sessionGuard() core.Guard {
 	}
 	return e.guard
 }
+
+// guardActionsOn is guard_actions as the session sees it: it needs the
+// session's guard, which web_tools gates.
+func (e *env) guardActionsOn() bool {
+	return e.cfg.GuardActions && e.sessionGuard() != nil
+}

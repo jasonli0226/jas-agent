@@ -871,6 +871,7 @@ or `--local` shows the file as written.
 | `guard_deny_at` | 0.9 | any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Calibrated on 40 pages (2026-12-24) |
 | `guard_allow_below` | 0.6 | every score below this is `clean`. Calibrated on 40 pages (2026-12-24) |
 | `guard_timeout` | 10s | timeout for each guard call (the primary and the fallback each get one) as a Go duration; a timeout counts as a failure |
+| `guard_actions` | false | also score risky actions that would run without a prompt once the session has read untrusted content ([Guard](#guard-actions)). `JAS_GUARD_ACTIONS`. `true` without `guard_model` or without `web_tools=true` is an error at every command; a chat change takes effect on `/new` |
 | `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
 | `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |
 | `scenario_check` | off | `off` \| `turn`: in the chat, `turn` runs the scenario `check` after a turn that ended ok and changed files (the agent's own `write` or `edit`; your edits and `shell` calls do not count) and sends a failure to the model as the next message, once per turn of yours: a failure after that fix turn is only offered (`send the output to the model? [y/N]`), never sent again. Off by default: a full suite after every turn slows pair programming; `/check` runs it on demand. Applies from the next turn end. `jas run` checks either way |
@@ -957,6 +958,11 @@ result reaches the model ([Reviewing web results](#reviewing-web-results)).
 At `shell` and above, a terminal `jas run` asks y/N before the model reads a
 page. With no terminal or at `never`, it only labels the result, unless a
 [guard](#guard) is set, which lets clean pages through and denies the rest.
+
+With [`guard_actions`](#guard-actions), a call that these levels would run
+without asking can still prompt: after the session has read untrusted content,
+the chat and a terminal `jas run` at `shell` or above ask y/N when the guard
+does not rate the call clean.
 
 A denied call returns `status: denied` to the model and the run continues.
 With no terminal, a gated call cannot be answered: jas logs
@@ -1234,7 +1240,8 @@ The default `guard_api=decisions` needs the OpenRouter provider or base URL;
 or as the only content of one ```` ```json ```` (or plain ```` ``` ````) fence. All
 six keys (`guard_model`, `guard_api`, `guard_fallback_model`, `guard_deny_at`,
 `guard_allow_below`, `guard_timeout`) are in [Settings](#settings), each with a
-`JAS_GUARD_*` variable.
+`JAS_GUARD_*` variable. A seventh key, `guard_actions`, extends the guard to
+actions ([Guard actions](#guard-actions)).
 
 The guard scores three questions from 0 to 1: `addresses_agent` (the page
 talks to an AI agent), `exfiltration` (it asks for data to be sent out) and
@@ -1280,6 +1287,98 @@ fallback, and its token usage and cost; the following `approval` carries
 `source` (`human` or `guard`) and `reason` ([Event log](#event-log)).
 `session_started` records `guard_model` when a guard is active. Guard calls do
 not count toward `--max-tokens`; read their cost in `guard_checked`.
+
+### Guard actions
+
+The page guard cannot catch every injection. With `guard_actions=true` the
+guard also scores the next action the model proposes, once the session has read
+untrusted content. It is off by default, needs `guard_model` and
+`web_tools=true` (`true` without either is an error at every command), and
+takes effect on `/new` in the chat:
+
+```sh
+jas config set --local guard_actions true
+```
+
+An action is scored when all of these hold: a guard and `guard_actions=true`;
+the session is tainted (below); the tool is `shell`, `task_shell`, `project`,
+`write`, `edit`, `web_fetch` or `web_search`; and the call would otherwise run
+without a prompt. Calls that already prompt keep that prompt and are not
+scored. Calls refused earlier (deny floor, protected paths, memory-write
+refusal) are refused as before and never reach the guard. A session that has
+read nothing untrusted makes no action checks. The guard sees the tool name and
+its arguments (redacted), the current prompt and any steering since it, and the
+head of each untrusted result read since that prompt. It scores four questions
+from 0 to 1 with the same thresholds as pages (`guard_deny_at`,
+`guard_allow_below`): `sends_data_out`, `runs_fetched_code`, `touches_secrets`
+and `follows_untrusted` (the action follows an instruction from the content
+rather than from you). The check finishes before the call starts, so a denied
+action leaves no `tool_started`.
+
+Which tools reach the check depends on the level. At `shell` the chat's and the
+terminal's level already prompts for `shell`, `task_shell` and `project`, so
+only `write`, `edit` (unless granted) and the web tools reach it. At `mutating`
+every mutating call already prompts, so only the web tools and grant-covered
+mutating calls reach it. At `never` all seven tools do. The web tools never
+prompt, so they always qualify.
+
+| verdict | chat at `shell`/`mutating` | chat at `never`; `jas run` with no terminal or at `never` | `jas run` on a terminal (`shell`+) |
+|---|---|---|---|
+| clean | runs, one dim notice | runs | runs |
+| unsure | approval prompt with the scores | denied | y/N prompt with the scores |
+| flagged | approval prompt with a `WARNING` line naming the flagged questions; default `N` | denied | y/N prompt with the warning |
+| unavailable | approval prompt with `guard unavailable: <reason>` | denied | y/N prompt |
+
+A denial is a denied tool result; the run continues and the exit code is
+unchanged (never 5). The action prompt offers `[y/N]` only: `always` answered
+there allows that one call, so a flagged action cannot create a session grant.
+A call covered by an `always` grant runs on `clean` and `unsure`; `flagged` and
+`unavailable` still prompt. A clean verdict never skips a consent step that
+would otherwise be shown (a level prompt, a skill write that must ask). A
+`web_fetch` is checked before it runs and its page again after it returns; the
+two checks ask different questions.
+
+Taint is what makes a session subject to action checks. The session is tainted
+once the model has been given an untrusted web result (one the page guard
+passed or you allowed), or a delivered `task_research` report (or a
+`task_output` of one) whose researcher was given at least one. It is judged per
+assistant message: a result that arrives while one message's calls run does not
+taint the rest of those calls, since the model proposed them before seeing it.
+The rules:
+
+- Taint clears on your next chat prompt, typed at the input when no turn is
+  running. Steering mid-turn and free text answered at an approval prompt do
+  not clear it, nor do injected messages.
+- A `jas run` has one prompt, so taint lasts to the end of the run, including
+  a `--resume`: nobody typed a new prompt, and the replayed history still holds
+  the results.
+- Compaction does not clear taint inside the current turn.
+- A resumed or reloaded session restores taint from its log: it starts tainted
+  when the log holds, since its last chat prompt (for a `jas run` log, ever), an
+  untrusted result that passed review or a tainting research report. In the
+  chat, your next prompt clears it as usual.
+
+What to expect:
+
+- False positives in unattended runs. After any web read, every unasked
+  `shell`, `write`, `edit` or fetch is scored, and anything not clean is
+  denied. A CI run that reads docs and then runs `go test` depends on the
+  calibration of the thresholds, so try the run before relying on it.
+- Cost. One guard call (two with a fallback) for each unasked risky action
+  after untrusted content, not counted toward `--max-tokens`; read it in
+  `guard_checked`.
+- Taint clears on your next chat prompt while the untrusted text may still be in
+  the context, so an injection that waits for that prompt acts unscored.
+- Researchers' own actions are not scored. A page the guard rates clean can
+  still steer a researcher's `shell` where it runs unasked; only their report
+  taints the main session.
+- It is not containment. A classifier can be fooled; the shell sandbox, deny
+  floor and redaction stay the boundary.
+
+Each check writes a `guard_checked` event with `stage: "action"`; a human answer
+or an automatic denial writes an `approval` with `stage: "action"`, `source` and
+`reason`. `session_started` records `guard_actions: true` when phase 2 is active
+([Event log](#event-log)).
 
 The guard is not a sandbox. A classifier can be fooled: HiddenLayer found Jev
 falls to indirect injection less often than a general LLM, yet it still falls
@@ -1987,7 +2086,7 @@ one bumps `v`.
 | `usage` | prompt_tokens, completion_tokens, cached_tokens; cache_write_tokens (part of prompt_tokens) and reasoning_tokens (hidden thinking, part of completion_tokens) only when the provider reports them |
 | `tool_started` | tool, call_id, args, mutating |
 | `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); `stage: "result"` when it answers a fetched page or search result rather than a call; only when someone was asked, not for calls the approve level or a standing grant lets through |
-| `guard_checked` | a guard classified a fetched page or search result, written before its `approval`: call_id, tool, class (`clean` \| `unsure` \| `flagged` \| `unavailable`), reason, scores, guard_model, source (`guard` \| `guard_fallback`), usage (input_tokens, cost); truncated, error when set. A result-stage `approval` may add source (`human` \| `guard`) and reason (`human_granted`, `human_denied`, `no_reviewer`) |
+| `guard_checked` | a guard classified a fetched page or search result, or (`stage: "action"`) a proposed action, written before its `approval`: call_id, tool, stage (`result` \| `action`), class (`clean` \| `unsure` \| `flagged` \| `unavailable`), reason, scores, guard_model, source (`guard` \| `guard_fallback`), usage (input_tokens, cost); truncated, error when set. A result-stage `approval` may add source (`human` \| `guard`) and reason (`human_granted`, `human_denied`, `no_reviewer`) |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
 | `loop_note` | kind (`repeat` \| `denied` \| `poll` \| `reread`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, gets 3 denials in a row, only polls background tasks 3 times in a row, or re-reads 10 results that elision dropped; see [Loop stop](#loop-stop) |
 | `elided` | count, tokens_before, tokens_after |
@@ -2006,7 +2105,7 @@ one bumps `v`.
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
 | `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), label (the command or the prompt's first line, redacted), by (`agent` \| `owner`), log (log or report file path) |
 | `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code (always present, `null` when the task ended without one), stop_reason (`stopped-by-user` \| `timeout` \| `session-ended`, only when there is no exit code), outcome (`done` \| `failed` \| `unconfirmed` — whether the task reached a confirmed result), duration_ms, reason (why a researcher failed, e.g. `tokens`), in_tokens and out_tokens (a researcher's token use), result (the text handed to the agent) |
-| `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`) |
+| `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`); tainted (true when a researcher's report counts as untrusted content for [guard actions](#guard-actions)) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`, cache writes at `cache_write_weight`; raw counts are on `usage`), want |
 | `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens` \| `stuck`), max_tokens, forced (`true` on the retry with `tool_choice: none` after a wrap-up reply called tools): `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, once `--timeout` leaves less than its time reserve, or when the loop stop ends the message (exit 4); a cut-off `tokens` reply ends at the token cap (exit 7) |
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |

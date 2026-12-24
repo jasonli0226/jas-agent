@@ -143,7 +143,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Gate: &core.Approver{
 			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive, Redact: red.Redact,
 		},
-		Log: log, Filter: red.Filter, Redact: red.Redact, Guard: e.sessionGuard(),
+		Log: log, Filter: red.Filter, Redact: red.Redact, Guard: e.sessionGuard(), GuardActions: e.guardActionsOn(),
 	}
 	guardMemory(exec, e.mem, !e.interactive, red.Redact)
 	e.wireScenario(exec, log)
@@ -190,7 +190,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
 		Budget:      e.budget(e.cfg.Model),
 		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: ra.tokenPool(e.cfg),
-		Compact: ra.compactConfig(e.cfg), WrapUp: ra.wrapUp, Timeout: ra.timeout, LoopStop: true,
+		Compact: ra.compactConfig(e.cfg), WrapUp: ra.wrapUp, Timeout: ra.timeout, LoopStop: true, TaintSticky: true,
 		Check: check, CheckCmd: scenarioCheck(e), Resume: replayed,
 	})
 	if !ra.json {

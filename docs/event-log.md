@@ -170,7 +170,8 @@ an existing file logs added lines only. An `edit` logs no diff.
   `jas bootstrap`'s own log), `profile_hash` and `profile_chain` (below),
   `session_id` (the `<id>` directory name; `jas run` and the chat write it,
   logs from before #434 and `jas dream` / `jas bootstrap` logs lack it),
-  `guard_model` (the `guard_model` setting, when set), `jas_version` (the version `jas --version` reports), `git_head` (the
+  `guard_model` (the `guard_model` setting, when set) and `guard_actions`
+  (`true` when the guard also scores actions), `jas_version` (the version `jas --version` reports), `git_head` (the
   project root's `HEAD` commit, absent outside a git repository or before
   the first commit) and `git_dirty` (bool: the work tree had uncommitted or
   untracked changes; absent when `git status` failed). No remote, branch or
@@ -319,16 +320,23 @@ through by the approve level or a standing grant log no `approval`. A
 (`human` or `guard`) and `reason` (`human_granted`, `human_denied`,
 `no_reviewer`). `source: "guard"` with `reason: "no_reviewer"` is a denial
 because a guard found the result not clean and no human could answer.
+An `approval` with `stage: "action"` answers a proposed action the guard did
+not rate clean (see `guard_checked`); it carries `source` and `reason` the same
+way. `source: "guard"` with `no_reviewer` is a denial because no human could
+answer. A denied action has no `tool_started`.
 
-**`guard_checked`** — `call_id`, `tool`, `class` (`clean`, `unsure`,
+**`guard_checked`** — `call_id`, `tool`, `stage` (`result` for a fetched page
+or search result, `action` for a proposed action under `guard_actions`; a
+record without `stage` is `result`), `class` (`clean`, `unsure`,
 `flagged`, `unavailable`), `reason` (`guard_clean`, `guard_unsure`,
 `guard_flagged`, `guard_unavailable`), `scores` (object of question to
 score), `guard_model` (resolved model id), `source` (`guard` or
 `guard_fallback`), `usage` (`{input_tokens, cost}`); optional `truncated`
 (true when the page was cut to fit) and `error` (redacted cause, on
 `unavailable`). Written every time the guard classified a `web_fetch` or
-`web_search` result, before any `approval` for it, so clean passes, which log
-no `approval`, still show as checked. Guard usage is not counted in `usage`
+`web_search` result or, at `stage: "action"`, a call about to run, before any
+`approval` for it, so clean passes, which log no `approval`, still show as
+checked. Guard usage is not counted in `usage`
 events or `--max-tokens`.
 
 **`tool_result`** — `call_id`, `tool`, `status`, `output`; optional `diff`,
@@ -388,7 +396,9 @@ completion tokens). Chat only. A researcher's own events are in
 they never appear in the session's log.
 
 **`task_delivered`** — a finished task's result reached the agent. `task_id`,
-`via` (`inject` or `message`). Chat only.
+`via` (`inject` or `message`); optional `tainted` (true when the task was a
+researcher whose report counts as untrusted content for `guard_actions`).
+Chat only.
 
 **`budget_stop`** — `reason` (`tokens` or `timeout`). For `tokens`, also
 `pool`, `limit`, `used`, `want`.

@@ -184,7 +184,7 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 		Reg:    core.NewRegistry(toolset...),
 		Policy: policy, Gate: gate, Log: log, Filter: e.red.Filter, Redact: e.red.Redact,
 		WriteGuard: b.checkMemoryWrite, WritePrecheck: b.precheckMemoryWrite,
-		Guard: e.sessionGuard(),
+		Guard: e.sessionGuard(), GuardActions: e.guardActionsOn(),
 	}
 	e.wireScenario(exec, log)
 	tk.Taint = exec.TaintDelivered

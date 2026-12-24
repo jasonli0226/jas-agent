@@ -43,6 +43,7 @@ type Run struct {
 	GuardDenyAt        float64
 	GuardAllowBelow    float64
 	GuardTimeout       time.Duration
+	GuardActions       bool     // score unasked risky actions after untrusted content
 	ReasoningEffort    string   // "" = omit; off|low|medium|high caps a reasoning model's thinking
 	Hints              bool     // one-time chat tips that teach a command when it would help
 	PromptCache        string   // auto|on|off: when requests carry prompt cache markers
@@ -121,6 +122,7 @@ func (e Effective) Build() (Run, error) {
 	r.GuardDenyAt, _ = strconv.ParseFloat(e["guard_deny_at"].Raw, 64)
 	r.GuardAllowBelow, _ = strconv.ParseFloat(e["guard_allow_below"].Raw, 64)
 	r.GuardTimeout, _ = time.ParseDuration(e["guard_timeout"].Raw)
+	r.GuardActions = e["guard_actions"].Raw == "true"
 	r.Hints = e["hints"].Raw != "false"
 	r.PromptCache = cmp.Or(e["prompt_cache"].Raw, "auto")
 	r.ScenarioCheck = e["scenario_check"].Raw
