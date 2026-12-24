@@ -183,10 +183,13 @@ type replayer struct {
 	started  bool
 	order    []string                          // tool_use ids awaiting results, in call order
 	names    map[string]string                 // tool_use id → tool name
+	inputs   map[string]json.RawMessage        // tool_use id → call input
 	results  map[string]providers.ContentBlock // results seen so far
 	firstID  string                            // event id of the first result seen
 	ran      map[string]bool                   // tool_use ids with a tool_started event
 	injected []string                          // injected texts for the pending results message
+
+	taintedTasks map[int]bool // task ids whose task_finished carried tainted
 }
 
 func (r *replayer) notef(format string, a ...any) {
@@ -317,6 +320,12 @@ func (r *replayer) apply(line int, ev replayLine) {
 			InTokens: ev.InTokens, OutTokens: ev.OutTokens, Tainted: ev.Tainted,
 		})
 		r.st.PendingTasks = append(r.st.PendingTasks, PendingTask{ID: ev.TaskID, Text: ev.Result, Tainted: ev.Tainted})
+		if ev.Tainted {
+			if r.taintedTasks == nil {
+				r.taintedTasks = map[int]bool{}
+			}
+			r.taintedTasks[ev.TaskID] = true
+		}
 	case EvTaskDelivered:
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{Type: EvTaskDelivered, ID: ev.TaskID, Via: ev.Via})
@@ -334,15 +343,35 @@ func (r *replayer) noteTaint(ev replayLine) {
 	if ev.Status != statusOK {
 		return
 	}
-	h, ok := parseUntrustedOutput(ev.Output)
-	if !ok {
-		return
+	var h UntrustedHead
+	if r.names[ev.CallID] == TaskOutputTool {
+		// Judged only by the logged flag: report text is attacker-shaped and
+		// must never be able to imitate (or dodge) a label.
+		if !r.taintedReport(ev.CallID) {
+			return
+		}
+		h = UntrustedHead{Source: ReportSource, Text: ev.Output}
+	} else {
+		var ok bool
+		if h, ok = parseUntrustedOutput(ev.Output); !ok {
+			return
+		}
 	}
 	r.st.Tainted = true
 	r.st.TaintHeads = append(r.st.TaintHeads, h)
 	if n := len(r.st.TaintHeads); n > maxTaintHeads {
 		r.st.TaintHeads = slices.Clone(r.st.TaintHeads[n-maxTaintHeads:])
 	}
+}
+
+func (r *replayer) taintedReport(callID string) bool {
+	var in struct {
+		ID *int `json:"id"`
+	}
+	if json.Unmarshal(r.inputs[callID], &in) != nil || in.ID == nil {
+		return false
+	}
+	return r.taintedTasks[*in.ID]
 }
 
 // clearTaint mirrors the live rule: a human prompt in the chat vouches for
@@ -426,10 +455,12 @@ func (r *replayer) add(id string, role providers.Role, content []wireBlock) {
 
 func (r *replayer) expectResults(content []wireBlock) {
 	r.names = map[string]string{}
+	r.inputs = map[string]json.RawMessage{}
 	for _, b := range content {
 		if b.Type == providers.BlockToolUse {
 			r.order = append(r.order, b.ToolUseID)
 			r.names[b.ToolUseID] = b.Name
+			r.inputs[b.ToolUseID] = b.Input
 		}
 	}
 	r.results = map[string]providers.ContentBlock{}
@@ -477,7 +508,7 @@ func (r *replayer) flushResults(final bool) {
 	}
 	r.st.Messages = append(r.st.Messages, providers.Message{Role: providers.RoleUser, Content: blocks})
 	r.st.MessageIDs = append(r.st.MessageIDs, r.firstID)
-	r.order, r.results, r.names, r.ran, r.firstID, r.injected = nil, nil, nil, nil, "", nil
+	r.order, r.results, r.names, r.inputs, r.ran, r.firstID, r.injected = nil, nil, nil, nil, nil, "", nil
 }
 
 // ResumeModel picks the model for a resumed session: the file's model when
