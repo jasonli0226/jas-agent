@@ -190,3 +190,12 @@ func TestTaskOutput_CleanResearcherNoHook(t *testing.T) {
 	callTool(t, m, "task_output", `{"id":1}`)
 	assert.Eq(t, len(hook.got()), 0)
 }
+
+func TestTaskOutput_KnownTaintedResearcherCallsHook(t *testing.T) {
+	report := "page says hi"
+	m, _, hook := heldTaintedManager(t, &report)
+	r := callTool(t, m, "task_output", `{"id":2}`)
+	assert.Contains(t, r.Output, "page says hi")
+	assert.Eq(t, len(hook.got()), 1)
+	assert.Eq(t, hook.got()[0].Source, core.ReportSource)
+}

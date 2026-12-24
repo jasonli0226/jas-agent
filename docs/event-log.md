@@ -395,7 +395,8 @@ stopped or timed out), `stop_reason` (`stopped-by-user`, `timeout` or
 state carries success/failure), `duration_ms`, `result` (the text handed
 to the agent); optional `reason` (why a researcher failed: its session's
 free-text stop reason, e.g. `tokens`), `in_tokens` and `out_tokens` (a researcher's prompt and
-completion tokens). Chat only. A researcher's own events are in
+completion tokens), `tainted` (true when a researcher read untrusted
+content, so its report stays untrusted after a resume). Chat only. A researcher's own events are in
 `tasks/<n>.events.jsonl` next to the session's file, in this same format;
 they never appear in the session's log.
 

@@ -199,7 +199,7 @@ func (t taskOutput) Call(_ context.Context, p core.ExecPolicy, args json.RawMess
 		return taskErr(*a.ID, err)
 	}
 	if t.m.Taint != nil && t.m.researcherTainted(*a.ID) {
-		t.m.Taint(core.UntrustedHead{Source: ReportSource, Text: out})
+		t.m.Taint(core.UntrustedHead{Source: core.ReportSource, Text: out})
 	}
 	// A slice can cut a rune in half; keep the text valid UTF-8 like shell does.
 	return core.Result{Output: strings.ToValidUTF8(out, "�")}, nil

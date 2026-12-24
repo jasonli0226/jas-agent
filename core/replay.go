@@ -314,9 +314,9 @@ func (r *replayer) apply(line int, ev replayLine) {
 			Type: EvTaskFinished, ID: ev.TaskID, Kind: ev.Kind, State: ev.State,
 			ExitCode: ev.TaskExit, StopReason: ev.StopReason, Outcome: outcome,
 			Duration: ev.DurationMS, Reason: ev.Reason,
-			InTokens: ev.InTokens, OutTokens: ev.OutTokens,
+			InTokens: ev.InTokens, OutTokens: ev.OutTokens, Tainted: ev.Tainted,
 		})
-		r.st.PendingTasks = append(r.st.PendingTasks, PendingTask{ID: ev.TaskID, Text: ev.Result})
+		r.st.PendingTasks = append(r.st.PendingTasks, PendingTask{ID: ev.TaskID, Text: ev.Result, Tainted: ev.Tainted})
 	case EvTaskDelivered:
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{Type: EvTaskDelivered, ID: ev.TaskID, Via: ev.Via})

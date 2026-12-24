@@ -1,14 +1,13 @@
 package tasks
 
 import (
+	"io"
+	"os"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jasonli0226/jas-agent/core"
 )
-
-// ReportSource names a researcher's report in a taint head.
-const ReportSource = "research report"
 
 // reportHeadBytes caps the report text a taint head carries.
 const reportHeadBytes = 4096
@@ -23,6 +22,23 @@ func reportHead(report string) string {
 		n--
 	}
 	return report[:n]
+}
+
+// readReportHead is reportHead of the report file at path; "" when it
+// cannot be read. A caller that knows the report is tainted taints with the
+// empty head rather than not at all.
+func readReportHead(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	// One byte past the cap lets reportHead see whether a rune is cut.
+	b, err := io.ReadAll(io.LimitReader(f, reportHeadBytes+1))
+	if err != nil {
+		return ""
+	}
+	return reportHead(string(b))
 }
 
 // Deliver takes every held result, joined by a blank line, and logs
@@ -87,7 +103,7 @@ func (m *Manager) deliver(ids []int, via string) (text string, delivered []int) 
 		<-h.logged
 		// Best effort: the result has already left the held list.
 		if h.tainted && m.Taint != nil {
-			m.Taint(core.UntrustedHead{Source: ReportSource, Text: reportHead(h.report)})
+			m.Taint(core.UntrustedHead{Source: core.ReportSource, Text: reportHead(h.report)})
 		}
 		_ = m.log.Append(core.EvTaskDelivered, core.TaskDelivered{ID: h.ID, Via: via, Tainted: h.tainted})
 	}

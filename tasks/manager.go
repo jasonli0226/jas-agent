@@ -136,7 +136,7 @@ var alreadyLogged = func() chan struct{} { c := make(chan struct{}); close(c); r
 func replayHeld(pending []core.PendingTask) []heldResult {
 	held := make([]heldResult, len(pending))
 	for i, p := range pending {
-		held[i] = heldResult{PendingTask: p, logged: alreadyLogged}
+		held[i] = heldResult{PendingTask: p, logged: alreadyLogged, tainted: p.Tainted}
 	}
 	return held
 }
@@ -156,6 +156,11 @@ func New(c Config) *Manager {
 		held:     replayHeld(c.Pending),
 	}
 	m.replayKnown(c.Known)
+	for i, h := range m.held {
+		if h.tainted {
+			m.held[i].report = m.ReportHead(h.ID)
+		}
+	}
 	if m.now == nil {
 		m.now = time.Now
 	}
@@ -188,6 +193,7 @@ func (m *Manager) replayKnown(evs []core.TaskEvent) {
 		case core.EvTaskFinished:
 			j.State, j.ExitCode = State(ev.State), ev.ExitCode
 			j.StopReason, j.Outcome = ev.StopReason, ev.Outcome
+			j.tainted = ev.Tainted
 			if j.Outcome == "" { // an old log predates outcome
 				j.Outcome = core.OutcomeOf(ev.State, ev.ExitCode)
 			}
@@ -324,6 +330,7 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 // background appends: there is no caller to report to, and the result is
 // still held and delivered.
 func (m *Manager) finish(f core.TaskFinished, tainted bool, report string) {
+	f.Tainted = tainted
 	logged := make(chan struct{})
 	m.mu.Lock()
 	m.held = append(m.held, heldResult{
@@ -526,10 +533,27 @@ func (m *Manager) running() int {
 }
 
 // researcherTainted reports whether task id is a researcher that read
-// untrusted content; a task from before a resume is unknown, so not.
+// untrusted content; a task from before a resume knows it from its
+// task_finished.
 func (m *Manager) researcherTainted(id int) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	j, ok := m.jobs[id]
 	return ok && j.tainted
+}
+
+// ReportHead is the taint head of known task id's report file; "" when the
+// task is unknown or its file cannot be read.
+func (m *Manager) ReportHead(id int) string {
+	m.mu.Lock()
+	j, ok := m.jobs[id]
+	var path string
+	if ok {
+		path = j.LogPath
+	}
+	m.mu.Unlock()
+	if !ok {
+		return ""
+	}
+	return readReportHead(path)
 }

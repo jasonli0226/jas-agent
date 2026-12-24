@@ -25,6 +25,9 @@ type TaskFinished struct {
 	InTokens   int    `json:"in_tokens,omitempty"`  // a researcher's prompt tokens
 	OutTokens  int    `json:"out_tokens,omitempty"` // a researcher's completion tokens
 	Result     string `json:"result"`               // the text Deliver hands to the agent
+	// Tainted marks a researcher that read untrusted content, so a resume
+	// still taints the session when the report is delivered or read.
+	Tainted bool `json:"tainted,omitempty"`
 }
 
 // TaskDelivered is the task_delivered payload: a finished task's result
@@ -40,8 +43,9 @@ type TaskDelivered struct {
 // PendingTask is a finished task whose result was never delivered to the
 // agent (ReplayState.PendingTasks).
 type PendingTask struct {
-	ID   int
-	Text string
+	ID      int
+	Text    string
+	Tainted bool // task_finished.tainted
 }
 
 // TaskEvent is one replayed task event, exactly as it appears in the log
@@ -61,9 +65,13 @@ type TaskEvent struct {
 	Reason     string
 	InTokens   int
 	OutTokens  int
+	Tainted    bool
 	// task_delivered payload
 	Via string
 }
+
+// ReportSource names a researcher's report in a taint head.
+const ReportSource = "research report"
 
 // TaskStopped is the state a replayed task gets when it was still running
 // when its session's chat ended: its process was killed then, so it cannot

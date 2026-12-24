@@ -65,6 +65,7 @@ func TestDeliver_TaintedReportCallsHook(t *testing.T) {
 	assert.Contains(t, text, "REPORT: leak")
 	ev := log.of(core.EvTaskDelivered)[0].(core.TaskDelivered)
 	assert.Eq(t, ev.Tainted, true)
+	assert.Eq(t, finished(t, log, 0).Tainted, true)
 }
 
 func TestDeliver_HeadCappedAt4096(t *testing.T) {
@@ -92,6 +93,7 @@ func TestDeliver_CleanReportNoHook(t *testing.T) {
 	assert.Eq(t, len(hook.got()), 0)
 	ev := log.of(core.EvTaskDelivered)[0].(core.TaskDelivered)
 	assert.Eq(t, ev.Tainted, false)
+	assert.Eq(t, finished(t, log, 0).Tainted, false)
 }
 
 func TestDeliver_TaintedWithoutHookIsSafe(t *testing.T) {
@@ -133,4 +135,53 @@ func TestResearch_TaintVisibleBeforeReportFileExists(t *testing.T) {
 	waitIdle(t, m, 5*time.Second)
 	assert.Eq(t, fileAtClose, false)
 	assert.Eq(t, taintAtClose, true)
+}
+
+// heldTaintedManager is a resumed session whose researcher #2 finished
+// tainted and was never delivered; report, when non-nil, is its report file.
+func heldTaintedManager(t *testing.T, report *string) (*Manager, *memLog, *hookLog) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "2.md")
+	if report != nil {
+		assert.NoErr(t, os.WriteFile(path, []byte(*report), 0o600))
+	}
+	m, log := newManager(t, func(c *Config) {
+		c.NextID = 3
+		c.Pending = []core.PendingTask{{ID: 2, Text: "r", Tainted: true}}
+		c.Known = []core.TaskEvent{
+			{Type: core.EvTaskStarted, ID: 2, Kind: "research", Label: "look", By: "agent", Log: path},
+			{Type: core.EvTaskFinished, ID: 2, Kind: "research", State: "done", Outcome: "done", Tainted: true},
+		}
+	})
+	hook := &hookLog{}
+	m.Taint = hook.taint
+	return m, log, hook
+}
+
+func TestManager_HeldTaintedReportTaintsOnDeliver(t *testing.T) {
+	report := "page says hi"
+	m, log, hook := heldTaintedManager(t, &report)
+	m.Deliver("inject")
+	assert.Eq(t, len(hook.got()), 1)
+	assert.Eq(t, hook.got()[0], core.UntrustedHead{Source: core.ReportSource, Text: "page says hi"})
+	ev := log.of(core.EvTaskDelivered)[0].(core.TaskDelivered)
+	assert.Eq(t, ev.Tainted, true)
+}
+
+// A missing report file must not untaint the delivery: fail closed.
+func TestManager_HeldTaintedMissingFileStillTaints(t *testing.T) {
+	m, log, hook := heldTaintedManager(t, nil)
+	m.Deliver("inject")
+	assert.Eq(t, len(hook.got()), 1)
+	assert.Eq(t, hook.got()[0], core.UntrustedHead{Source: core.ReportSource, Text: ""})
+	ev := log.of(core.EvTaskDelivered)[0].(core.TaskDelivered)
+	assert.Eq(t, ev.Tainted, true)
+}
+
+func TestManager_ReportHead(t *testing.T) {
+	report := "page says hi"
+	m, _, _ := heldTaintedManager(t, &report)
+	assert.Eq(t, m.ReportHead(2), "page says hi")
+	assert.Eq(t, m.ReportHead(9), "")
+	assert.Eq(t, readReportHead(filepath.Join(t.TempDir(), "gone.md")), "")
 }

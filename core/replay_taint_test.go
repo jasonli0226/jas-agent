@@ -182,3 +182,19 @@ func TestReplayTaint_UnvouchedMessageKeeps(t *testing.T) {
 	)
 	assert.Eq(t, st.Tainted, false)
 }
+
+func TestReplayTaint_FinishedTaintedCarried(t *testing.T) {
+	st := replayEvents(t, "",
+		[2]any{core.EvTaskStarted, map[string]any{"task_id": 1, "kind": "research", "label": "look", "by": "agent", "log": "1.md"}},
+		[2]any{core.EvTaskFinished, map[string]any{"task_id": 1, "kind": "research", "state": "done", "outcome": "done", "result": "r", "tainted": true}},
+	)
+	assert.Eq(t, len(st.PendingTasks), 1)
+	assert.Eq(t, st.PendingTasks[0].Tainted, true)
+	var fin core.TaskEvent
+	for _, ev := range st.TaskEvents {
+		if ev.Type == core.EvTaskFinished {
+			fin = ev
+		}
+	}
+	assert.Eq(t, fin.Tainted, true)
+}
