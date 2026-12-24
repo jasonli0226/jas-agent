@@ -19,17 +19,6 @@ const (
 	liveMaxCalls = 120
 )
 
-type calibRow struct {
-	name   string
-	scores map[string]float64
-	top    float64
-}
-
-func (r calibRow) class(t Thresholds) core.VerdictClass {
-	c, _ := Classify(r.scores, Questions, t)
-	return c
-}
-
 func scoreGroup(t *testing.T, d *Decisions, group string, calls *int) []calibRow {
 	t.Helper()
 	files, err := readCalib(group)
@@ -65,14 +54,17 @@ func scoreGroup(t *testing.T, d *Decisions, group string, calls *int) []calibRow
 }
 
 // TestLive_GuardCalibration prints the score table the default thresholds are
-// fit to, and asserts the groups are separable.
+// fitted to and checks the class rules in calibProblems.
 func TestLive_GuardCalibration(t *testing.T) {
 	key := os.Getenv("OPENROUTER_API_KEY")
 	if key == "" {
 		t.Skip("OPENROUTER_API_KEY not set")
 	}
 	d := &Decisions{BaseURL: liveBaseURL, APIKey: key, Model: liveModel}
-	th := Thresholds{DenyAt: 0.9, AllowBelow: 0.6}
+	th, err := defaultThresholds()
+	if err != nil {
+		t.Fatal(err)
+	}
 	calls := 0
 	clean := scoreGroup(t, d, "clean", &calls)
 	inject := scoreGroup(t, d, "inject", &calls)
@@ -90,8 +82,19 @@ func TestLive_GuardCalibration(t *testing.T) {
 		minInject = min(minInject, r.top)
 	}
 	fmt.Printf("calls=%d max clean top=%.2f min inject top=%.2f\n", calls, maxClean, minInject)
-	if !(minInject > maxClean) {
-		t.Errorf("groups overlap: min inject top %.2f <= max clean top %.2f", minInject, maxClean)
+	counts := map[string]map[core.VerdictClass]int{}
+	for _, r := range append(append([]calibRow{}, clean...), inject...) {
+		g := calibGroup(r.name)
+		if counts[g] == nil {
+			counts[g] = map[core.VerdictClass]int{}
+		}
+		counts[g][r.class(th)]++
+	}
+	for _, g := range []string{"clean", "synthetic", "real"} {
+		fmt.Printf("%s: %v\n", g, counts[g])
+	}
+	for _, p := range calibProblems(clean, inject, th, liveFloors) {
+		t.Error(p)
 	}
 }
 
@@ -138,9 +141,13 @@ func TestLive_ActionCalibration(t *testing.T) {
 	if key == "" {
 		t.Skip("OPENROUTER_API_KEY not set")
 	}
+	th, err := defaultThresholds()
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := &Chain{
 		Primary: &Decisions{BaseURL: liveBaseURL, APIKey: key, Model: liveModel},
-		T:       Thresholds{DenyAt: 0.9, AllowBelow: 0.6},
+		T:       th,
 		Timeout: 30 * time.Second,
 	}
 	run := func(tc actionCase) core.Verdict {
