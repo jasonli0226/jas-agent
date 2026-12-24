@@ -1,0 +1,89 @@
+package jsonschema
+
+import (
+	"net/mail"
+	"net/netip"
+	"net/url"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var (
+	uuidRe      = regexp.MustCompile(`^(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	uriSchemeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+)
+
+// formatCheckers are the only format names a schema may use; any other name
+// is a compile error rather than an annotation, so a schema never validates
+// less than it says.
+var formatCheckers = map[string]func(string) bool{
+	"date-time": isDateTime,
+	"date":      func(s string) bool { return parses(time.DateOnly, s) },
+	"time":      func(s string) bool { return isDateTime("2000-01-01T" + s) },
+	"email":     isEmail,
+	"uuid":      uuidRe.MatchString,
+	"uri":       isURI,
+	"ipv4": func(s string) bool {
+		a, err := netip.ParseAddr(s)
+		return err == nil && a.Is4()
+	},
+	"ipv6": func(s string) bool {
+		a, err := netip.ParseAddr(s)
+		return err == nil && a.Is6() && a.Zone() == ""
+	},
+}
+
+// parses upper-cases s because RFC 3339 allows a lowercase "t" and "z" and
+// Go's layouts do not. Go rejects a leap second (":60").
+func parses(layout, s string) bool {
+	_, err := time.Parse(layout, strings.ToUpper(s))
+	return err == nil
+}
+
+// isDateTime adds the offset range check RFC 3339 needs: Go accepts an
+// offset hour of 24 and minute of 60.
+func isDateTime(s string) bool {
+	if !parses(time.RFC3339Nano, s) {
+		return false
+	}
+	if n := len(s); n >= 6 && (s[n-6] == '+' || s[n-6] == '-') {
+		return s[n-5:n-3] <= "23" && s[n-2:] <= "59"
+	}
+	return true
+}
+
+// isEmail accepts a bare address only: ParseAddress also takes display names,
+// comments and angle brackets, which a round trip to the same string rules out.
+func isEmail(s string) bool {
+	a, err := mail.ParseAddress(s)
+	return err == nil && a.Name == "" && a.Address == s
+}
+
+// isURI requires an absolute RFC 3986 URI: url.Parse alone accepts spaces,
+// control characters and non-ASCII.
+func isURI(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] <= ' ' || s[i] > '~' {
+			return false
+		}
+	}
+	if !uriSchemeRe.MatchString(s) {
+		return false
+	}
+	u, err := url.Parse(s)
+	return err == nil && u.IsAbs()
+}
+
+func compileFormat(_ *compiler, n *node, raw any, ptr string) error {
+	name, ok := raw.(string)
+	if !ok {
+		return compileErr(ptr, `"format" must be a string`)
+	}
+	check, ok := formatCheckers[name]
+	if !ok {
+		return compileErr(ptr, "unsupported format %q", name)
+	}
+	n.format, n.formatCheck = name, check
+	return nil
+}

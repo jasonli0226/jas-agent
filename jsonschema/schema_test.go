@@ -60,6 +60,7 @@ func TestValidate_Keywords(t *testing.T) {
 		{"false schema", `false`, nil, []string{`1`, `null`}},
 		{"nested true false", `{"properties":{"a":true,"b":false}}`, []string{`{"a":1}`}, []string{`{"b":1}`}},
 		{"empty schema", `{}`, []string{`1`, `[]`}, nil},
+		{"format", `{"format":"email"}`, []string{`"a@b.co"`, `5`, `null`}, []string{`"nope"`}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -108,12 +109,11 @@ func TestValidate_RequiredPath(t *testing.T) {
 
 func TestCompile_Unsupported(t *testing.T) {
 	tests := []struct{ name, schema, pointer, keyword string }{
-		{"format", `{"format":"email"}`, "#", "format"},
 		{"if", `{"if":{}}`, "#", "if"},
 		{"prefixItems", `{"properties":{"a":{"prefixItems":[]}}}`, "#/properties/a", "prefixItems"},
 		{"patternProperties", `{"items":{"patternProperties":{}}}`, "#/items", "patternProperties"},
 		{"unevaluatedProperties", `{"unevaluatedProperties":false}`, "#", "unevaluatedProperties"},
-		{"nested additionalProperties", `{"additionalProperties":{"format":"x"}}`, "#/additionalProperties", "format"},
+		{"nested additionalProperties", `{"additionalProperties":{"unevaluatedProperties":false}}`, "#/additionalProperties", "unevaluatedProperties"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -155,7 +155,7 @@ func TestCompile_InvalidKeywordValues(t *testing.T) {
 		`[]`, `1`, `{"type":"strng"}`, `{"type":5}`, `{"type":[]}`, `{"required":"a"}`,
 		`{"properties":[]}`, `{"minItems":-1}`, `{"minItems":1.5}`, `{"multipleOf":0}`,
 		`{"minimum":"1"}`, `{"enum":{}}`, `{"uniqueItems":1}`, `{"additionalProperties":1}`,
-		`{"items":[{}]}`, `{"pattern":1}`, `{`,
+		`{"items":[{}]}`, `{"pattern":1}`, `{`, `{"format":1}`,
 	} {
 		if _, err := Compile([]byte(schema)); err == nil {
 			t.Errorf("Compile(%s) should fail", schema)

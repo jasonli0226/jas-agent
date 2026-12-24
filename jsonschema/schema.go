@@ -52,6 +52,9 @@ type node struct {
 	maxLen  *int
 	pattern *regexp.Regexp
 
+	format      string
+	formatCheck func(string) bool
+
 	min, max, exMin, exMax, multipleOf *big.Rat
 }
 
@@ -210,6 +213,7 @@ func init() {
 			return
 		},
 		"pattern": compilePattern,
+		"format":  compileFormat,
 		"minimum": func(c *compiler, n *node, raw any, ptr string) (err error) {
 			n.min, err = number(raw, ptr, "minimum")
 			return

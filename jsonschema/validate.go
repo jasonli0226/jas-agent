@@ -156,6 +156,9 @@ func (n *node) validateString(s, path string, errs []Error) []Error {
 	if n.pattern != nil && !n.pattern.MatchString(s) {
 		errs = append(errs, Error{path, fmt.Sprintf("does not match pattern %q", n.pattern.String())})
 	}
+	if n.formatCheck != nil && !n.formatCheck(s) {
+		errs = append(errs, Error{path, fmt.Sprintf("does not match format %q", n.format)})
+	}
 	return errs
 }
 
