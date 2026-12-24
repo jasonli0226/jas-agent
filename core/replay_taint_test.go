@@ -123,3 +123,22 @@ func TestResumeSession_OldLogStaysUntainted(t *testing.T) {
 	assert.NoErr(t, s.Close("ok", 0))
 	assert.NoErr(t, log.Close())
 }
+
+func TestReplayTaint_DeliveredReport(t *testing.T) {
+	st := replayEvents(t, "",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "inject", "tainted": true}},
+	)
+	assert.Eq(t, st.Tainted, true)
+	assert.Eq(t, len(st.TaintHeads), 0)
+
+	st = replayEvents(t, "",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "inject"}},
+	)
+	assert.Eq(t, st.Tainted, false)
+
+	st = replayEvents(t, "",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "inject", "tainted": true}},
+		[2]any{core.EvUserMessage, userMsg("next", nil)},
+	)
+	assert.Eq(t, st.Tainted, false)
+}

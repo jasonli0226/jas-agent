@@ -145,6 +145,7 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 	if report == "" {
 		report = lastAssistantText(r.Session.Messages())
 	}
+	tainted := researcherTainted(r)
 	_ = r.Close(res.Status, res.Code)
 	j.cancel()
 	report = m.redact(report)
@@ -156,6 +157,7 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 	m.mu.Lock()
 	j.State, j.Ended = t.State, t.Ended
 	j.StopReason, j.Outcome = t.StopReason, t.Outcome
+	j.tainted = tainted
 	m.mu.Unlock()
 	m.finish(core.TaskFinished{
 		ID: t.ID, Kind: t.Kind, State: string(t.State), Reason: reason,
@@ -163,7 +165,18 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 		DurationMS: t.Ended.Sub(t.Started).Milliseconds(),
 		InTokens:   res.Usage.PromptTokens, OutTokens: res.Usage.CompletionTokens,
 		Result: text,
-	})
+	}, tainted, report)
+}
+
+// researcherTainted reports whether r's session read untrusted content. It
+// must run before the session closes and before any later prompt could
+// clear it.
+func researcherTainted(r Researcher) bool {
+	if r.Session == nil {
+		return false
+	}
+	ex := r.Session.Executor()
+	return ex != nil && ex.Tainted()
 }
 
 // researchState maps a researcher's turn to a task state, failure reason,

@@ -59,6 +59,9 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 			MaxOutput: cfg.MaxOutputTokens, ReasoningEffort: cfg.ReasoningEffort,
 			Tokens: researchPool(cfg),
 			WrapUp: true,
+			// Nobody vouches for a researcher's later prompts, and its
+			// executor's taint is read when it ends.
+			TaintSticky: true,
 		})
 		if err != nil {
 			return tasks.Researcher{}, errors.Join(err, log.Close())

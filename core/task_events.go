@@ -32,6 +32,9 @@ type TaskFinished struct {
 type TaskDelivered struct {
 	ID  int    `json:"task_id"`
 	Via string `json:"via"` // "inject" | "message"
+	// Tainted marks a researcher's report that read untrusted content: the
+	// delivery taints the session, and replay restores that.
+	Tainted bool `json:"tainted,omitempty"`
 }
 
 // PendingTask is a finished task whose result was never delivered to the

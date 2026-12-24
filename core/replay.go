@@ -120,6 +120,7 @@ type replayLine struct {
 	InTokens   int    `json:"in_tokens"`
 	OutTokens  int    `json:"out_tokens"`
 	Via        string `json:"via"`
+	Tainted    bool   `json:"tainted"`
 	Steer      bool   `json:"steer"`
 }
 
@@ -316,6 +317,9 @@ func (r *replayer) apply(line int, ev replayLine) {
 	case EvTaskDelivered:
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{Type: EvTaskDelivered, ID: ev.TaskID, Via: ev.Via})
+		if ev.Tainted {
+			r.st.Tainted = true // no head: the report text is not in this event
+		}
 
 		r.st.PendingTasks = slices.DeleteFunc(r.st.PendingTasks, func(p PendingTask) bool { return p.ID == ev.TaskID })
 	}

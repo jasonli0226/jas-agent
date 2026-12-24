@@ -1,9 +1,29 @@
 package tasks
 
 import (
-	"github.com/jasonli0226/jas-agent/core"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/jasonli0226/jas-agent/core"
 )
+
+// ReportSource names a researcher's report in a taint head.
+const ReportSource = "research report"
+
+// reportHeadBytes caps the report text a taint head carries.
+const reportHeadBytes = 4096
+
+// reportHead is the first reportHeadBytes of report, cut on a rune start.
+func reportHead(report string) string {
+	if len(report) <= reportHeadBytes {
+		return report
+	}
+	n := reportHeadBytes
+	for n > 0 && !utf8.RuneStart(report[n]) {
+		n--
+	}
+	return report[:n]
+}
 
 // Deliver takes every held result, joined by a blank line, and logs
 // task_delivered with via for each; "" and nil when nothing is held. Each
@@ -66,7 +86,10 @@ func (m *Manager) deliver(ids []int, via string) (text string, delivered []int) 
 		texts[i], delivered = h.Text, append(delivered, h.ID)
 		<-h.logged
 		// Best effort: the result has already left the held list.
-		_ = m.log.Append(core.EvTaskDelivered, core.TaskDelivered{ID: h.ID, Via: via})
+		if h.tainted && m.Taint != nil {
+			m.Taint(core.UntrustedHead{Source: ReportSource, Text: reportHead(h.report)})
+		}
+		_ = m.log.Append(core.EvTaskDelivered, core.TaskDelivered{ID: h.ID, Via: via, Tainted: h.tainted})
 	}
 	return strings.Join(texts, "\n\n"), delivered
 }

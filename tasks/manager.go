@@ -94,6 +94,7 @@ type job struct {
 	sess    *core.Session // a researcher's session; nil for shell
 	cancel  context.CancelFunc
 	done    chan struct{} // closed once the finish event is logged
+	tainted bool          // a researcher that read untrusted content
 	ending  bool          // StopAll cancelled it: the session, not the user, stopped it
 }
 
@@ -109,6 +110,11 @@ type Manager struct {
 	redact   func(string) string
 	research func(ResearchSpec) (Researcher, error)
 
+	// Taint, when set, is told of a report from a researcher that read
+	// untrusted content, before the report reaches the main model. Set it
+	// before the first task starts.
+	Taint func(core.UntrustedHead)
+
 	mu     sync.Mutex
 	nextID int
 	jobs   map[int]*job
@@ -119,7 +125,9 @@ type Manager struct {
 // its task_finished is in the log.
 type heldResult struct {
 	core.PendingTask
-	logged <-chan struct{}
+	logged  <-chan struct{}
+	tainted bool   // the researcher read untrusted content
+	report  string // its redacted report, the taint head's text
 }
 
 // alreadyLogged is the logged channel of a result replayed from the log.
@@ -306,7 +314,7 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 		ID: t.ID, Kind: t.Kind, State: string(t.State), ExitCode: t.ExitCode,
 		StopReason: t.StopReason, Outcome: t.Outcome,
 		DurationMS: t.Ended.Sub(t.Started).Milliseconds(), Result: text,
-	})
+	}, false, "")
 }
 
 // finish holds f's result, then logs task_finished. Held comes first: the
@@ -315,10 +323,13 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 // task_finished in the log. The append is best effort, like the other
 // background appends: there is no caller to report to, and the result is
 // still held and delivered.
-func (m *Manager) finish(f core.TaskFinished) {
+func (m *Manager) finish(f core.TaskFinished, tainted bool, report string) {
 	logged := make(chan struct{})
 	m.mu.Lock()
-	m.held = append(m.held, heldResult{PendingTask: core.PendingTask{ID: f.ID, Text: f.Result}, logged: logged})
+	m.held = append(m.held, heldResult{
+		PendingTask: core.PendingTask{ID: f.ID, Text: f.Result}, logged: logged,
+		tainted: tainted, report: report,
+	})
 	m.mu.Unlock()
 	_ = m.log.Append(core.EvTaskFinished, f)
 	close(logged)
@@ -512,4 +523,13 @@ func (m *Manager) running() int {
 		}
 	}
 	return n
+}
+
+// researcherTainted reports whether task id is a researcher that read
+// untrusted content; a task from before a resume is unknown, so not.
+func (m *Manager) researcherTainted(id int) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	j, ok := m.jobs[id]
+	return ok && j.tainted
 }

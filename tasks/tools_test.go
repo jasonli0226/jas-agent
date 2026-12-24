@@ -161,3 +161,32 @@ func TestTaskResearch_Starts(t *testing.T) {
 	assert.Eq(t, task.By, "agent")
 	waitIdle(t, m, 5*time.Second)
 }
+
+func TestTaskOutput_TaintedResearcherCallsHook(t *testing.T) {
+	m, _ := researchManager(t, taintedFactory("REPORT: body", true))
+	hook := &hookLog{}
+	m.Taint = hook.taint
+	_, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	m.WaitFinished(1)
+
+	r := callTool(t, m, "task_output", `{"id":1}`)
+	assert.Contains(t, r.Output, "REPORT: body")
+	heads := hook.got()
+	assert.Eq(t, len(heads), 1)
+	assert.Eq(t, heads[0].Source, "research report")
+	assert.Contains(t, heads[0].Text, "REPORT: body")
+}
+
+func TestTaskOutput_CleanResearcherNoHook(t *testing.T) {
+	m, _ := researchManager(t, taintedFactory("REPORT: body", false))
+	hook := &hookLog{}
+	m.Taint = hook.taint
+	_, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	m.WaitFinished(1)
+	callTool(t, m, "task_output", `{"id":1}`)
+	assert.Eq(t, len(hook.got()), 0)
+}
