@@ -55,12 +55,17 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   writes the validated JSON (compact, secrets redacted, mode 0600 or the
   existing file's mode) atomically, only on
   a run that exits 0; on any other exit the file is not created or
-  changed. Keywords: `type`, `enum`, `const`, `properties`, `required`,
-  `additionalProperties`, `minProperties`, `maxProperties`, `items`,
-  `minItems`, `maxItems`, `uniqueItems`, `minLength`, `maxLength`,
-  `pattern` (RE2), `minimum`, `maximum`, `exclusiveMinimum`,
-  `exclusiveMaximum`, `multipleOf`, `allOf`, `anyOf`, `oneOf`, `not`,
-  local `$ref`, and annotations; any other keyword exits 2. Schema file
+  changed. Without `--output-schema`, `-o` writes the plain final message
+  (trimmed, secrets redacted) under the same rule. Keywords: `type`, `enum`,
+  `const`, `properties`, `required`, `additionalProperties`,
+  `patternProperties`, `propertyNames`, `dependentRequired`,
+  `minProperties`, `maxProperties`, `prefixItems`, `items`, `minItems`,
+  `maxItems`, `uniqueItems`, `minLength`, `maxLength`, `pattern` (RE2),
+  `format` (`date-time`, `date`, `time`, `email`, `uuid`, `uri`, `ipv4`,
+  `ipv6`), `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`,
+  `multipleOf`, `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`,
+  local `$ref`, and annotations; any other keyword or format name exits 2,
+  as does `then`/`else` without `if`. Schema file
   max 64 KiB.
 - `--approve <level>` sets what prompts before running (`never`
   default, `shell`, `mutating`). In a headless run a prompt cannot be

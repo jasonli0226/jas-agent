@@ -88,7 +88,7 @@ name exits 2 before the session opens.
 | `--no-check` | skip the end-of-run `check` from a trusted `.jas/scenario.yaml`. Without it, a run that changed files (a `write` or `edit`, or in a git repo any change to the work tree: status, diff or an untracked file) runs `check` after the final answer; a failure goes back to the model for one fix round in the same session (within the turns, tokens and time left), with `jas: check failed: <cmd> (exit N); one fix round if turns remain` on stderr, and a second failure exits 6 |
 | `--read-only` | register only `read`, `ls` and `grep` (plus `web_fetch` and `web_search` when `web_tools` is on), for an audit or review that must not change the repository: no `write`, `edit` or `shell`, and no scenario `project` tool, whose commands can write (stderr says so when a trusted scenario names tools). The scenario `check` is skipped, as with `--no-check`. The system prompt tells the model the run is read-only, and `session_started` records `read_only: true`. Approvals and trust are unchanged. It is not a sandbox, since the model cannot start a process at all, and not offline: with `web_tools` on, the web tools can send repository text out, so leave it off for a local-only job |
 | `--output-schema FILE` | the final reply must be one JSON value matching this JSON Schema file (stdlib validator: types, enums, required, nested objects and arrays, `$ref` to local `#/$defs`, and composition keywords). The schema goes into the system prompt; after the final answer the JSON is extracted (the whole reply, or the one fenced block) and validated, and a mismatch goes back to the model for one repair turn in the same session. Each check logs `output_checked` (`valid`, `errors`, `structured_output`, `schema_hash`). A second mismatch exits 6. Composes with the scenario `check`: one fix message covers both. An invalid or unreadable schema is exit 2 before any log is written. Details: [Structured output](#structured-output---output-schema) |
-| `-o FILE`, `--output FILE` | with `--output-schema`, write the validated JSON (compact, newline-terminated, secrets redacted) to FILE atomically, only when the run's checks all pass; before `session_ended`. An existing file is left untouched on failure. Requires `--output-schema` and an existing parent directory (else exit 2) |
+| `-o FILE`, `--output FILE` | write the result to FILE atomically, only when the run's checks all pass; before `session_ended`. With `--output-schema` it holds the validated JSON (compact, newline-terminated, secrets redacted); without it, the final message (trimmed, newline-terminated, secrets redacted). An existing file is left untouched on failure. Needs an existing parent directory (else exit 2) |
 
 `jas run` prints diffs only on a terminal. Without `--json`, it ends with
 `jas: session <id>` on stderr, whatever the exit code, so a caller can pass
@@ -122,16 +122,39 @@ one JSON value matching it, with no prose around it.
   failure exits 1. Without `-o`, stdout is unchanged;
   the value is also in the event log (`output_checked`) and the
   [receipt](#jas-receipt).
+- **`-o` without `--output-schema`.** FILE receives the final message,
+  trimmed, with secrets redacted and a newline, under the same rules (only
+  when every check passed, mode 0600, temp file and rename). There is no
+  schema prompt, no repair turn and no `output_checked` event; a fenced block
+  is written as is, not extracted.
 - **Supported keywords.** `type`, `enum`, `const`; `properties`, `required`,
-  `additionalProperties`, `minProperties`, `maxProperties`; `items`,
-  `minItems`, `maxItems`, `uniqueItems`; `minLength`, `maxLength`, `pattern`
-  (Go RE2 syntax); `minimum`, `maximum`, `exclusiveMinimum`,
-  `exclusiveMaximum`, `multipleOf`; `allOf`, `anyOf`, `oneOf`, `not`; `$ref`
-  to a local pointer (`#`, `#/$defs/...`, `#/definitions/...`); and the
-  annotations `$schema`, root `$id`, `$comment`, `title`, `description`, `default`,
+  `additionalProperties`, `patternProperties`, `propertyNames`,
+  `dependentRequired`, `minProperties`, `maxProperties`; `prefixItems`,
+  `items`, `minItems`, `maxItems`, `uniqueItems`; `minLength`, `maxLength`,
+  `pattern` (Go RE2 syntax, as are `patternProperties` keys), `format`;
+  `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`;
+  `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`; `$ref` to a local
+  pointer (`#`, `#/$defs/...`, `#/definitions/...`); and the annotations
+  `$schema`, root `$id`, `$comment`, `title`, `description`, `default`,
   `examples`, `deprecated`, `readOnly`, `writeOnly`. Any other keyword is
   exit 2 before the session opens, never silently ignored, as is a schema
   that does not compile.
+  - With `prefixItems`, `items` applies only to the elements past the prefix;
+    without it, to every element.
+  - A key is validated by its `properties` schema and by every
+    `patternProperties` schema whose pattern matches it; such keys are exempt
+    from `additionalProperties`.
+  - `then` or `else` without `if` is exit 2. JSON Schema 2020-12 treats them as
+    a no-op; jas rejects them so a schema never checks less than it says.
+  - `format` checks strings (other types pass) against `date-time`, `date`,
+    `time` (RFC 3339 with a required offset; lowercase `t`/`z` accepted; a leap
+    second `:60` is rejected), `email` (a bare address: no display name or
+    comment), `uuid`, `uri` (absolute, ASCII, no spaces), `ipv4` and `ipv6`
+    (no zone). Any other format name is exit 2, including the common
+    `uri-reference`, `hostname`, `regex`, `json-pointer` and `iri`.
+  - Not supported (exit 2): `unevaluatedProperties`, `dependentSchemas`,
+    `contains`, the draft-07 array form of `items` and `additionalItems`,
+    and remote `$ref`.
 - **Limits.** The schema file may be at most 64 KiB and the extracted output
   1 MiB (larger output is a mismatch). A number longer than 1000 characters
   or with an exponent beyond ±1000 is out of range: a mismatch in the output,
