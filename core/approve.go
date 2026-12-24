@@ -437,3 +437,37 @@ func writeEscaped(b *strings.Builder, r rune) {
 func Sanitize(s string) string {
 	return strings.Join(strings.Fields(escapeRunes(s)), " ")
 }
+
+var _ ActionReviewer = (*Approver)(nil)
+
+// ReviewAction implements ActionReviewer. A clean verdict runs without a
+// prompt; with no one to ask, core runs only a clean call, so every other
+// verdict is Unavailable.
+func (a *Approver) ReviewAction(ctx context.Context, t Tool, args json.RawMessage, act UntrustedAction) (Decision, error) {
+	if v := act.Verdict; v != nil && v.Class == VerdictClean {
+		return AutoGranted, nil
+	}
+	if !a.Interactive || a.Level == Never {
+		return Unavailable, nil
+	}
+	ok, err := a.ask(ctx, a.actionPrompt(t, act))
+	if err != nil || !ok {
+		return Denied, err
+	}
+	return Granted, nil
+}
+
+// actionPrompt shows the guard's view of the call, not the raw arguments:
+// act.Args is what the guard scored.
+func (a *Approver) actionPrompt(t Tool, act UntrustedAction) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "review %s after untrusted content: %s\n", Sanitize(a.redacted(t.Name())), capSummary(SanitizeLine(a.redacted(act.Args))))
+	if v := act.Verdict; v != nil {
+		b.WriteString("  " + Sanitize(a.redacted(VerdictLine(v))) + "\n")
+		if v.Class == VerdictFlagged {
+			b.WriteString("  WARNING: flagged " + Sanitize(a.redacted(strings.Join(FlaggedKeys(v), ", "))) + "\n")
+		}
+	}
+	b.WriteString("allow this call? [y/N] ")
+	return b.String()
+}

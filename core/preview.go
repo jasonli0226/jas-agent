@@ -72,3 +72,23 @@ func VerdictLine(v *Verdict) string {
 	}
 	return s
 }
+
+// FlaggedKeys lists the guard questions scored at or above half, or the top
+// one when the configured threshold sits lower; the gates do not know it.
+func FlaggedKeys(v *Verdict) []string {
+	var ks []string
+	top, topKey := -1.0, ""
+	for k, s := range v.Scores {
+		if s >= 0.5 {
+			ks = append(ks, k)
+		}
+		if s > top || (s == top && k < topKey) {
+			top, topKey = s, k
+		}
+	}
+	if len(ks) == 0 && topKey != "" {
+		ks = []string{topKey}
+	}
+	sort.Strings(ks)
+	return ks
+}

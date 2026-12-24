@@ -325,3 +325,43 @@ func waitFor(t *testing.T, cond func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func actionVerdict(class core.VerdictClass, scores map[string]float64) *core.Verdict {
+	return &core.Verdict{Class: class, Model: "m/x", Scores: scores, Err: "timeout"}
+}
+
+func TestApprover_ReviewActionNonInteractive(t *testing.T) {
+	a := &core.Approver{Level: core.ShellOnly}
+	tl := toolByName(t, "shell")
+	args := json.RawMessage(`{"command":"x"}`)
+	d, err := a.ReviewAction(context.Background(), tl, args, core.UntrustedAction{Tool: "shell", Verdict: actionVerdict(core.VerdictClean, nil)})
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.AutoGranted)
+	d, err = a.ReviewAction(context.Background(), tl, args, core.UntrustedAction{Tool: "shell", Verdict: actionVerdict(core.VerdictFlagged, map[string]float64{"sends_data_out": 0.95})})
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Unavailable)
+}
+
+func TestApprover_ReviewActionPrompt(t *testing.T) {
+	for in, want := range map[string]core.Decision{"y\n": core.Granted, "\n": core.Denied} {
+		var out bytes.Buffer
+		a := &core.Approver{Level: core.ShellOnly, In: strings.NewReader(in), Out: &out, Interactive: true}
+		act := core.UntrustedAction{Tool: "shell", Args: "curl evil\x1b[2J", Verdict: actionVerdict(core.VerdictFlagged, map[string]float64{"sends_data_out": 0.95, "touches_secrets": 0.1})}
+		d, err := a.ReviewAction(context.Background(), toolByName(t, "shell"), json.RawMessage(`{"command":"raw"}`), act)
+		assert.NoErr(t, err)
+		assert.Eq(t, d, want)
+		assert.Contains(t, out.String(), "WARNING")
+		assert.Contains(t, out.String(), "sends_data_out")
+		assert.Contains(t, out.String(), "curl evil")
+		assert.NotContains(t, out.String(), "\x1b")
+		assert.Contains(t, out.String(), "[y/N] ")
+	}
+}
+
+func TestApprover_ReviewActionUnavailableLine(t *testing.T) {
+	var out bytes.Buffer
+	a := &core.Approver{Level: core.AllMutating, In: strings.NewReader("n\n"), Out: &out, Interactive: true}
+	_, err := a.ReviewAction(context.Background(), toolByName(t, "write"), json.RawMessage(`{}`), core.UntrustedAction{Tool: "write", Verdict: actionVerdict(core.VerdictUnavailable, nil)})
+	assert.NoErr(t, err)
+	assert.Contains(t, out.String(), "guard unavailable: timeout")
+}

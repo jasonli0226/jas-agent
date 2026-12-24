@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"sort"
 	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -215,22 +214,4 @@ func (t *taskGate) Review(ctx context.Context, tl core.Tool, args json.RawMessag
 	}
 }
 
-// flaggedKeys lists the guard questions scored at or above half, or the top
-// one when the configured threshold sits lower; the chat does not know it.
-func flaggedKeys(v *core.Verdict) []string {
-	var ks []string
-	top, topKey := -1.0, ""
-	for k, s := range v.Scores {
-		if s >= 0.5 {
-			ks = append(ks, k)
-		}
-		if s > top || (s == top && k < topKey) {
-			top, topKey = s, k
-		}
-	}
-	if len(ks) == 0 && topKey != "" {
-		ks = []string{topKey}
-	}
-	sort.Strings(ks)
-	return ks
-}
+func flaggedKeys(v *core.Verdict) []string { return core.FlaggedKeys(v) }
