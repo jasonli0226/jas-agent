@@ -55,6 +55,9 @@ type SessionConfig struct {
 	// once the time left drops below wrapTimeReserve, instead of being cut
 	// off mid-turn with no answer. 0 = unknown (no reserve).
 	Timeout time.Duration
+	// TaintSticky keeps untrusted-content taint across prompts: jas run and
+	// researchers, where no human reviews each prompt.
+	TaintSticky bool
 }
 
 // TurnResult describes how one user message (one Send, or the last steering
@@ -205,6 +208,13 @@ func (s *Session) Send(ctx context.Context, text string) (TurnResult, error) {
 // begin appends a user message and logs user_message and turn_started.
 func (s *Session) begin(text string, steer bool) *msgState {
 	s.pool = ""
+	if e := s.c.Exec; e != nil {
+		if steer {
+			e.addSteer(text)
+		} else {
+			e.startPrompt(text, s.c.TaintSticky)
+		}
+	}
 	s.addUser(text, steer)
 	s.note(s.c.Log.Append(EvTurnStarted, map[string]any{}))
 	return &msgState{}

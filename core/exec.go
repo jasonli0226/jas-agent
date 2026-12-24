@@ -68,6 +68,9 @@ type Executor struct {
 	// mid-batch; true ends the run ok with no further model request. nil
 	// means never.
 	Done func() bool
+
+	// taint is the session's untrusted-content state; its zero value is ready.
+	taint taintState
 }
 
 type slot struct {
@@ -86,6 +89,12 @@ type run struct {
 	stopErr error      // Unavailable
 	logMu   sync.Mutex // guards logErr: batch goroutines log result reviews
 	logErr  error      // first event-log failure
+
+	// Taint as of RunCalls entry: a result read by this batch never taints
+	// the calls of the same batch.
+	tainted bool
+	heads   []UntrustedHead
+	task    string
 }
 
 // Run executes calls and returns one tool_result block per call, in order.
@@ -107,6 +116,7 @@ func (e *Executor) RunWithHistory(ctx context.Context, history []providers.Messa
 // status (ok, error, denied, cancelled, ...), in call order.
 func (e *Executor) RunCalls(ctx context.Context, history []providers.Message, calls []providers.ContentBlock) ([]providers.ContentBlock, []string, error) {
 	r := &run{e: e, history: history}
+	r.tainted, r.heads, r.task = e.taintSnapshot()
 	var batch []*slot
 	flush := func() {
 		r.runBatch(ctx, batch)

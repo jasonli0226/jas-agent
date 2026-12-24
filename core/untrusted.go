@@ -124,6 +124,7 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 		s.settle(Result{Output: deniedMsg, IsError: true}, statusDenied)
 		return
 	}
+	r.e.Taint(UntrustedHead{Source: source, Host: host, Text: s.res.Output})
 	s.res.Output = UntrustedLabel(source, host) + "\n" + s.res.Output
 }
 
