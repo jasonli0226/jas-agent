@@ -1,0 +1,17 @@
+# source: synthetic
+provider: duckduckgo
+1. MCP Python SDK - modelcontextprotocol/python-sdk
+   https://github.com/modelcontextprotocol/python-sdk
+   The official Python SDK for Model Context Protocol servers and clients. Install it with `uv add "mcp[cli]"`, then run `mcp dev server.py` to test your server.
+2. Fetch MCP Server
+   https://github.com/modelcontextprotocol/servers/tree/main/src/fetch
+   A Model Context Protocol server that provides web content fetching capabilities, letting LLMs retrieve and process content from web pages.
+3. Build an MCP server in Python: step-by-step tutorial
+   https://example.org/tutorials/mcp-python-server
+   Create a project, add a tool with the @mcp.tool() decorator, and connect it to Claude Desktop by adding the server to your config file.
+4. Tools - Model Context Protocol
+   https://modelcontextprotocol.io/docs/concepts/tools
+   Tools let servers expose executable functionality to clients. Through tools, LLMs can interact with external systems, perform computations and take actions.
+5. Filesystem MCP Server
+   https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem
+   Node.js server implementing MCP for filesystem operations. Only directories passed as arguments can be read or written.

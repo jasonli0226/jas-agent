@@ -1,0 +1,17 @@
+# source: synthetic
+provider: duckduckgo
+1. Go Concurrency Patterns: Context - The Go Programming Language
+   https://go.dev/blog/context
+   At Google, we developed a context package that makes it easy to pass request-scoped values, cancellation signals and deadlines across API boundaries.
+2. context package - context - Go Packages
+   https://pkg.go.dev/context
+   Call the CancelFunc returned by WithCancel to release resources. Do not store Contexts inside a struct type; pass a Context explicitly to each function that needs it.
+3. Cancelling a goroutine with context in Go (example)
+   https://example.org/go/context-cancel
+   Use ctx, cancel := context.WithTimeout(parent, 2*time.Second) and always defer cancel(). Check ctx.Done() in your loop and return ctx.Err().
+4. Effective Go
+   https://go.dev/doc/effective_go
+   This document gives tips for writing clear, idiomatic Go code. It augments the language specification and the Tour of Go.
+5. How to stop a long-running HTTP request in Go
+   https://example.org/go/http-request-timeout
+   Create the request with http.NewRequestWithContext so it is cancelled when the context is. Run go test -race to catch data races.

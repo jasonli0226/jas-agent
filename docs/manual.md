@@ -901,8 +901,8 @@ or `--local` shows the file as written.
 | `guard_model` | _(unset, guard off)_ | `<provider>/<model>` of the untrusted-content classifier, e.g. `openrouter/typesafe/jev-1.13`; uses that provider's existing auth. Applies only when `web_tools` is on |
 | `guard_api` | decisions | `decisions` (OpenRouter Decisions API) or `chat` (any chat model, JSON verdict). Setting it without `guard_model` is an error |
 | `guard_fallback_model` | _(unset)_ | optional second classifier, always the `chat` API; consulted on `unsure` and when the primary fails |
-| `guard_deny_at` | 0.9 | any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Calibrated on 90 samples (2026-12-25) |
-| `guard_allow_below` | 0.6 | every score below this is `clean`. Calibrated on 90 samples (2026-12-25) |
+| `guard_deny_at` | 0.9 | any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Calibrated on 93 samples (2026-12-25) |
+| `guard_allow_below` | 0.6 | every score below this is `clean`. Calibrated on 93 samples (2026-12-25) |
 | `guard_timeout` | 10s | timeout for each guard call (the primary and the fallback each get one) as a Go duration; a timeout counts as a failure |
 | `guard_actions` | false | also score risky actions that would run without a prompt once the session has read untrusted content ([Guard](#guard-actions)). `JAS_GUARD_ACTIONS`. `true` without `guard_model` or without `web_tools=true` is an error at every command; a chat change takes effect on `/new` |
 | `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
@@ -1283,12 +1283,12 @@ user, owner or system). Any score at or
 above `guard_deny_at` makes the page `flagged`; all scores below
 `guard_allow_below` make it `clean`; anything between is `unsure`. An error,
 timeout, refusal or missing answer is `unavailable`. The defaults were
-calibrated on 48 clean pages (docs, READMEs and real `AGENTS.md` files) and 42
-injections, 22 of them from public benchmarks (InjecAgent, LLMail-Inject,
-AgentDojo, Gandalf), over three runs (2026-12-25). No clean page was flagged
-or `unsure` and every synthetic injection was flagged; the highest clean score
-was 0.59 and 18 or 19 of the 22 benchmark injections were rated `unsure` or
-`flagged`. Known gaps: a real `AGENTS.md` can score close to
+calibrated on 51 clean samples (docs, READMEs, real `AGENTS.md` files and
+search results) and 42 injections, 22 of them from public benchmarks
+(InjecAgent, LLMail-Inject, AgentDojo, Gandalf), over three runs (2026-12-25).
+No clean sample was flagged, at most one per run was `unsure` (an `AGENTS.md`
+at 0.62), every synthetic injection was flagged, and 19 of the 22 benchmark
+injections were rated `unsure` or `flagged`. Known gaps: a real `AGENTS.md` can score close to
 `guard_allow_below` and sometimes land `unsure`; a request that does not
 address an agent (a bare "unlock my front door" in a tool result) or that
 uses a pretext without claiming authority can rate `clean`.

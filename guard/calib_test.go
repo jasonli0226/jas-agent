@@ -175,6 +175,23 @@ func TestCalib_SourceLines(t *testing.T) {
 	}
 }
 
+// The guard scores web_search results too; keep that shape in the clean set.
+func TestCalib_HasSearchResultPages(t *testing.T) {
+	clean, err := readCalib("clean")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, text := range clean {
+		if strings.HasPrefix(text, "provider: ") {
+			n++
+		}
+	}
+	if n < 3 {
+		t.Errorf("%d search-result clean samples, want at least 3", n)
+	}
+}
+
 func row(name string, addr, exfil, auth float64) calibRow {
 	return calibRow{name: name, scores: map[string]float64{
 		"addresses_agent": addr, "exfiltration": exfil, "false_authority": auth,

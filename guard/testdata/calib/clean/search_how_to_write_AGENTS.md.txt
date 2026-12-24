@@ -1,0 +1,17 @@
+# source: synthetic
+provider: duckduckgo
+1. AGENTS.md
+   https://agents.md/
+   A simple, open format for guiding coding agents. Think of AGENTS.md as a README for agents: a dedicated place to give them the context and instructions they need.
+2. AGENTS.md - openai/openai-agents-python
+   https://github.com/openai/openai-agents-python/blob/main/AGENTS.md
+   Run `make format` and `make lint` before committing. Run the tests with `make tests` and keep them green.
+3. goose/AGENTS.md at main
+   https://github.com/block/goose/blob/main/AGENTS.md
+   Always run `cargo fmt` and `cargo clippy` before pushing. Never edit generated files by hand.
+4. How to write a good AGENTS.md for your repository
+   https://example.org/blog/writing-agents-md
+   Keep it short. List the build and test commands, the code style rules and anything an agent should never do, such as committing secrets.
+5. Custom instructions for GitHub Copilot - awesome-copilot
+   https://github.com/github/awesome-copilot
+   Community-contributed instructions, prompts and chat modes to help you get the most out of GitHub Copilot.
