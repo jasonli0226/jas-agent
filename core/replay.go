@@ -62,6 +62,8 @@ type ReplayState struct {
 	// unscored after a resume.
 	Tainted    bool
 	TaintHeads []UntrustedHead
+
+	pendingTaint bool // a tainted delivery the next prompt must not clear
 }
 
 // InterruptedCall is a tool call that never logged a result. Status is
@@ -318,7 +320,7 @@ func (r *replayer) apply(line int, ev replayLine) {
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{Type: EvTaskDelivered, ID: ev.TaskID, Via: ev.Via})
 		if ev.Tainted {
-			r.st.Tainted = true // no head: the report text is not in this event
+			r.st.Tainted, r.st.pendingTaint = true, true // no head: the report text is not in this event
 		}
 
 		r.st.PendingTasks = slices.DeleteFunc(r.st.PendingTasks, func(p PendingTask) bool { return p.ID == ev.TaskID })
@@ -350,7 +352,8 @@ func (r *replayer) clearTaint(ev replayLine) {
 	if ev.Steer || r.st.Kind == "run" {
 		return
 	}
-	r.st.Tainted, r.st.TaintHeads = false, nil
+	r.st.Tainted, r.st.TaintHeads = r.st.pendingTaint, nil
+	r.st.pendingTaint = false
 }
 
 // compact replaces the history before first_kept_id with the summary, as the

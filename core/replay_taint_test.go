@@ -138,7 +138,30 @@ func TestReplayTaint_DeliveredReport(t *testing.T) {
 
 	st = replayEvents(t, "",
 		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "inject", "tainted": true}},
+		[2]any{core.EvUserMessage, userMsg("carries it", nil)},
 		[2]any{core.EvUserMessage, userMsg("next", nil)},
 	)
 	assert.Eq(t, st.Tainted, false)
+}
+
+func TestReplayTaint_MessageDeliveryBeforePrompt(t *testing.T) {
+	st := replayEvents(t, "",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "message", "tainted": true}},
+		[2]any{core.EvUserMessage, userMsg("report + prompt", nil)},
+	)
+	assert.Eq(t, st.Tainted, true)
+
+	st = replayEvents(t, "",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "message", "tainted": true}},
+		[2]any{core.EvUserMessage, userMsg("report + prompt", nil)},
+		[2]any{core.EvUserMessage, userMsg("next", nil)},
+	)
+	assert.Eq(t, st.Tainted, false)
+
+	st = replayEvents(t, "",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "inject", "tainted": true}},
+		[2]any{core.EvUserMessage, userMsg("steer", map[string]any{"steer": true})},
+		[2]any{core.EvUserMessage, userMsg("prompt", nil)},
+	)
+	assert.Eq(t, st.Tainted, true)
 }

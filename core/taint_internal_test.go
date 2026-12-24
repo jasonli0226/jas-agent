@@ -16,3 +16,14 @@ func TestTaint_AddSteerKeepsTaint(t *testing.T) {
 	assert.Eq(t, len(heads), 1)
 	assert.Eq(t, task, "p\n\ns")
 }
+
+func TestTaint_DeliveredSurvivesNextPrompt(t *testing.T) {
+	e := &Executor{}
+	e.TaintDelivered(UntrustedHead{Source: "research report", Text: "r"})
+	e.startPrompt("carrying the report", false)
+	tainted, heads, _ := e.taintSnapshot()
+	assert.Eq(t, tainted, true)
+	assert.Eq(t, len(heads), 1)
+	e.startPrompt("second", false)
+	assert.Eq(t, e.Tainted(), false)
+}

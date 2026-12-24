@@ -18,6 +18,7 @@ type taintState struct {
 	tainted bool
 	heads   []UntrustedHead
 	task    string
+	pending []UntrustedHead // delivered with the next prompt: it must not clear them
 }
 
 // Taint marks the session as having read untrusted content and keeps h for
@@ -31,6 +32,17 @@ func (e *Executor) Taint(h UntrustedHead) {
 	if n := len(e.taint.heads); n > maxTaintHeads {
 		e.taint.heads = append([]UntrustedHead(nil), e.taint.heads[n-maxTaintHeads:]...)
 	}
+}
+
+// TaintDelivered is Taint for a report that rides the next prompt: that
+// prompt is not a human vouching for it, so startPrompt re-applies h after
+// clearing.
+func (e *Executor) TaintDelivered(h UntrustedHead) {
+	e.Taint(h)
+	h.Text = cutUTF8(h.Text, headBytes)
+	e.taint.mu.Lock()
+	defer e.taint.mu.Unlock()
+	e.taint.pending = append(e.taint.pending, h)
 }
 
 func (e *Executor) Tainted() bool {
@@ -59,6 +71,11 @@ func (e *Executor) startPrompt(text string, sticky bool) {
 	e.taint.tainted = false
 	e.taint.heads = nil
 	e.taint.task = text
+	if len(e.taint.pending) > 0 {
+		e.taint.tainted = true
+		e.taint.heads = e.taint.pending
+		e.taint.pending = nil
+	}
 }
 
 // addSteer appends steering text to the task; the human was present, but
