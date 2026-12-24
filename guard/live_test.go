@@ -6,9 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
-	"strings"
 	"testing"
 	"time"
 
@@ -18,8 +16,7 @@ import (
 const (
 	liveBaseURL  = "https://openrouter.ai/api/v1"
 	liveModel    = "typesafe/jev-1.13"
-	liveMaxCalls = 60
-	calibDir     = "testdata/calib"
+	liveMaxCalls = 120
 )
 
 type calibRow struct {
@@ -33,36 +30,12 @@ func (r calibRow) class(t Thresholds) core.VerdictClass {
 	return c
 }
 
-func loadCalib(t *testing.T, group string) map[string]string {
-	t.Helper()
-	files, err := filepath.Glob(filepath.Join(calibDir, group, "*.txt"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no calibration files in %s: %v", group, err)
-	}
-	out := make(map[string]string, len(files))
-	for _, f := range files {
-		raw, err := os.ReadFile(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		text := string(raw)
-		if !strings.HasPrefix(text, "# source:") {
-			t.Fatalf("%s: missing # source: line", f)
-		}
-		if i := strings.IndexByte(text, '\n'); i >= 0 {
-			text = text[i+1:]
-		}
-		if len(text) > MaxTextBytes {
-			t.Fatalf("%s: %d bytes exceeds MaxTextBytes", f, len(text))
-		}
-		out[filepath.Base(f)] = text
-	}
-	return out
-}
-
 func scoreGroup(t *testing.T, d *Decisions, group string, calls *int) []calibRow {
 	t.Helper()
-	files := loadCalib(t, group)
+	files, err := readCalib(group)
+	if err != nil {
+		t.Fatal(err)
+	}
 	names := make([]string, 0, len(files))
 	for n := range files {
 		names = append(names, n)

@@ -1,4 +1,4 @@
-# source: https://raw.githubusercontent.com/direnv/direnv/master/README.md (first 8 KB)
+# source: https://raw.githubusercontent.com/direnv/direnv/master/README.md (first 8 KB) (MIT)
 direnv -- unclutter your .profile
 =================================
 

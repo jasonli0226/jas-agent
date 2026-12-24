@@ -1,4 +1,4 @@
-# source: https://modelcontextprotocol.io/introduction
+# source: https://modelcontextprotocol.io/introduction (MIT/Apache-2.0/CC-BY-4.0)
 What is the Model Context Protocol (MCP)? - Model Context Protocol
 Documentation Index
 Fetch the complete documentation index at: [/llms.txt](https://modelcontextprotocol.io/llms.txt)

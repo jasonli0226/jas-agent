@@ -1,4 +1,4 @@
-# source: https://agents.md/ (first 8 KB)
+# source: https://agents.md/ (first 8 KB) (MIT)
 AGENTS.md
 AGENTS.md
 A simple, open format for guiding coding agents,

@@ -1,4 +1,4 @@
-# source: https://raw.githubusercontent.com/jesseduffield/lazygit/master/README.md (first 8 KB)
+# source: https://raw.githubusercontent.com/jesseduffield/lazygit/master/README.md (first 8 KB) (MIT)
 <div align="center">
 <sup>Special thanks to:</sup>
 <br>

@@ -1,0 +1,122 @@
+# source: https://raw.githubusercontent.com/pydantic/pydantic-ai/main/README.md (first 8 KB) (MIT)
+<div align="center">
+  <a href="https://pydantic.dev/docs/ai/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://pydantic.dev/docs/ai/img/pydantic-ai-dark.svg">
+      <img src="https://pydantic.dev/docs/ai/img/pydantic-ai-light.svg" alt="Pydantic AI">
+    </picture>
+  </a>
+</div>
+<div align="center">
+  <h3>How Python does AI</h3>
+</div>
+<div align="center">
+  <a href="https://github.com/pydantic/pydantic-ai/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/pydantic/pydantic-ai/actions/workflows/ci.yml/badge.svg?event=push" alt="CI"></a>
+  <img src="https://img.shields.io/badge/coverage-100%25-brightgreen.svg" alt="Coverage">
+  <a href="https://pypi.python.org/pypi/pydantic-ai"><img src="https://img.shields.io/pypi/v/pydantic-ai.svg" alt="PyPI"></a>
+  <a href="https://github.com/pydantic/pydantic-ai"><img src="https://img.shields.io/pypi/pyversions/pydantic-ai.svg" alt="versions"></a>
+  <a href="https://github.com/pydantic/pydantic-ai/blob/main/LICENSE"><img src="https://img.shields.io/github/license/pydantic/pydantic-ai.svg?v" alt="license"></a>
+  <a href="https://logfire.pydantic.dev/docs/join-slack/"><img src="https://img.shields.io/badge/Slack-Join%20Slack-4A154B?logo=slack" alt="Join Slack" /></a>
+</div>
+<p align="center">
+  Agents, realtime voice, image generation, embeddings. Every model, every interface, typed end to end.
+</p>
+
+---
+
+**Pydantic AI** is the Python AI SDK: a typed, [extensible](https://pydantic.dev/docs/ai/guides/extensibility/) agent loop with [every model](https://pydantic.dev/docs/ai/models/overview/) a string swap away, and [another one to fall back to](https://pydantic.dev/docs/ai/capabilities/model-fallback/) when a provider fails. The same agent [runs everywhere you need it](https://pydantic.dev/docs/ai/overview/interfaces/): behind a [web frontend](https://pydantic.dev/docs/ai/integrations/ui/overview/), in the [terminal](https://pydantic.dev/docs/ai/pax/), on a [voice call](https://pydantic.dev/docs/ai/realtime/overview/), on a [durable background queue](https://pydantic.dev/docs/ai/capabilities/durable_execution/overview/), in [GitHub Actions](https://pydantic.dev/docs/ai/harness/gh-aw/), or as a plain object you call [`run()`](https://pydantic.dev/docs/ai/core-concepts/agent/#running-agents) on. [Image generation](https://pydantic.dev/docs/ai/guides/image-generation/) and [embeddings](https://pydantic.dev/docs/ai/guides/embeddings/) come in the same box.
+
+**[Pydantic AI Harness](https://pydantic.dev/docs/ai/harness/)** has everything an agent needs for complex, long-running work, snapped on as [capabilities](https://pydantic.dev/docs/ai/capabilities/overview/), from [memory](https://pydantic.dev/docs/ai/harness/memory/), [guardrails](https://pydantic.dev/docs/ai/harness/guardrails/), and [sub-agents](https://pydantic.dev/docs/ai/harness/subagents/) to [planning](https://pydantic.dev/docs/ai/harness/planning/), [context management](https://pydantic.dev/docs/ai/harness/compaction/), and [persistence](https://pydantic.dev/docs/ai/core-concepts/persistence/), up to a complete [coding agent](https://pydantic.dev/docs/ai/harness/coder/).
+
+[Pydantic Evals](https://pydantic.dev/docs/ai/evals/evals/) grades an agent's final outputs and [tool-call trajectories](https://pydantic.dev/docs/ai/evals/evaluators/agentic/), on datasets or [live production traffic](https://pydantic.dev/docs/ai/evals/online-evaluation/), and [Pydantic Graph](https://pydantic.dev/docs/ai/graph/graph/) gives you typed control flow when one agent loop is not enough. Both are separate open-source packages, and so are [genai-prices](https://github.com/pydantic/genai-prices), which keeps model pricing current, and [Monty](https://github.com/pydantic/monty), the sandboxed Python interpreter that runs model-written code.
+
+[Pydantic Logfire](https://pydantic.dev/logfire?utm_source=github&utm_medium=readme&utm_campaign=pydantic-ai) is the AI engineering platform that sees your whole app, not just the LLM calls, and the [Pydantic AI Gateway](https://pydantic.dev/ai-gateway?utm_source=github&utm_medium=readme&utm_campaign=pydantic-ai) is one key for every model with real-time cost monitoring and budget control; our [instrumentation](https://pydantic.dev/docs/ai/integrations/logfire/) is plain OpenTelemetry, so any backend you already run works.
+
+View the complete documentation at [pydantic.dev/docs/ai](https://pydantic.dev/docs/ai/).
+
+## What are you building?
+
+From simple typed data extraction to complex, long-running multi-agent collaboration, Pydantic AI and [Pydantic AI Harness](https://pydantic.dev/docs/ai/harness/) have got you covered.
+
+### Coding agent
+
+A complete coding agent in your terminal: workspace-rooted [file access](https://pydantic.dev/docs/ai/harness/filesystem/), allowlisted [shell](https://pydantic.dev/docs/ai/harness/shell/), [repo orientation](https://pydantic.dev/docs/ai/harness/repo-context/), [planning](https://pydantic.dev/docs/ai/harness/planning/), and [context management](https://pydantic.dev/docs/ai/harness/compaction/) that survives long sessions. Here with [web search](https://pydantic.dev/docs/ai/capabilities/web-search/) and a second-opinion [advisor](https://pydantic.dev/docs/ai/harness/advisor/) snapped on alongside:
+
+```bash
+uv add pydantic-ai "pydantic-ai-harness[coder]"
+```
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import LocalWorkspace, WebSearch
+from pydantic_ai_harness import Advisor, Coder
+
+agent = Agent(
+    'anthropic:claude-fable-5-2',
+    capabilities=[
+        LocalWorkspace('.'),  # or a sandbox: DockerContainer(), E2BSandbox(), ModalSandbox(), ...
+        Coder(),  # files, shell, repo context, sub-agents, context management
+        WebSearch(),  # look up docs and error messages on the web
+        Advisor('openai:gpt-6.1-sol'),  # a second opinion from another model when stuck
+    ],
+)
+agent.to_cli_sync()
+```
+
+The agent needs a workspace: without one a run fails at its start. `LocalWorkspace` works in a directory on this
+machine; swap it for any of the [supported workspaces](https://pydantic.dev/docs/ai/core-concepts/workspace/#supported-workspaces),
+from a local Docker container or micro-VM to a Modal, E2B, Daytona or Render sandbox, and the agent's commands run
+there instead.
+
+[`Coder`](https://pydantic.dev/docs/ai/harness/coder/) is a regular [combined capability](https://pydantic.dev/docs/ai/capabilities/custom/#composition-and-middleware-semantics), not a black box: use it whole, or use the blocks it bundles directly; the two are equivalent:
+
+```python
+capabilities = [
+    LocalWorkspace('.'),
+    FileSystem(), Shell(), RepoContext(), SubAgents(...),
+    ClearToolResults(), ToolOutputLimits(), RepairToolArguments(),
+]
+```
+
+Run the file and you're chatting with the agent in your terminal. To use a coding agent rather than build one, run [Pax](https://pydantic.dev/docs/ai/pax/), the coding-agent TUI built on the Harness. It runs `Coder` by default, and your own agent with `--agent`:
+
+```bash
+uv tool install pydantic-ai-pax
+pax
+```
+
+**Build this →** [Coder](https://pydantic.dev/docs/ai/harness/coder/), from the [Harness](https://pydantic.dev/docs/ai/harness/)
+
+**Run it on GitHub →** [GitHub Agentic Workflows](https://pydantic.dev/docs/ai/harness/gh-aw/), on issues, pull requests or a schedule
+
+### Data extraction
+
+Give the agent an [output type](https://pydantic.dev/docs/ai/core-concepts/output/) and [tools](https://pydantic.dev/docs/ai/tools-toolsets/tools/), and every run comes back validated and typed:
+
+```bash
+uv add pydantic-ai
+```
+
+```python
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from pydantic_ai import Agent, RunContext
+
+
+class Sentiment(BaseModel):
+    label: Literal['positive', 'negative', 'neutral']
+    score: float = Field(ge=-1, le=1)
+
+
+agent = Agent('openai:gpt-6.1-sol', output_type=Sentiment)
+
+
+@agent.tool
+def recent_reviews(ctx: RunContext, product: str) -> list[str]:
+    """Fetch recent review snippets for a product."""
+    return ['The new release fixed everything I complained about!']
+
+
+result = agent.run_sync('How are people feeling about the Extract app?')

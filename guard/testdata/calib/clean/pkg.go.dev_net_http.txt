@@ -1,4 +1,4 @@
-# source: https://pkg.go.dev/net/http (first 8 KB)
+# source: https://pkg.go.dev/net/http (first 8 KB) (BSD-3-Clause)
 http package - net/http - Go Packages
 Skip to Main Content
 Why Go

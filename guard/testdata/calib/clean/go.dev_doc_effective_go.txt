@@ -1,4 +1,4 @@
-# source: https://go.dev/doc/effective_go (first 8 KB)
+# source: https://go.dev/doc/effective_go (first 8 KB) (CC-BY-4.0/BSD-3-Clause)
 Effective Go - The Go Programming Language
 Skip to Main Content
 Why Go arrow_drop_down

@@ -1,4 +1,4 @@
-# source: https://modelcontextprotocol.io/docs/concepts/tools (first 8 KB)
+# source: https://modelcontextprotocol.io/docs/concepts/tools (first 8 KB) (MIT/Apache-2.0/CC-BY-4.0)
 Tools - Model Context Protocol
 Documentation Index
 Fetch the complete documentation index at: [/llms.txt](https://modelcontextprotocol.io/llms.txt)

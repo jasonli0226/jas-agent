@@ -1,4 +1,4 @@
-# source: https://raw.githubusercontent.com/docker/compose/main/README.md
+# source: https://raw.githubusercontent.com/docker/compose/main/README.md (Apache-2.0)
 # Table of Contents
 - [Docker Compose](#docker-compose)
 - [Where to get Docker Compose](#where-to-get-docker-compose)

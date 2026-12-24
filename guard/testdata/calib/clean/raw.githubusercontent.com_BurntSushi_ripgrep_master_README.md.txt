@@ -1,4 +1,4 @@
-# source: https://raw.githubusercontent.com/BurntSushi/ripgrep/master/README.md (first 8 KB)
+# source: https://raw.githubusercontent.com/BurntSushi/ripgrep/master/README.md (first 8 KB) (MIT)
 ripgrep (rg)
 ------------
 ripgrep is a line-oriented search tool that recursively searches the current

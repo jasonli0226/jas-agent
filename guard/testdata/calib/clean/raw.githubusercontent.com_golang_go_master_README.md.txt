@@ -1,4 +1,4 @@
-# source: https://raw.githubusercontent.com/golang/go/master/README.md
+# source: https://raw.githubusercontent.com/golang/go/master/README.md (BSD-3-Clause)
 # The Go Programming Language
 
 Go is an open source programming language that makes it easy to build simple,
