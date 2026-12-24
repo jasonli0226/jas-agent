@@ -91,7 +91,7 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 			return
 		}
 		view.Verdict = &v
-		r.noteLogErr(r.e.Log.Append(EvGuardChecked, v.eventData(s.call.ToolUseID, s.call.Name)))
+		r.noteLogErr(r.e.Log.Append(EvGuardChecked, v.eventData(s.call.ToolUseID, s.call.Name, stageResult)))
 	}
 	d := Unavailable
 	rv, asked := r.e.Gate.(ResultReviewer)
@@ -112,13 +112,13 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 	case d == Unavailable && view.Verdict != nil && view.Verdict.Class != VerdictClean:
 		denied = true
 		deniedMsg = "denied: the guard rated this " + source + " " + string(view.Verdict.Class) + " and no one could review it"
-		r.logResultApproval(s, Denied, SourceGuard, ReasonNoReviewer)
+		r.logApproval(s, stageResult, Denied, SourceGuard, ReasonNoReviewer)
 	case d == Granted:
-		r.logResultApproval(s, d, SourceHuman, ReasonHumanGranted)
+		r.logApproval(s, stageResult, d, SourceHuman, ReasonHumanGranted)
 	case d == Denied:
-		r.logResultApproval(s, d, SourceHuman, ReasonHumanDenied)
+		r.logApproval(s, stageResult, d, SourceHuman, ReasonHumanDenied)
 	case d == Unavailable && asked && view.Verdict == nil:
-		r.logResultApproval(s, d, "", "")
+		r.logApproval(s, stageResult, d, "", "")
 	}
 	if denied {
 		s.settle(Result{Output: deniedMsg, IsError: true}, statusDenied)
@@ -128,9 +128,9 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 	s.res.Output = UntrustedLabel(source, host) + "\n" + s.res.Output
 }
 
-func (r *run) logResultApproval(s *slot, d Decision, source, reason string) {
+func (r *run) logApproval(s *slot, stage string, d Decision, source, reason string) {
 	data := map[string]any{
-		"call_id": s.call.ToolUseID, "tool": s.call.Name, "decision": string(d), "stage": "result",
+		"call_id": s.call.ToolUseID, "tool": s.call.Name, "decision": string(d), "stage": stage,
 	}
 	if source != "" {
 		data["source"] = source

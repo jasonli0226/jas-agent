@@ -35,6 +35,9 @@ type Executor struct {
 	Filter func(Result) Result // redaction hook; nil means identity
 	Guard  Guard               // classifies untrusted results after Filter; nil means no guard
 	Redact func(string) string // applied to each shown diff line; nil is identity
+	// GuardActions, with Guard set, scores each guarded call that would run
+	// unasked once the session has read untrusted content.
+	GuardActions bool
 	// Touched, when set, hears about writes for session records: the resolved
 	// path after a successful write or edit, and tool "shell" with path ""
 	// after any shell call that ran (its writes can't be tracked).
@@ -241,6 +244,7 @@ func (r *run) cancelRest(rest []providers.ContentBlock) {
 
 // runBatch runs the unsettled slots in parallel, then logs results in call order.
 func (r *run) runBatch(ctx context.Context, batch []*slot) {
+	r.checkActions(ctx, batch)
 	var wg sync.WaitGroup
 	for _, s := range batch {
 		if s.settled {
@@ -258,6 +262,23 @@ func (r *run) runBatch(ctx context.Context, batch []*slot) {
 	for _, s := range batch {
 		r.emitResult(s)
 	}
+}
+
+// checkActions scores the batch's eligible calls; every check ends before
+// any call of the batch starts.
+func (r *run) checkActions(ctx context.Context, batch []*slot) {
+	var wg sync.WaitGroup
+	for _, s := range batch {
+		if s.settled || !r.actionEligible(s) {
+			continue
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r.checkAction(ctx, s)
+		}()
+	}
+	wg.Wait()
 }
 
 // AlwaysAsker is a tool some of whose calls are put to the user at every
@@ -341,6 +362,11 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	default: // Unavailable or anything unrecognised: stop the turn
 		r.stopErr = &ExitError{Code: ExitApprovalNeeded, Reason: "approval needed but no terminal is available"}
 		s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+		r.emitResult(s)
+		return
+	}
+	// Only an unasked call is scored: a prompted one already had a human.
+	if d == AutoGranted && r.actionEligible(s) && !r.checkAction(ctx, s) {
 		r.emitResult(s)
 		return
 	}

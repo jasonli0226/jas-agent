@@ -49,7 +49,7 @@ func (e *Executor) taintSnapshot() (bool, []UntrustedHead, string) {
 // researchers) never clears taint: nobody is there to vouch for the next
 // prompt.
 func (e *Executor) startPrompt(text string, sticky bool) {
-	text = e.redactTask(text)
+	text = e.redact(text)
 	e.taint.mu.Lock()
 	defer e.taint.mu.Unlock()
 	if sticky {
@@ -64,13 +64,13 @@ func (e *Executor) startPrompt(text string, sticky bool) {
 // addSteer appends steering text to the task; the human was present, but
 // steering does not vouch for content already read.
 func (e *Executor) addSteer(text string) {
-	text = e.redactTask(text)
+	text = e.redact(text)
 	e.taint.mu.Lock()
 	defer e.taint.mu.Unlock()
 	e.taint.task = joinTask(e.taint.task, text)
 }
 
-func (e *Executor) redactTask(text string) string {
+func (e *Executor) redact(text string) string {
 	if e.Redact != nil {
 		return e.Redact(text)
 	}

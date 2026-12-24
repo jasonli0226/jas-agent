@@ -49,8 +49,8 @@ func fetchCall() providers.ContentBlock {
 		Input: json.RawMessage(`{"url":"https://a.example/x"}`)}
 }
 
-func untrustedExec(log EventLog, gate Gate, tool Tool) *Executor {
-	e := newExec(log, gate, tool)
+func untrustedExec(log EventLog, gate Gate, tools ...Tool) *Executor {
+	e := newExec(log, gate, tools...)
 	e.Filter = func(r Result) Result { r2 := (&Redactor{}).Filter(r); return r2 }
 	return e
 }

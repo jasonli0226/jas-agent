@@ -87,13 +87,20 @@ func (c VerdictClass) reason() string {
 	return ReasonGuardUnavailable
 }
 
-func (v Verdict) eventData(callID, tool string) map[string]any {
+// Stages of a guard check: the untrusted result itself, or a call proposed
+// after reading one.
+const (
+	stageResult = "result"
+	stageAction = "action"
+)
+
+func (v Verdict) eventData(callID, tool, stage string) map[string]any {
 	scores := v.Scores
 	if scores == nil {
 		scores = map[string]float64{}
 	}
 	d := map[string]any{
-		"call_id": callID, "tool": tool, "class": string(v.Class), "reason": v.Class.reason(),
+		"call_id": callID, "tool": tool, "stage": stage, "class": string(v.Class), "reason": v.Class.reason(),
 		"scores": scores, "guard_model": v.Model, "source": v.Source, "usage": v.Usage,
 	}
 	if v.Truncated {
