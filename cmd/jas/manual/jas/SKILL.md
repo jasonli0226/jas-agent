@@ -24,7 +24,7 @@ flags, keys, defaults, exit codes and event fields, read
 | `jas config get/set/unset/list`, `jas config init` | settings in `~/.jas/config.json` (`--in-profile`: the active profile's `config.json`) |
 | `jas profile list/use/new/show` | profiles: skills, `AGENTS.md`, settings under `~/.jas/profiles/<name>/` |
 | `jas auth add <provider>` | store a key in `~/.jas/auth.json` (0600); any preset or `providers.<name>` name |
-| `jas skill install\|remove\|list` | install the bundled `jas-run` skill (how another agent invokes `jas run`) into other agents' skill dirs |
+| `jas skill install\|remove\|list` | install the bundled `jas-run` skill (how another agent invokes `jas run`) into other agents' skill dirs, or copy a skill pack (git URL or folder) into a jas profile's `skills/` |
 | `jas memory [--path]` | memory report: mode, profile and project memory dirs, index size, note counts |
 | `jas sandbox check [--json]` | the shell sandbox a session here would get: backend, what it hides, the fix for a missing backend; exit 0 when `strict` would pass, 1 when not |
 | `jas bootstrap [--json] [--dry-run] [--no-llm] [--trust-project] [--max-tokens N] [--timeout D]` | draft `.jas/scenario.yaml` from a read-only scan of the repo, refined by a short read-only model study when a model is configured (`--no-llm` and `--dry-run` skip it; `--json` does not, so CI passes `--no-llm`; `--dry-run` writes nothing, not even a session log); the study may draft `AGENTS.md`, written only after a `y`; an existing scenario is never touched (the draft goes to `.jas/scenario.draft.yaml` with a diff); nothing applies until the project is trusted |

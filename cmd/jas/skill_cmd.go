@@ -17,12 +17,15 @@ import (
 const skillUsage = `usage:
   jas skill install [--user|--project] [--agent NAME[,NAME...]]
   jas skill remove  [--user|--project] [--agent NAME[,NAME...]]
+  jas skill install <git-url|path> [--profile NAME] [--skill NAME[,NAME...]]
+  jas skill remove  <name>... [--profile NAME]
   jas skill list
-skill: the bundled jas-run skill (how another agent invokes jas run)
-agents: agents (the ~/.agents / .agents skills location), claude-code`
+without a source or name: the bundled jas-run skill, for other agents
+  (agents: the ~/.agents / .agents skills location, claude-code)
+with one: skills copied into a jas profile's skills/ folder`
 
-// skillName is the only skill `jas skill` manages: the bundled jas-run
-// invocation contract (#288). Arbitrary-skill installs are future work.
+// skillName is the bundled jas-run invocation contract (#288), the skill
+// `jas skill` installs into other agents' skill dirs.
 const skillName = "jas-run"
 
 // skillAgents maps --agent names to a marker; the targets below decide what
@@ -32,6 +35,9 @@ var skillAgents = map[string]bool{"agents": true, "claude-code": true}
 func skillCmd(args []string) error {
 	if len(args) == 0 {
 		return usageErr("%s", skillUsage)
+	}
+	if done, err := skillPackCmd(args); done {
+		return err
 	}
 	user, project := true, false // --user is the default scope
 	var agentNames string
@@ -86,9 +92,53 @@ func skillCmd(args []string) error {
 		}
 		return skillRemove(dirs)
 	case "list":
-		return skillList(append(skillUserTargets(names), skillProjectTargets(names)...))
+		if err := skillList(append(skillUserTargets(names), skillProjectTargets(names)...)); err != nil {
+			return err
+		}
+		return listPackSkills()
 	}
 	return usageErr("unknown skill command %q\n%s", args[0], skillUsage)
+}
+
+// skillPackCmd handles install and remove when they name a source or skills
+// (a positional argument); done is false for the jas-run forms.
+func skillPackCmd(args []string) (done bool, err error) {
+	if args[0] != "install" && args[0] != "remove" {
+		return false, nil
+	}
+	if !hasPositional(args[1:]) {
+		return false, nil
+	}
+	install := args[0] == "install"
+	a, pos, perr := parsePackArgs(args[1:], install)
+	if perr != nil {
+		return true, usageErr("%v\n%s", perr, skillUsage)
+	}
+	if install {
+		if len(pos) != 1 {
+			return true, usageErr("install takes one source\n%s", skillUsage)
+		}
+		a.source = pos[0]
+		return true, skillPackInstall(a)
+	}
+	a.names = pos
+	return true, skillPackRemove(a)
+}
+
+// hasPositional reports an argument that is neither a flag nor the value
+// after a valued flag given without "=".
+func hasPositional(args []string) bool {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") {
+			return true
+		}
+		switch strings.TrimLeft(a, "-") {
+		case "agent", "profile", "skill":
+			i++
+		}
+	}
+	return false
 }
 
 // chooseAgents asks which agent targets an install writes into, numbered:

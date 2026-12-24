@@ -26,7 +26,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas config set\|get\|unset\|list\|init` | settings |
 | `jas profile list\|use\|new\|show` | named bundles of skills, instructions and settings |
 | `jas auth add\|list\|rm\|rotate` | API keys |
-| `jas skill install\|remove\|list` | install the bundled `jas-run` skill where other agents find it |
+| `jas skill install\|remove\|list` | install the bundled `jas-run` skill where other agents find it, or a skill pack into a jas profile |
 | `jas sessions [--prune]` | other jas sessions working in this repo |
 | `jas receipt [verify] [--json] <session-id\|latest\|path>` | one outcome summary of a session's event log, or a check of its `parent_id` chain ([`jas receipt`](#jas-receipt)) |
 | `jas memory [--path]` | memory dirs, index size and note counts; `--path` prints the project memory dir |
@@ -272,6 +272,39 @@ prints each target with `installed (current)`, `installed (stale)` or
 `not installed`, comparing the copy with the embedded one. Both scopes may
 be given; `--project` also writes `.claude/skills` only when `.claude`
 exists at the root.
+
+#### Skill packs
+
+Given a source, `install` copies skills into a jas profile instead:
+
+```
+jas skill install <git-url|path> [--profile NAME] [--skill NAME[,NAME...]]
+jas skill remove  <name>... [--profile NAME]
+```
+
+| flag | does |
+|---|---|
+| `--profile NAME` | the profile whose `skills/` folder receives the skills (default: the active profile). The profile must exist: `jas profile new NAME` |
+| `--skill NAME` | comma list (repeatable) of the skills to copy; the default is every skill in the source |
+
+The source is a local folder, or else a git URL that jas clones (shallow,
+with the `ext::` transport refused) into a temporary folder. Skills are the
+folders holding a `SKILL.md` under the source's `skills/`; without any
+there, the folders holding one at the source root; else the root itself, if
+it has a `SKILL.md`, named after the source. Each skill keeps its folder
+name, so skills that refer to each other by relative path still resolve
+side by side in `~/.jas/profiles/<profile>/skills/`. A folder name must be
+1-64 characters of a-z, 0-9 and `-`.
+
+Only regular files and folders are copied: a symlink in the source is
+skipped with a note on stderr, since it could point anywhere on the
+machine. `.git` is not copied. Each installed skill gets a hidden
+`.jas-source` file recording the source, the commit (for a git URL) and the
+time. Re-running `install` replaces a skill carrying that file, so files
+removed from the source go too; a skill folder without it (one you wrote
+by hand) is never replaced: `install` fails and names it. `remove` deletes
+only skills that carry `.jas-source`. `list` also prints the active
+profile's installed skills with their source.
 
 ### `jas sessions`
 

@@ -67,7 +67,7 @@ CI 级的框架上（事件日志、退出码），可供脚本或另一个代�
 | `jas config set\|get\|unset\|list\|init` | 分层设置 |
 | `jas auth add\|list\|rm\|rotate` | API key（以 0600 保存，或保存环境变量引用） |
 | `jas profile list\|use\|new\|show` | 按名组织的技能、`AGENTS.md` 和设置 |
-| `jas skill install\|remove\|list` | 把 `jas-run` 技能安装到其他代理能找到的位置 |
+| `jas skill install\|remove\|list` | 把 `jas-run` 技能安装到其他代理能找到的位置，或把技能包（git URL 或文件夹）安装到 jas 配置档 |
 | `jas sessions` | 本仓库里的其他 jas 会话，包括 worktree |
 | `jas receipt [verify] <id\|latest\|path>` | 会话日志的结果摘要，或检查其链条 |
 | `jas memory` | 代理按配置档和项目记住的内容 |

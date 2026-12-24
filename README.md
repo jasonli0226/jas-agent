@@ -82,7 +82,7 @@ job — see [design §14](docs/design.md#14-jas-vs-pi) and
 | `jas config set\|get\|unset\|list\|init` | layered settings |
 | `jas auth add\|list\|rm\|rotate` | API keys (stored 0600, or as an env-var reference) |
 | `jas profile list\|use\|new\|show` | named bundles of skills, `AGENTS.md` and settings |
-| `jas skill install\|remove\|list` | install the `jas-run` skill where other agents find it |
+| `jas skill install\|remove\|list` | install the `jas-run` skill where other agents find it, or a skill pack (git URL or folder) into a jas profile |
 | `jas sessions` | other jas sessions in this repo, worktrees included |
 | `jas receipt [verify] <id\|latest\|path>` | outcome summary of a session log, or a check of its chain |
 | `jas memory` | what the agent remembers, per profile and project |
