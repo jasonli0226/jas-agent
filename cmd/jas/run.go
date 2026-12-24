@@ -41,7 +41,7 @@ type runArgs struct {
 	readOnly  bool          // --read-only: no write, edit, shell or project tool
 
 	outputSchema string // --output-schema: JSON Schema file the final reply must match
-	output       string // -o/--output: file that receives the validated JSON
+	output       string // -o/--output: file that receives the validated JSON, or the final message without a schema
 
 	resume     string // --resume: session id, "latest" or log path to continue
 	allowDrift bool   // --allow-drift: resume although the profile or scenario changed

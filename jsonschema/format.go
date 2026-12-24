@@ -12,6 +12,9 @@ import (
 var (
 	uuidRe      = regexp.MustCompile(`^(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	uriSchemeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+	// dateTimeRe pins the RFC 3339 shape: time.Parse also takes a one-digit
+	// hour and a comma before fractional seconds.
+	dateTimeRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$`)
 )
 
 // formatCheckers are the only format names a schema may use; any other name
@@ -44,7 +47,7 @@ func parses(layout, s string) bool {
 // isDateTime adds the offset range check RFC 3339 needs: Go accepts an
 // offset hour of 24 and minute of 60.
 func isDateTime(s string) bool {
-	if !parses(time.RFC3339Nano, s) {
+	if !dateTimeRe.MatchString(s) || !parses(time.RFC3339Nano, s) {
 		return false
 	}
 	if n := len(s); n >= 6 && (s[n-6] == '+' || s[n-6] == '-') {
@@ -61,10 +64,10 @@ func isEmail(s string) bool {
 }
 
 // isURI requires an absolute RFC 3986 URI: url.Parse alone accepts spaces,
-// control characters and non-ASCII.
+// control characters, non-ASCII and the characters RFC 3986 never allows.
 func isURI(s string) bool {
 	for i := 0; i < len(s); i++ {
-		if s[i] <= ' ' || s[i] > '~' {
+		if s[i] <= ' ' || s[i] > '~' || strings.IndexByte(`<>"{}|\^`+"`", s[i]) >= 0 {
 			return false
 		}
 	}

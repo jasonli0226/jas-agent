@@ -31,8 +31,8 @@ type outputSpec struct {
 	hash   string // sha256 hex of the file bytes
 	out    string // -o path, "" when none
 
-	// pending is the last passing round's file content; the composed check
-	// writes it only when every check of that round passed.
+	// pending is the latest round's file content; the composed check writes
+	// it only when every check of that round passed.
 	pending []byte
 }
 
@@ -297,11 +297,11 @@ func (o *outputSpec) writePending() error {
 	return nil
 }
 
-// composeChecks joins the scenario check and the schema check into one
-// RunConfig.Check: one fix message and one exit-6 reason for both. The -o
-// file is written only when every check of the round passed, so a scenario
-// failure never leaves output beside a failing run. Without a scenario check
-// the schema check is wrapped alone, for the write.
+// composeChecks joins the scenario check and the output check (schema or
+// plain) into one RunConfig.Check: one fix message and one exit-6 reason for
+// both. The -o file is written only when every check of the round passed, so
+// a scenario failure never leaves output beside a failing run. Without a
+// scenario check the output check is wrapped alone, for the write.
 func composeChecks(scenario, output func(context.Context, int, string) core.CheckOutcome, o *outputSpec, scenarioCmd string, redact func(string) string) func(context.Context, int, string) core.CheckOutcome {
 	if output == nil {
 		return scenario
