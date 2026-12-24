@@ -37,6 +37,7 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 		// failed switch, which rewrites every field of env.
 		b.envMu.Lock()
 		red, cfg, policy, system, guardOf := b.e.red, b.e.cfg, b.e.policy, b.e.system(), b.e.sessionGuard()
+		guardActions := b.e.guardActionsOn()
 		b.envMu.Unlock()
 		log, err := core.OpenEventLog(spec.EventsPath, nil, red.Redact)
 		if err != nil {
@@ -51,6 +52,10 @@ func (b *chatBackend) researchFactory(prov providers.Provider, model func() stri
 			Reg:    core.NewRegistry(toolset...),
 			Policy: policy, Gate: tg.ForTask(spec.ID, spec.Waiting), Log: log,
 			Filter: red.Filter, Redact: red.Redact, Guard: guardOf,
+			// Safe to score unasked calls: a researcher exists only where the
+			// chat parks its gate's prompts, so a non-clean verdict reaches a
+			// human (or, at level never, is denied).
+			GuardActions: guardActions,
 		}
 		s, err := core.NewSession(core.SessionConfig{
 			Provider: prov, Model: model(), System: core.BuildSystem(system, researchBrief),

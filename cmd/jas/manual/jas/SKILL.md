@@ -151,8 +151,9 @@ replacing the parent's; see `jas profile show --resolved`).
   only on a prompt you type at an idle chat input; a `jas run` stays tainted).
   Non-clean actions ask `[y/N]` in the chat at `shell`/`mutating` and a
   terminal `jas run` at `shell`+, and are denied otherwise; six denials in a
-  row trigger the loop stop (`stuck:`). Costs one guard call per check;
-  researchers' own actions are not scored.
+  row trigger the loop stop (`stuck:`). Costs one guard call per check.
+  Researchers' calls are scored too (a `[research#N] review` prompt when the
+  chat is idle; denied at `never`).
 - Deny floor, always on for file tools: `.env*` (except the templates
   `.env.example`, `.env.sample`, `.env.template`), `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,

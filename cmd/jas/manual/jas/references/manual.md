@@ -1346,6 +1346,15 @@ would otherwise be shown (a level prompt, a skill write that must ask). A
 `web_fetch` is checked before it runs and its page again after it returns; the
 two checks ask different questions.
 
+Background researchers are scored too, under the same rules: a researcher
+that has read an untrusted web result has its unasked guarded calls checked,
+with its research prompt as the task. A non-clean verdict parks a
+`[research#N] review <tool> after untrusted content: … allow this call? [y/N]`
+prompt that opens when the chat is idle, like a researcher's other prompts; at
+`never` it is denied. When the guard denied any of its calls with no one to
+review them, the report delivered to the agent carries
+`[guard denied N call(s) in this research]` after its header line.
+
 Taint is what makes a session subject to action checks. The session is tainted
 once the model has been given an untrusted web result (one the page guard
 passed or you allowed), or a delivered `task_research` report (or a
@@ -1381,9 +1390,9 @@ What to expect:
   `guard_checked`.
 - Taint clears on your next chat prompt while the untrusted text may still be in
   the context, so an injection that waits for that prompt acts unscored.
-- Researchers' own actions are not scored. A page the guard rates clean can
-  still steer a researcher's `shell` where it runs unasked; only their report
-  taints the main session.
+- Only web results taint. A page read through `shell` (`curl`, say) taints
+  neither the session nor a researcher, so calls after it are not scored
+  (#520).
 - It is not containment. A classifier can be fooled; the shell sandbox, deny
   floor and redaction stay the boundary.
 
