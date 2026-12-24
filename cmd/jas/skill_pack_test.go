@@ -97,7 +97,9 @@ func TestSkillPack_SkipsSymlinks(t *testing.T) {
 	src := newPack(t)
 	secret := filepath.Join(t.TempDir(), "secret")
 	writeFile(t, secret, "token\n")
-	assert.NoErr(t, os.Symlink(secret, filepath.Join(src, "skills", "lesson-plan", "leak")))
+	if err := os.Symlink(secret, filepath.Join(src, "skills", "lesson-plan", "leak")); err != nil {
+		t.Skipf("symlink: %v", err)
+	}
 	captureStderr(t, func() { assert.NoErr(t, skillCmd([]string{"install", src})) })
 	_, err := os.Lstat(filepath.Join(dest, "lesson-plan", "leak"))
 	assert.Eq(t, os.IsNotExist(err), true)
@@ -162,4 +164,35 @@ func TestSkillPack_HasPositional(t *testing.T) {
 	assert.Eq(t, hasPositional([]string{"--agent", "claude-code", "--project"}), false)
 	assert.Eq(t, hasPositional([]string{"--agent=agents"}), false)
 	assert.Eq(t, hasPositional([]string{"--profile", "x", "./pack"}), true)
+}
+
+func TestSkillPack_SkipsGitFile(t *testing.T) {
+	dest := packEnv(t)
+	src := newPack(t)
+	writeFile(t, filepath.Join(src, "skills", "lesson-plan", ".git"), "gitdir: /home/someone/repo/.git\n")
+	assert.NoErr(t, skillCmd([]string{"install", src}))
+	_, err := os.Lstat(filepath.Join(dest, "lesson-plan", ".git"))
+	assert.Eq(t, os.IsNotExist(err), true)
+}
+
+func TestSkillPack_InvalidRootNameSaysWhich(t *testing.T) {
+	packEnv(t)
+	src := filepath.Join(t.TempDir(), "Lesson_Design")
+	writeFile(t, filepath.Join(src, "SKILL.md"), skillMD("lesson-design"))
+	err := skillCmd([]string{"install", src})
+	assert.Contains(t, err.Error(), `"Lesson_Design"`)
+}
+
+// A failed swap keeps the installed copy.
+func TestSkillPack_SwapRestoresOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "s")
+	writeFile(t, filepath.Join(target, "SKILL.md"), "old")
+	err := swapIn(filepath.Join(dir, "missing-stage"), target, true)
+	if err == nil {
+		t.Fatal("swapIn succeeded without a stage")
+	}
+	got, rerr := os.ReadFile(filepath.Join(target, "SKILL.md"))
+	assert.NoErr(t, rerr)
+	assert.Eq(t, string(got), "old")
 }

@@ -214,7 +214,7 @@ func findPackSkills(root, src string) ([]packSkill, error) {
 func validPackNames(found []packSkill) ([]packSkill, error) {
 	for _, s := range found {
 		if len(s.name) > maxSkillNameLen || !skillNameRE.MatchString(s.name) {
-			return nil, fmt.Errorf("skill folder %q: name must be 1-%d characters of a-z, 0-9 and -", s.rel, maxSkillNameLen)
+			return nil, fmt.Errorf("skill %q (from %s): name must be 1-%d characters of a-z, 0-9 and -; rename the folder and install from it", s.name, s.rel, maxSkillNameLen)
 		}
 	}
 	return found, nil
@@ -259,14 +259,7 @@ func installPackSkill(src, target string, rec skillSourceRecord) error {
 	if err := os.WriteFile(filepath.Join(stage, skillMarker), append(data, '\n'), 0o644); err != nil {
 		return err
 	}
-	if existed {
-		old := stage + ".old"
-		if err := os.Rename(target, old); err != nil {
-			return err
-		}
-		defer os.RemoveAll(old)
-	}
-	if err := os.Rename(stage, target); err != nil {
+	if err := swapIn(stage, target, existed); err != nil {
 		return err
 	}
 	for _, s := range skipped {
@@ -278,6 +271,25 @@ func installPackSkill(src, target string, rec skillSourceRecord) error {
 	}
 	fmt.Printf("%s: %s\n", target, verb)
 	return nil
+}
+
+// swapIn moves stage to target. The old copy is deleted only once the new
+// one is in place; a failed move puts it back.
+func swapIn(stage, target string, existed bool) error {
+	if !existed {
+		return os.Rename(stage, target)
+	}
+	old := stage + ".old"
+	if err := os.Rename(target, old); err != nil {
+		return err
+	}
+	if err := os.Rename(stage, target); err != nil {
+		if rerr := os.Rename(old, target); rerr != nil {
+			return fmt.Errorf("%w (the previous copy is at %s)", err, old)
+		}
+		return err
+	}
+	return os.RemoveAll(old)
 }
 
 // copySkillTree copies regular files and folders only. A symlink in a
@@ -295,10 +307,11 @@ func copySkillTree(src, dst string) (skipped []string, err error) {
 		if rel == "." {
 			return nil
 		}
-		if d.IsDir() && d.Name() == ".git" {
+		switch {
+		case d.Name() == ".git" && d.IsDir():
 			return filepath.SkipDir
-		}
-		if d.Name() == skillMarker {
+		case d.Name() == ".git", d.Name() == skillMarker:
+			// A .git file points at a folder on this machine.
 			return nil
 		}
 		out := filepath.Join(dst, rel)
@@ -374,22 +387,22 @@ func skillPackRemove(a packArgs) error {
 	return errors.Join(errs...)
 }
 
-// listPackSkills prints the active profile's skills that came from a source.
-func listPackSkills() error {
+// listPackSkills prints the active profile's skills that came from a
+// source. It is best effort and creates nothing: list stays read-only and
+// still reports jas-run when the profile cannot be resolved.
+func listPackSkills() {
 	home, err := settingsHome()
 	if err != nil {
-		return err
+		return
 	}
-	dest, err := packProfileSkills(home, "")
-	if err != nil {
-		return err
+	name, err := activeProfileName(home)
+	if err != nil || settings.ValidProfileName(name) != nil {
+		return
 	}
+	dest := filepath.Join(settings.ProfileDir(home, name), "skills")
 	entries, err := os.ReadDir(dest)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
+		return
 	}
 	for _, e := range entries {
 		data, err := os.ReadFile(filepath.Join(dest, e.Name(), skillMarker))
@@ -406,7 +419,6 @@ func listPackSkills() error {
 		}
 		fmt.Printf("%s: from %s\n", filepath.Join(dest, e.Name()), from)
 	}
-	return nil
 }
 
 func shortCommit(c string) string {

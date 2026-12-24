@@ -95,7 +95,8 @@ func skillCmd(args []string) error {
 		if err := skillList(append(skillUserTargets(names), skillProjectTargets(names)...)); err != nil {
 			return err
 		}
-		return listPackSkills()
+		listPackSkills()
+		return nil
 	}
 	return usageErr("unknown skill command %q\n%s", args[0], skillUsage)
 }
