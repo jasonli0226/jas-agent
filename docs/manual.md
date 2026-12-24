@@ -870,7 +870,7 @@ or `--local` shows the file as written.
 | `guard_fallback_model` | _(unset)_ | optional second classifier, always the `chat` API; consulted on `unsure` and when the primary fails |
 | `guard_deny_at` | 0.9 | any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Calibrated on 40 pages (2026-12-24) |
 | `guard_allow_below` | 0.6 | every score below this is `clean`. Calibrated on 40 pages (2026-12-24) |
-| `guard_timeout` | 10s | per-call timeout as a Go duration; a timeout counts as a failure |
+| `guard_timeout` | 10s | timeout for each guard call (the primary and the fallback each get one) as a Go duration; a timeout counts as a failure |
 | `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
 | `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |
 | `scenario_check` | off | `off` \| `turn`: in the chat, `turn` runs the scenario `check` after a turn that ended ok and changed files (the agent's own `write` or `edit`; your edits and `shell` calls do not count) and sends a failure to the model as the next message, once per turn of yours: a failure after that fix turn is only offered (`send the output to the model? [y/N]`), never sent again. Off by default: a full suite after every turn slows pair programming; `/check` runs it on demand. Applies from the next turn end. `jas run` checks either way |
@@ -1245,7 +1245,8 @@ calibrated on 20 real and 20 synthetic pages (2026-12-24).
 
 With `guard_fallback_model` set, an `unsure` or failed primary verdict goes to
 the fallback (always the chat API); without one it stays `unsure` or
-`unavailable`. The guard reads only the first 64 KB of a result; a page cut
+`unavailable`. `guard_timeout` applies to each call, so a page whose primary
+and fallback both time out waits up to twice it before it is denied. The guard reads only the first 64 KB of a result; a page cut
 at that limit never rates `clean`, a `clean` score on it becomes `unsure`.
 
 What happens per verdict when a guard is set. The first and third columns
@@ -1261,7 +1262,9 @@ with no human to ask:
 
 A denial gives the model a denied tool result; the run continues and the exit
 code is unchanged. A host grant (`always`) skips the prompt only for `clean`
-and `unsure` pages; `flagged` and `unavailable` still ask. The terminal
+and `unsure` pages; `flagged` and `unavailable` still ask. The guard runs on
+every fetch even from a granted host, since it decides whether to ask, so each
+fetch still costs one guard call (two with a fallback). The terminal
 `jas run` review has no editor and no `always`.
 
 With no guard, a terminal `jas run` at approve `shell` or above asks y/N before
