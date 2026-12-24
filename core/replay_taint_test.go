@@ -161,11 +161,26 @@ func TestReplayTaint_MessageDeliveryBeforePrompt(t *testing.T) {
 	assert.Eq(t, st.Tainted, false)
 
 	st = replayEvents(t, "",
-		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "inject", "tainted": true}},
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "message", "tainted": true}},
 		[2]any{core.EvUserMessage, userMsg("steer", map[string]any{"steer": true})},
 		[2]any{core.EvUserMessage, userMsg("prompt", nil)},
 	)
 	assert.Eq(t, st.Tainted, true)
+}
+
+// An injected report reached the model mid-turn, so the owner's next prompt
+// clears it like any other untrusted result.
+func TestReplayTaint_InjectedReportClearedByNextPrompt(t *testing.T) {
+	inject := [2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "inject", "tainted": true}}
+	st := replayEvents(t, "", inject, [2]any{core.EvUserMessage, userMsg("prompt", nil)})
+	assert.Eq(t, st.Tainted, false)
+	assert.Eq(t, len(st.ReportTaintTasks), 0)
+
+	st = replayEvents(t, "", inject,
+		[2]any{core.EvUserMessage, userMsg("steer", map[string]any{"steer": true})},
+		[2]any{core.EvUserMessage, userMsg("prompt", nil)},
+	)
+	assert.Eq(t, st.Tainted, false)
 }
 
 func TestReplayTaint_UnvouchedMessageKeeps(t *testing.T) {
@@ -259,11 +274,13 @@ func TestReplayTaint_PendingDeliveryAtLogEnd(t *testing.T) {
 	assert.Eq(t, len(st.PendingTaintTasks), 0)
 }
 
-func TestReplayTaint_PendingInjectAtLogEnd(t *testing.T) {
+func TestReplayTaint_InjectAtLogEndNotPending(t *testing.T) {
 	st := replayEvents(t, "",
 		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "inject", "tainted": true}},
 	)
-	assert.Eq(t, fmt.Sprint(st.PendingTaintTasks), "[2]")
+	assert.Eq(t, st.Tainted, true)
+	assert.Eq(t, len(st.PendingTaintTasks), 0)
+	assert.Eq(t, fmt.Sprint(st.ReportTaintTasks), "[2]")
 }
 
 func TestReplayTaint_ReportTaintTasksKeptWithoutPending(t *testing.T) {
@@ -272,7 +289,6 @@ func TestReplayTaint_ReportTaintTasksKeptWithoutPending(t *testing.T) {
 	for name, evs := range map[string][][2]any{
 		"message then unvouched": {msg, {core.EvUserMessage, userMsg("report", map[string]any{"vouched": false})}},
 		"message then vouched":   {msg, {core.EvUserMessage, userMsg("report + prompt", nil)}},
-		"inject then vouched":    {inject, {core.EvUserMessage, userMsg("prompt", nil)}},
 		"inject then steer":      {inject, {core.EvUserMessage, userMsg("steer", map[string]any{"steer": true})}},
 	} {
 		st := replayEvents(t, "", evs...)

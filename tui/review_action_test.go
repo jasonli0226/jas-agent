@@ -124,6 +124,16 @@ func TestTaskGate_ReviewActionNever(t *testing.T) {
 	assert.Eq(t, len(msgs), 0)
 }
 
+func TestTaskGate_ReviewActionCancelledNoPrompt(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	d, err := g.ForTask(3, nil).(core.ActionReviewer).ReviewAction(ctx, toolNamed(t, "shell"), shellArgs("ls"), actionOf("shell", actionFlagged()))
+	assert.Eq(t, err, context.Canceled)
+	assert.Eq(t, d, core.Denied)
+	assert.Eq(t, len(msgs), 0)
+}
+
 func TestTaskGate_ReviewActionParks(t *testing.T) {
 	g, msgs := newRecordingGate(core.ShellOnly)
 	var w waitLog

@@ -34,9 +34,9 @@ func (e *Executor) Taint(h UntrustedHead) {
 	}
 }
 
-// TaintDelivered is Taint for a report that rides the next prompt: that
-// prompt is not a human vouching for it, so startPrompt re-applies h after
-// clearing.
+// TaintDelivered is Taint for a report that rides the next user message:
+// that prompt is not a human vouching for it, so startPrompt re-applies h
+// after clearing. A report injected mid-turn uses Taint.
 func (e *Executor) TaintDelivered(h UntrustedHead) {
 	e.Taint(h)
 	h.Text = cutUTF8(h.Text, headBytes)

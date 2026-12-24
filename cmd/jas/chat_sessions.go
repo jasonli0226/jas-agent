@@ -202,7 +202,13 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 		Guard: e.sessionGuard(), GuardActions: e.guardActionsOn(),
 	}
 	e.wireScenario(exec, log)
-	tk.Taint = exec.TaintDelivered
+	tk.Taint = func(h core.UntrustedHead, carried bool) {
+		if carried {
+			exec.TaintDelivered(h)
+			return
+		}
+		exec.Taint(h)
+	}
 	meta := e.sessionMeta(model)
 	meta["provider"], meta["base_url"], meta["api"] = provName, baseURL, b.e.layers.Merged().ProviderAPI(provName)
 	if sc := e.scenarioMeta(); sc != nil {
@@ -233,7 +239,7 @@ func (b *chatBackend) currentModel(model string, tk **tasks.Manager) func() stri
 // message, logged with the task ids.
 func injectTasks(tk *tasks.Manager) func() (string, map[string]any) {
 	return func() (string, map[string]any) {
-		text, ids := tk.Deliver("inject")
+		text, ids := tk.Deliver(core.ViaInject)
 		if text == "" {
 			return "", nil
 		}

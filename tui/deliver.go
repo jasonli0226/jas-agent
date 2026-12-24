@@ -227,7 +227,7 @@ func (m *Model) deliverRun(ids []int) tea.Cmd {
 	shown := append(m.tr.User("[background task results]"),
 		m.tr.Notice(dimStyle.Render("(task results attached)"))...)
 	m.spawn(false, func(ctx context.Context) tea.Msg {
-		note, _ := tk.DeliverIDs(ids, "message")
+		note, _ := tk.DeliverIDs(ids, core.ViaMessage)
 		if note == "" {
 			// A racing delivery took them: nothing to send, but the run must
 			// still end, or the loader spins forever.

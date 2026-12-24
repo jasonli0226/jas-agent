@@ -30,11 +30,17 @@ type TaskFinished struct {
 	Tainted bool `json:"tainted,omitempty"`
 }
 
+// TaskDelivered.Via values.
+const (
+	ViaInject  = "inject"  // after a tool-results message, mid-turn
+	ViaMessage = "message" // with the next user message
+)
+
 // TaskDelivered is the task_delivered payload: a finished task's result
 // reached the agent.
 type TaskDelivered struct {
 	ID  int    `json:"task_id"`
-	Via string `json:"via"` // "inject" | "message"
+	Via string `json:"via"` // ViaInject | ViaMessage
 	// Tainted marks a researcher's report that read untrusted content: the
 	// delivery taints the session, and replay restores that.
 	Tainted bool `json:"tainted,omitempty"`

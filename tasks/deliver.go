@@ -103,7 +103,7 @@ func (m *Manager) deliver(ids []int, via string) (text string, delivered []int) 
 		<-h.logged
 		// Best effort: the result has already left the held list.
 		if h.tainted && m.Taint != nil {
-			m.Taint(core.UntrustedHead{Source: core.ReportSource, Text: reportHead(h.report)})
+			m.Taint(core.UntrustedHead{Source: core.ReportSource, Text: reportHead(h.report)}, via == core.ViaMessage)
 		}
 		_ = m.log.Append(core.EvTaskDelivered, core.TaskDelivered{ID: h.ID, Via: via, Tainted: h.tainted})
 	}

@@ -75,15 +75,15 @@ var Keys = []KeySpec{
 	{Name: "reasoning_effort", Options: []string{"off", "low", "medium", "high"}, Validate: emptyOrOneOf("off", "low", "medium", "high")}, // "" = omit; a reasoning model left uncontrolled can burn tens of thousands of hidden thinking tokens per request
 	{Name: "prompt_cache", Default: "auto", Options: []string{"auto", "on", "off"}, Validate: oneOf("auto", "on", "off")},                 // cache_control markers: auto = Claude, or Gemini on OpenRouter
 	{Name: "web_tools", Default: "false", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                           // opt-in web_fetch + web_search (§12.1)
-	{Name: "search_base_url", Validate: emptyOrURL},
-	{Name: "guard_model", Validate: anyValue}, // "" = guard off
+	{Name: "search_base_url", Validate: emptyOrURL},                                                                                       // optional SearXNG root for web_search
+	{Name: "guard_model", Validate: anyValue},                                                                                             // "" = guard off
 	{Name: "guard_api", Default: "decisions", Options: []string{"decisions", "chat"}, Validate: oneOf("decisions", "chat")},
 	{Name: "guard_fallback_model", Validate: anyValue},
 	{Name: "guard_deny_at", Default: "0.9", Validate: fractionOpen},
 	{Name: "guard_allow_below", Default: "0.6", Validate: fractionOpen},
 	{Name: "guard_timeout", Default: "10s", Validate: positiveDuration},
 	{Name: "guard_actions", Default: "false", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                   // also score unasked risky actions after untrusted content
-	{Name: "hints", Default: "true", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                            // one-time chat tips                                                                  // optional SearXNG root for web_search
+	{Name: "hints", Default: "true", Options: []string{"true", "false"}, Validate: oneOf("true", "false")},                            // one-time chat tips
 	{Name: "memory", Default: "on", Options: []string{"on", "read", "off"}, Validate: oneOf("on", "read", "off")},                     // profile memory (memory.ResolveMode)
 	{Name: "scenario_check", Default: "off", Options: []string{"off", "turn"}, Validate: oneOf("off", "turn")},                        // the chat checks after a turn that changed files
 	{Name: "auto_continue_tasks", Default: "ask", Options: []string{"ask", "auto", "never"}, Validate: oneOf("ask", "auto", "never")}, // what the chat does when a background task finishes while it is idle

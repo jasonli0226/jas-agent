@@ -1351,7 +1351,8 @@ that has read an untrusted web result has its unasked guarded calls checked,
 with its research prompt as the task. A non-clean verdict parks a
 `[research#N] review <tool> after untrusted content: … allow this call? [y/N]`
 prompt that opens when the chat is idle, like a researcher's other prompts; at
-`never` it is denied. Its notices (`checked <tool>: clean …`, the allowed-once
+`never` it is denied. An `always` grant given in the main session covers a
+researcher's `unsure` calls too. Its notices (`checked <tool>: clean …`, the allowed-once
 answer to `a`) carry the same `[research#N]` prefix. When the guard denied any of its calls with no one to
 review them, the report delivered to the agent carries
 `[guard denied N call(s) in this research]` after its header line.
@@ -1379,10 +1380,10 @@ The rules:
   when the log holds, since its last chat prompt (for a `jas run` log, ever), an
   untrusted result that passed review or a tainting research report. In the
   chat, your next prompt clears it as usual, except for a tainting research
-  report that no message has carried yet (one injected into tool results, or
-  one the log recorded as delivered before jas stopped): it rides your next
-  prompt, so that prompt keeps it. The guard sees the report's head, read from
-  its `.md` file. In a log written before `task_finished` recorded `tainted`,
+  report the log recorded as delivered with a message that jas never sent
+  (it stopped first): it rides your next prompt, so that prompt keeps it. A
+  report injected into tool results was seen mid-turn and clears as usual.
+  The guard sees the report's head, read from its `.md` file. In a log written before `task_finished` recorded `tainted`,
   a held research report and a `task_output` result of a researcher that ran
   before the resume are restored untainted: old logs are not fixed.
 

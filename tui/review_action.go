@@ -108,6 +108,9 @@ func (t *taskGate) ReviewAction(ctx context.Context, tl core.Tool, args json.Raw
 	if d, ok := t.g.actionByVerdict(who, tl, args, a); ok {
 		return d, nil
 	}
+	if err := ctx.Err(); err != nil {
+		return core.Denied, err
+	}
 	t.waiting(true)
 	defer t.waiting(false)
 	reply := make(chan string, 1)

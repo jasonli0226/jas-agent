@@ -5,6 +5,7 @@ package tasks
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -177,6 +178,7 @@ func TestTaskOutput_TaintedResearcherCallsHook(t *testing.T) {
 	assert.Eq(t, len(heads), 1)
 	assert.Eq(t, heads[0].Source, "research report")
 	assert.Contains(t, heads[0].Text, "REPORT: body")
+	assert.Eq(t, fmt.Sprint(hook.carriedAll()), "[false]")
 }
 
 func TestTaskOutput_CleanResearcherNoHook(t *testing.T) {

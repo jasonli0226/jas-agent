@@ -3,6 +3,7 @@
 package tasks
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -31,14 +32,22 @@ func taintedFactory(report string, tainted bool) *factory {
 }
 
 type hookLog struct {
-	mu    sync.Mutex
-	heads []core.UntrustedHead
+	mu      sync.Mutex
+	heads   []core.UntrustedHead
+	carried []bool
 }
 
-func (h *hookLog) taint(u core.UntrustedHead) {
+func (h *hookLog) taint(u core.UntrustedHead, carried bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.heads = append(h.heads, u)
+	h.carried = append(h.carried, carried)
+}
+
+func (h *hookLog) carriedAll() []bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]bool(nil), h.carried...)
 }
 
 func (h *hookLog) got() []core.UntrustedHead {
@@ -56,9 +65,10 @@ func TestDeliver_TaintedReportCallsHook(t *testing.T) {
 	waitIdle(t, m, 5*time.Second)
 	m.WaitFinished(1)
 
-	text, _ := m.Deliver("message")
+	text, _ := m.Deliver(core.ViaMessage)
 	heads := hook.got()
 	assert.Eq(t, len(heads), 1)
+	assert.Eq(t, fmt.Sprint(hook.carriedAll()), "[true]")
 	assert.Eq(t, heads[0].Source, "research report")
 	assert.Eq(t, heads[0].Host, "")
 	assert.Contains(t, heads[0].Text, "REPORT: leak")
@@ -76,8 +86,9 @@ func TestDeliver_HeadCappedAt4096(t *testing.T) {
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	m.WaitFinished(1)
-	m.Deliver("inject")
+	m.Deliver(core.ViaInject)
 	assert.Eq(t, len(hook.got()[0].Text), 4096)
+	assert.Eq(t, fmt.Sprint(hook.carriedAll()), "[false]") // seen mid-turn: the next prompt vouches as usual
 }
 
 func TestDeliver_CleanReportNoHook(t *testing.T) {

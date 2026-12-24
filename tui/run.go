@@ -91,7 +91,7 @@ func (m *Model) startRun(p core.Prompt, shown []string) tea.Cmd {
 	gen, s, tk := m.gen, m.live.Session, m.live.Tasks
 	m.spawn(false, func(ctx context.Context) tea.Msg {
 		if tk != nil {
-			if note, _ := tk.Deliver("message"); note != "" {
+			if note, _ := tk.Deliver(core.ViaMessage); note != "" {
 				p.Text = note + "\n\n" + p.Text
 			}
 		}

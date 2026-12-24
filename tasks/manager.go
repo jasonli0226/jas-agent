@@ -111,9 +111,12 @@ type Manager struct {
 	research func(ResearchSpec) (Researcher, error)
 
 	// Taint, when set, is told of a report from a researcher that read
-	// untrusted content, before the report reaches the main model. Set it
-	// before the first task starts.
-	Taint func(core.UntrustedHead)
+	// untrusted content, before the report reaches the main model. carried
+	// is true when the report rides the next user message, which therefore
+	// does not vouch for it; a report injected into tool results or read by
+	// task_output is seen mid-turn, so the next prompt clears it as usual.
+	// Set it before the first task starts.
+	Taint func(h core.UntrustedHead, carried bool)
 
 	mu     sync.Mutex
 	nextID int

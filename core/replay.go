@@ -64,9 +64,9 @@ type ReplayState struct {
 	Tainted    bool
 	TaintHeads []UntrustedHead
 	// PendingTaintTasks lists the tasks whose tainted report was delivered
-	// after the last user message other than a steer: no message has carried
-	// them yet, so the next owner prompt does not vouch for them and a resume
-	// taints them as pending deliveries.
+	// for a message (not injected) after the last user message other than a
+	// steer: no message has carried them yet, so the next owner prompt does
+	// not vouch for them and a resume taints them as pending deliveries.
 	PendingTaintTasks []int
 	// ReportTaintTasks lists the tasks whose tainted report keeps Tainted set
 	// at the end of the log, so a resume can give the guard their report head
@@ -358,7 +358,10 @@ func (r *replayer) apply(line int, ev replayLine) {
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{Type: EvTaskDelivered, ID: ev.TaskID, Via: ev.Via})
 		if ev.Tainted {
 			r.st.Tainted = true // the report head is read from the task's log on resume
-			r.st.PendingTaintTasks = append(r.st.PendingTaintTasks, ev.TaskID)
+			// An injected report was seen mid-turn: the next prompt clears it.
+			if ev.Via != ViaInject {
+				r.st.PendingTaintTasks = append(r.st.PendingTaintTasks, ev.TaskID)
+			}
 			r.st.ReportTaintTasks = append(r.st.ReportTaintTasks, ev.TaskID)
 			if n := len(r.st.ReportTaintTasks); n > maxTaintHeads { // the executor keeps no more heads
 				r.st.ReportTaintTasks = slices.Clone(r.st.ReportTaintTasks[n-maxTaintHeads:])
