@@ -95,3 +95,29 @@ func (g *Gate) actionPrompt(t core.Tool, a core.UntrustedAction) approvalMsg {
 	b.WriteString("\nallow this call? [y/N]")
 	return approvalMsg{prompt: b.String()}
 }
+
+var _ core.ActionReviewer = (*taskGate)(nil)
+
+// ReviewAction implements core.ActionReviewer for a researcher: the prompt is
+// parked with the chat like Allow's, never taking g.ask, and withdrawn on ctx
+// done.
+func (t *taskGate) ReviewAction(ctx context.Context, tl core.Tool, args json.RawMessage, a core.UntrustedAction) (core.Decision, error) {
+	if d, ok := t.g.actionByVerdict(tl, args, a); ok {
+		return d, nil
+	}
+	t.waiting(true)
+	defer t.waiting(false)
+	reply := make(chan string, 1)
+	msg := t.g.actionPrompt(tl, a)
+	msg.reply = reply
+	msg.prompt = fmt.Sprintf("[research#%d] %s", t.id, msg.prompt)
+	msg.task = t.id
+	t.g.send(msg)
+	select {
+	case <-ctx.Done():
+		t.g.send(approvalGoneMsg{reply: reply})
+		return core.Denied, ctx.Err()
+	case text := <-reply:
+		return t.g.decideAction(text), nil
+	}
+}

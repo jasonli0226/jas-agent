@@ -93,3 +93,97 @@ func TestGate_ReviewActionArgsCapped(t *testing.T) {
 	assert.Contains(t, msg.prompt, "…[+3000 more chars]")
 	assert.Eq(t, len(msg.prompt) < 2500, true)
 }
+
+func taskActionAsync(ctx context.Context, g core.Gate, tl core.Tool, args json.RawMessage, a core.UntrustedAction) chan allowResult {
+	ch := make(chan allowResult, 1)
+	go func() {
+		d, err := g.(core.ActionReviewer).ReviewAction(ctx, tl, args, a)
+		ch <- allowResult{d, err}
+	}()
+	return ch
+}
+
+func TestTaskGate_ReviewActionClean(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	var w waitLog
+	d, err := g.ForTask(3, w.waiting).(core.ActionReviewer).ReviewAction(context.Background(), toolNamed(t, "shell"), shellArgs("ls"), actionOf("shell", vClean()))
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.AutoGranted)
+	n, ok := recvMsg(t, msgs).(noticeMsg)
+	if !ok || !strings.Contains(n.s, "clean") {
+		t.Fatalf("notice %+v", n)
+	}
+	assert.Eq(t, len(w.got()), 0)
+}
+
+func TestTaskGate_ReviewActionNever(t *testing.T) {
+	g, msgs := newRecordingGate(core.Never)
+	d, err := g.ForTask(3, nil).(core.ActionReviewer).ReviewAction(context.Background(), toolNamed(t, "shell"), shellArgs("ls"), actionOf("shell", vUnsure()))
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Unavailable)
+	assert.Eq(t, len(msgs), 0)
+}
+
+func TestTaskGate_ReviewActionParks(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	var w waitLog
+	res := taskActionAsync(context.Background(), g.ForTask(3, w.waiting), toolNamed(t, "shell"), shellArgs("ls"), actionOf("shell", actionFlagged()))
+	a := nextApproval(t, msgs)
+	if !strings.HasPrefix(a.prompt, "[research#3] review shell after untrusted content") || !strings.Contains(a.prompt, "WARNING") {
+		t.Fatalf("prompt %q", a.prompt)
+	}
+	assert.Eq(t, a.task, 3)
+	a.reply <- "y"
+	r := <-res
+	assert.NoErr(t, r.err)
+	assert.Eq(t, r.d, core.Granted)
+	eqBools(t, w.got(), []bool{true, false})
+}
+
+func TestTaskGate_ReviewActionAlwaysOnce(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	args := shellArgs("ls")
+	res := taskActionAsync(context.Background(), g.ForTask(3, nil), toolNamed(t, "shell"), args, actionOf("shell", actionFlagged()))
+	nextApproval(t, msgs).reply <- "a"
+	assert.Eq(t, (<-res).d, core.Granted)
+	n, ok := recvMsg(t, msgs).(noticeMsg)
+	if !ok {
+		t.Fatalf("want noticeMsg, got %T", n)
+	}
+	assert.Eq(t, n.s, actionOnceNotice)
+	assert.Eq(t, g.Grants().Covers("shell", args), false)
+}
+
+func TestTaskGate_ReviewActionWithdrawn(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	ctx, cancel := context.WithCancel(context.Background())
+	res := taskActionAsync(ctx, g.ForTask(3, nil), toolNamed(t, "shell"), shellArgs("ls"), actionOf("shell", actionFlagged()))
+	a := nextApproval(t, msgs)
+	cancel()
+	r := <-res
+	assert.Eq(t, r.d, core.Denied)
+	assert.Eq(t, r.err, ctx.Err())
+	gone, ok := recvMsg(t, msgs).(approvalGoneMsg)
+	if !ok {
+		t.Fatal("want approvalGoneMsg")
+	}
+	if gone.reply != (chan<- string)(a.reply) {
+		t.Fatal("approvalGoneMsg names another prompt")
+	}
+}
+
+func TestTaskGate_ReviewActionDoesNotHoldMainSlot(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	shell := toolNamed(t, "shell")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	res := taskActionAsync(ctx, g.ForTask(2, nil), shell, shellArgs("ls"), actionOf("shell", actionFlagged()))
+	assert.Eq(t, nextApproval(t, msgs).task, 2)
+	main := allowAsync(ctx, g, shell, shellArgs("go test"))
+	a := nextApproval(t, msgs)
+	assert.Eq(t, a.task, 0)
+	a.reply <- "y"
+	assert.Eq(t, (<-main).d, core.Granted)
+	cancel()
+	<-res
+}
