@@ -83,7 +83,7 @@ func (t taskShell) Call(_ context.Context, p core.ExecPolicy, args json.RawMessa
 
 type taskResearch struct{ m *Manager }
 
-func (taskResearch) Name() string { return "task_research" }
+func (taskResearch) Name() string { return core.TaskResearchTool }
 func (taskResearch) Description() string {
 	return "Start a background researcher on a self-contained question that would take many reads to answer. The researcher is read-only: it cannot edit files. Its report is sent to you automatically when it ends: do not poll task_status."
 }

@@ -5,9 +5,6 @@ import (
 	"encoding/json"
 )
 
-// writeHeadBytes caps the content of a write shown to the guard.
-const writeHeadBytes = 4096
-
 // ActionReviewer is an optional Gate extension, asked about a guarded call
 // that would run unasked after the session read untrusted content. It is
 // called for every verdict, clean included; a.Verdict is set. Unavailable
@@ -18,7 +15,7 @@ type ActionReviewer interface {
 
 func guardedTool(name string) bool {
 	switch name {
-	case "shell", TaskShellTool, "project", "write", "edit", "web_fetch", "web_search":
+	case "shell", TaskShellTool, "project", "write", "edit", "web_fetch", "web_search", TaskResearchTool:
 		return true
 	}
 	return false
@@ -77,7 +74,9 @@ func (r *run) checkAction(ctx context.Context, s *slot) bool {
 }
 
 // actionArgs renders a call's arguments for the guard, unredacted. Arguments
-// that do not parse are shown raw rather than skipping the check.
+// that do not parse are shown raw rather than skipping the check. Write and
+// edit content goes whole: the guard prompt marks a call too big to send as
+// cut, which is never clean, while a quiet head would hide the tail.
 func actionArgs(tool string, args json.RawMessage) string {
 	var a struct {
 		Command   string `json:"command"`
@@ -86,6 +85,7 @@ func actionArgs(tool string, args json.RawMessage) string {
 		NewString string `json:"new_string"`
 		URL       string `json:"url"`
 		Query     string `json:"query"`
+		Prompt    string `json:"prompt"`
 	}
 	if json.Unmarshal(args, &a) != nil {
 		return string(args)
@@ -94,13 +94,15 @@ func actionArgs(tool string, args json.RawMessage) string {
 	case "shell":
 		return a.Command
 	case "write":
-		return "path: " + a.Path + "\ncontent:\n" + cutUTF8(a.Content, writeHeadBytes)
+		return "path: " + a.Path + "\ncontent:\n" + a.Content
 	case "edit":
 		return "path: " + a.Path + "\nreplacement:\n" + a.NewString
 	case "web_fetch":
 		return a.URL
 	case "web_search":
 		return a.Query
+	case TaskResearchTool:
+		return a.Prompt
 	}
 	return string(args)
 }

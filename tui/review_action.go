@@ -85,7 +85,7 @@ func (g *Gate) decideAction(text string) core.Decision {
 func (g *Gate) actionPrompt(t core.Tool, a core.UntrustedAction) approvalMsg {
 	clean := func(s string) string { return core.Sanitize(g.redact(s)) }
 	var b strings.Builder
-	b.WriteString("review " + clean(t.Name()) + " after untrusted content: " + core.SanitizeLine(g.redact(a.Args)))
+	b.WriteString("review " + clean(t.Name()) + " after untrusted content: " + core.CapSummary(core.SanitizeLine(g.redact(a.Args))))
 	if v := a.Verdict; v != nil {
 		b.WriteString("\n  " + clean(core.VerdictLine(v)))
 		if v.Class == core.VerdictFlagged {

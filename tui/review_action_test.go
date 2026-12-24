@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -82,4 +83,13 @@ func TestGate_ReviewActionUnavailableLine(t *testing.T) {
 	assert.Contains(t, a.prompt, "guard unavailable: timeout")
 	a.reply <- "n"
 	assert.Eq(t, (<-res).d, core.Denied)
+}
+
+func TestGate_ReviewActionArgsCapped(t *testing.T) {
+	g, _ := newRecordingGate(core.ShellOnly)
+	a := actionOf("write", actionFlagged())
+	a.Args = strings.Repeat("x", 5000)
+	msg := g.actionPrompt(toolNamed(t, "write"), a)
+	assert.Contains(t, msg.prompt, "…[+3000 more chars]")
+	assert.Eq(t, len(msg.prompt) < 2500, true)
 }

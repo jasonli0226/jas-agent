@@ -180,7 +180,7 @@ func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) str
 			if redact != nil {
 				cmd = redact(cmd)
 			}
-			s += " (" + capSummary(SanitizeLine(cmd)) + ")"
+			s += " (" + CapSummary(SanitizeLine(cmd)) + ")"
 		}
 	}
 	if owner := MustAskShared(t); owner != "" {
@@ -189,12 +189,14 @@ func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) str
 	return s
 }
 
-// Background task tools: TaskShellTool starts a shell job; TaskStatusTool
-// and TaskOutputTool check on running tasks.
+// Background task tools: TaskShellTool starts a shell job; TaskResearchTool
+// starts a researcher; TaskStatusTool and TaskOutputTool check on running
+// tasks.
 const (
-	TaskShellTool  = "task_shell"
-	TaskStatusTool = "task_status"
-	TaskOutputTool = "task_output"
+	TaskShellTool    = "task_shell"
+	TaskResearchTool = "task_research"
+	TaskStatusTool   = "task_status"
+	TaskOutputTool   = "task_output"
 )
 
 // ShellTool reports whether name runs a shell command: shell, or task_shell,
@@ -369,11 +371,11 @@ func SummarizeCall(tool string, args json.RawMessage) string {
 	if s == "" {
 		s = Sanitize(string(args))
 	}
-	return capSummary(s)
+	return CapSummary(s)
 }
 
-// capSummary cuts s to summaryMax runes, marking the cut.
-func capSummary(s string) string {
+// CapSummary cuts s to summaryMax runes, marking the cut.
+func CapSummary(s string) string {
 	if r := []rune(s); len(r) > summaryMax {
 		s = fmt.Sprintf("%s …[+%d more chars]", string(r[:summaryMax]), len(r)-summaryMax)
 	}
@@ -461,7 +463,7 @@ func (a *Approver) ReviewAction(ctx context.Context, t Tool, args json.RawMessag
 // act.Args is what the guard scored.
 func (a *Approver) actionPrompt(t Tool, act UntrustedAction) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "review %s after untrusted content: %s\n", Sanitize(a.redacted(t.Name())), capSummary(SanitizeLine(a.redacted(act.Args))))
+	fmt.Fprintf(&b, "review %s after untrusted content: %s\n", Sanitize(a.redacted(t.Name())), CapSummary(SanitizeLine(a.redacted(act.Args))))
 	if v := act.Verdict; v != nil {
 		b.WriteString("  " + Sanitize(a.redacted(VerdictLine(v))) + "\n")
 		if v.Class == VerdictFlagged {

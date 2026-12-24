@@ -1302,8 +1302,9 @@ jas config set --local guard_actions true
 
 An action is scored when all of these hold: a guard and `guard_actions=true`;
 the session is tainted (below); the tool is `shell`, `task_shell`, `project`,
-`write`, `edit`, `web_fetch` or `web_search`; and the call would otherwise run
-without a prompt. Calls that already prompt keep that prompt and are not
+`write`, `edit`, `web_fetch`, `web_search` or `task_research` (its prompt is
+what the guard reads: a researcher could carry data out); and the call would
+otherwise run without a prompt. Calls that already prompt keep that prompt and are not
 scored. Calls refused earlier (deny floor, protected paths, memory-write
 refusal) are refused as before and never reach the guard. A session that has
 read nothing untrusted makes no action checks. The guard sees the tool name and
@@ -1321,20 +1322,23 @@ action leaves no `tool_started`.
 
 Which tools reach the check depends on the level. At `shell` the chat's and the
 terminal's level already prompts for `shell`, `task_shell` and `project`, so
-only `write`, `edit` (unless granted) and the web tools reach it. At `mutating`
-every mutating call already prompts, so only the web tools and grant-covered
-mutating calls reach it. At `never` all seven tools do. The web tools never
-prompt, so they always qualify.
+only `write`, `edit` (unless granted), the web tools and `task_research` reach
+it. At `mutating` every mutating call already prompts, so only the web tools,
+`task_research` and grant-covered mutating calls reach it. At `never` all eight
+tools do. The web tools and `task_research` never prompt, so they always
+qualify.
 
 | verdict | chat at `shell`/`mutating` | chat at `never`; `jas run` with no terminal or at `never` | `jas run` on a terminal (`shell`+) |
 |---|---|---|---|
-| clean | runs, one dim notice | runs | runs |
+| clean | runs, one dim notice | runs (the chat shows the dim notice too) | runs |
 | unsure | approval prompt with the scores | denied | y/N prompt with the scores |
 | flagged | approval prompt with a `WARNING` line naming the flagged questions; default `N` | denied | y/N prompt with the warning |
 | unavailable | approval prompt with `guard unavailable: <reason>` | denied | y/N prompt |
 
 A denial is a denied tool result; the run continues and the exit code is
-unchanged (never 5). The action prompt offers `[y/N]` only: `always` answered
+unchanged (never 5). Denials count toward the [loop stop](#loop-stop) like any
+other: six denied calls in a row end the message as `stuck:` (exit 4 in
+`jas run`, after one last answer request with `--wrap-up`). The action prompt offers `[y/N]` only: `always` answered
 there allows that one call, so a flagged action cannot create a session grant.
 A call covered by an `always` grant runs on `clean` and `unsure`; `flagged` and
 `unavailable` still prompt. A clean verdict never skips a consent step that
@@ -1385,7 +1389,7 @@ What to expect:
 
 Each check writes a `guard_checked` event with `stage: "action"`; a human answer
 or an automatic denial writes an `approval` with `stage: "action"`, `source` and
-`reason`. `session_started` records `guard_actions: true` when phase 2 is active
+`reason`. `session_started` records `guard_actions: true` when guard actions are on
 ([Event log](#event-log)).
 
 The guard is not a sandbox. A classifier can be fooled: HiddenLayer found Jev
@@ -2093,7 +2097,7 @@ one bumps `v`.
 | `assistant_message` | text, content (may carry `thinking` blocks from an `anthropic-messages` model), final, finish_reason |
 | `usage` | prompt_tokens, completion_tokens, cached_tokens; cache_write_tokens (part of prompt_tokens) and reasoning_tokens (hidden thinking, part of completion_tokens) only when the provider reports them |
 | `tool_started` | tool, call_id, args, mutating |
-| `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); `stage: "result"` when it answers a fetched page or search result rather than a call; only when someone was asked, not for calls the approve level or a standing grant lets through |
+| `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); `stage: "result"` when it answers a fetched page or search result rather than a call, `stage: "action"` when it answers a [guard actions](#guard-actions) check (source, reason; also written for an automatic denial); otherwise only when someone was asked, not for calls the approve level or a standing grant lets through |
 | `guard_checked` | a guard classified a fetched page or search result, or (`stage: "action"`) a proposed action, written before its `approval`: call_id, tool, stage (`result` \| `action`), class (`clean` \| `unsure` \| `flagged` \| `unavailable`), reason, scores, guard_model, source (`guard` \| `guard_fallback`), usage (input_tokens, cost); truncated, error when set. A result-stage `approval` may add source (`human` \| `guard`) and reason (`human_granted`, `human_denied`, `no_reviewer`) |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
 | `loop_note` | kind (`repeat` \| `denied` \| `poll` \| `reread`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, gets 3 denials in a row, only polls background tasks 3 times in a row, or re-reads 10 results that elision dropped; see [Loop stop](#loop-stop) |
