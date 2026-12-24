@@ -138,7 +138,8 @@ func (m *Model) canSendCheck() bool {
 
 // sendCheck sends the failure to the model, worded as jas run's fix round.
 // The transcript shows the request line; the output tail goes along.
-// auto marks the turn as the answer to an auto-sent failure.
+// auto marks the turn as the answer to an auto-sent failure. Even a "y" only
+// says to send the output, so the message is unvouched and adds no task.
 func (m *Model) sendCheck(o CheckOutcome, auto bool) tea.Cmd {
 	text := core.CheckFixMessage(o.Cmd, core.CheckResult{ExitCode: o.ExitCode, TimedOut: o.TimedOut, Output: o.Tail}, nil)
 	head, _, _ := strings.Cut(text, "\n")
@@ -148,7 +149,7 @@ func (m *Model) sendCheck(o CheckOutcome, auto bool) tea.Cmd {
 		text = note + "\n\n" + text
 	}
 	m.fixTurn = auto
-	return m.startRun(text, shown)
+	return m.startRun(core.Prompt{Text: text, Unvouched: true}, shown)
 }
 
 // isYes reads a y/N answer; anything but y or yes is no.

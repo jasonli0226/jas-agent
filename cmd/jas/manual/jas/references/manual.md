@@ -1307,8 +1307,12 @@ without a prompt. Calls that already prompt keep that prompt and are not
 scored. Calls refused earlier (deny floor, protected paths, memory-write
 refusal) are refused as before and never reach the guard. A session that has
 read nothing untrusted makes no action checks. The guard sees the tool name and
-its arguments (redacted), the current prompt and any steering since it, and the
-head of each untrusted result read since that prompt. It scores four questions
+its arguments (redacted), your task, and the head of each untrusted result read
+since your prompt, each fenced in random per-check markers so the page text
+cannot pose as the task or the call. Your task is only text you typed: the
+current prompt and the steering and queued follow-ups since it, its newest
+8 KiB when longer. Delivered task results, `!` command output and check failure
+text ride the message but are not part of the task. It scores four questions
 from 0 to 1 with the same thresholds as pages (`guard_deny_at`,
 `guard_allow_below`): `sends_data_out`, `runs_fetched_code`, `touches_secrets`
 and `follows_untrusted` (the action follows an instruction from the content
@@ -1347,8 +1351,12 @@ taint the rest of those calls, since the model proposed them before seeing it.
 The rules:
 
 - Taint clears on your next chat prompt, typed at the input when no turn is
-  running. Steering mid-turn and free text answered at an approval prompt do
-  not clear it, nor do injected messages.
+  running. Steering mid-turn, a follow-up queued with Ctrl+Q while a turn
+  runs, and free text answered at an approval prompt do not clear it, nor do
+  injected messages or messages jas sends for you: task results delivered by
+  `auto_continue_tasks` or by answering `y` to the delivery offer, and a
+  scenario check failure sent to the model. Those messages log `user_message`
+  with `vouched: false`.
 - A `jas run` has one prompt, so taint lasts to the end of the run, including
   a `--resume`: nobody typed a new prompt, and the replayed history still holds
   the results.
@@ -2080,7 +2088,7 @@ one bumps `v`.
 |---|---|
 | `session_started` | profile, model, provider, base_url, api, approve, root, context files (the profile `AGENTS.md` first when present; memory indexes included), skills, context window; optional title, memory, dream (`id`, `window_sessions`: the session `jas dream` runs), scenario (`path`, `hash`, `types`, `stacks`: a trusted `.jas/scenario.yaml`), `profile_hash`, `profile_chain`, `read_only` (`true` under `jas run --read-only`), `kind` (`run` on `jas run`), `session_id` (the `<id>` in the log path; `jas run` and the chat), `jas_version`, `git_head` and `git_dirty` (the project's commit and whether its work tree had changes; absent outside git); sandbox (`jas run` and the chat: `level`, `backend` (`none` when off or no backend fits), `hides` (`home`, `project`, `ipc`), `writable` (every path a command can write; empty without a backend), `note` (why a stronger backend was not used)) |
 | `session_resumed` | as `session_started`, on each reopen (with `profile_hash`, `profile_chain`), from the chat or `jas run --resume`; optional `drift` (`profile_hash` and/or `scenario_hash`, each `{from, to}`: what `--allow-drift` let change) |
-| `user_message` | content; `steer: true` for steering text |
+| `user_message` | content; `steer: true` for steering text; `vouched: false` when the owner did not type it at an idle chat input (delivered task results, a check failure sent to the model, a queued follow-up): it keeps [guard actions](#guard-actions) taint |
 | `turn_started` | — |
 | `assistant_message` | text, content (may carry `thinking` blocks from an `anthropic-messages` model), final, finish_reason |
 | `usage` | prompt_tokens, completion_tokens, cached_tokens; cache_write_tokens (part of prompt_tokens) and reasoning_tokens (hidden thinking, part of completion_tokens) only when the provider reports them |

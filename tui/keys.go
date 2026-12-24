@@ -153,9 +153,9 @@ func (m *Model) onEnter() tea.Cmd {
 	}
 	if note, label := m.takeNotes(); note != "" {
 		shown := append(m.tr.User(text), m.tr.Notice(dimStyle.Render("("+label+" attached)"))...)
-		return m.startRun(note+"\n\n"+text, shown)
+		return m.startRun(typedPrompt(note, text), shown)
 	}
-	return m.startRun(text, m.tr.User(text))
+	return m.startRun(typedPrompt("", text), m.tr.User(text))
 }
 
 // onFollowUp queues the input as a follow-up while a run is active: unlike a

@@ -165,3 +165,20 @@ func TestReplayTaint_MessageDeliveryBeforePrompt(t *testing.T) {
 	)
 	assert.Eq(t, st.Tainted, true)
 }
+
+func TestReplayTaint_UnvouchedMessageKeeps(t *testing.T) {
+	res := [2]any{core.EvToolResult, untrustedResult("ok", labeled)}
+	st := replayEvents(t, "", res, [2]any{core.EvUserMessage, userMsg("results", map[string]any{"vouched": false})})
+	assert.Eq(t, st.Tainted, true)
+	assert.Eq(t, len(st.TaintHeads), 1)
+
+	st = replayEvents(t, "", res, [2]any{core.EvUserMessage, userMsg("typed", map[string]any{"vouched": true})})
+	assert.Eq(t, st.Tainted, false)
+
+	st = replayEvents(t, "",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 1, "via": "message", "tainted": true}},
+		[2]any{core.EvUserMessage, userMsg("report", map[string]any{"vouched": false})},
+		[2]any{core.EvUserMessage, userMsg("next", nil)},
+	)
+	assert.Eq(t, st.Tainted, false)
+}

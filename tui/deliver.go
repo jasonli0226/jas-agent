@@ -163,9 +163,9 @@ func (m *Model) answerDelivery() tea.Cmd {
 	m.tipURL(text)
 	if note, label := m.takeNotes(); note != "" {
 		shown = append(shown, m.tr.Notice(dimStyle.Render("("+label+" attached)"))...)
-		return m.startRun(note+"\n\n"+text, shown)
+		return m.startRun(typedPrompt(note, text), shown)
 	}
-	return tea.Batch(m.startRun(text, shown), m.openPrompts())
+	return tea.Batch(m.startRun(typedPrompt("", text), shown), m.openPrompts())
 }
 
 // deliveryViewedMsg ends a view of the offer's results.
@@ -233,7 +233,7 @@ func (m *Model) deliverRun(ids []int) tea.Cmd {
 			// still end, or the loader spins forever.
 			return runDoneMsg{gen: gen, res: core.TurnResult{Status: "ok"}}
 		}
-		res, err := s.Send(ctx, note)
+		res, err := s.SendPrompt(ctx, core.Prompt{Text: note, Unvouched: true})
 		return runDoneMsg{gen: gen, res: res, err: err}
 	})
 	return tea.Batch(m.print(shown...), m.armTick())

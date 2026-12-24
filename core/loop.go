@@ -146,7 +146,7 @@ func (s *Session) checkRounds(ctx context.Context, c RunConfig, final string) (e
 		return s.stopWith(endTurnCap, ExitTurnCap, s.turnCapReason()), false, nil
 	}
 	s.c.MaxTurns = left
-	res, err := s.Send(ctx, r1.Fix)
+	res, err := s.SendPrompt(ctx, Prompt{Text: r1.Fix, Unvouched: true})
 	end = outcome{status: res.Status, code: res.Code, reason: res.Reason, final: res.Final}
 	if res.Code != ExitOK || err != nil {
 		return end, true, err

@@ -154,7 +154,7 @@ func (m *Model) skillCommand(skill, arg, text string) tea.Cmd {
 		return m.unknownCommand("skill:" + skill)
 	}
 	m.input.Reset()
-	return m.startRun(prompt, m.tr.SkillUser(skill, text))
+	return m.startRun(core.Prompt{Text: prompt, Task: prompt}, m.tr.SkillUser(skill, text))
 }
 
 // clean masks secrets and escapes control characters in one line of text.

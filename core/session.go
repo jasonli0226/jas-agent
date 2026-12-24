@@ -183,23 +183,42 @@ func newSession(c SessionConfig) *Session {
 	return &Session{c: c, model: c.Model, shownCap: c.MaxTurns}
 }
 
-// Send adds a user message and runs the agent loop until a final answer, the
-// per-message turn cap, an error, or cancellation. Steering text queued while
-// it runs is delivered after tool results, or as a new user message if the
-// model answers first. The returned error is an event-log failure, already
-// reflected in the result.
+// Prompt is a user message and what of it the guard may treat as the
+// owner's task.
+type Prompt struct {
+	Text string // what the model sees
+	// Task is the owner-typed part of Text. Delivered task results, command
+	// output and check text stay out: the guard would judge them as the
+	// owner's instruction.
+	Task string
+	// Unvouched keeps untrusted-content taint: the owner did not type this
+	// at an idle input (an automatic send, or a follow-up queued while a
+	// turn read untrusted content), so it vouches for nothing read before.
+	Unvouched bool
+}
+
+// Send is SendPrompt for text the owner typed at an idle input.
 func (s *Session) Send(ctx context.Context, text string) (TurnResult, error) {
+	return s.SendPrompt(ctx, Prompt{Text: text, Task: text})
+}
+
+// SendPrompt adds a user message and runs the agent loop until a final
+// answer, the per-message turn cap, an error, or cancellation. Steering text
+// queued while it runs is delivered after tool results, or as a new user
+// message if the model answers first. The returned error is an event-log
+// failure, already reflected in the result.
+func (s *Session) SendPrompt(ctx context.Context, p Prompt) (TurnResult, error) {
 	if s.closed {
 		return TurnResult{}, errors.New("session closed")
 	}
 	s.logErr = nil
-	m := s.begin(text, false)
+	m := s.begin(p, false)
 	for {
 		status, code, reason := s.loop(ctx, m)
 		if status == endOK && s.logErr == nil && ctx.Err() == nil { // a cancelled run leaves steering queued
 			if steer := s.drain(); steer != "" {
 				s.endTurn(m, status, code, reason)
-				m = s.begin(steer, true)
+				m = s.begin(Prompt{Text: steer}, true)
 				continue
 			}
 		}
@@ -209,25 +228,36 @@ func (s *Session) Send(ctx context.Context, text string) (TurnResult, error) {
 }
 
 // begin appends a user message and logs user_message and turn_started.
-func (s *Session) begin(text string, steer bool) *msgState {
+func (s *Session) begin(p Prompt, steer bool) *msgState {
 	s.pool = ""
-	if e := s.c.Exec; e != nil {
-		if steer {
-			e.addSteer(text)
-		} else {
-			e.startPrompt(text, s.c.TaintSticky)
+	if steer {
+		s.steer(p.Text)
+	} else {
+		if e := s.c.Exec; e != nil {
+			e.startPrompt(p.Task, s.c.TaintSticky || p.Unvouched)
 		}
+		s.addUser(p.Text, false, p.Unvouched)
 	}
-	s.addUser(text, steer)
 	s.note(s.c.Log.Append(EvTurnStarted, map[string]any{}))
 	return &msgState{}
 }
 
-func (s *Session) addUser(text string, steer bool) {
+// steer appends steering text as a user message and to the guard's task.
+func (s *Session) steer(text string) {
+	if e := s.c.Exec; e != nil {
+		e.addSteer(text)
+	}
+	s.addUser(text, true, false)
+}
+
+func (s *Session) addUser(text string, steer, unvouched bool) {
 	content := []providers.ContentBlock{{Type: providers.BlockText, Text: text}}
 	data := map[string]any{"content": toWire(content)}
 	if steer {
 		data["steer"] = true
+	}
+	if unvouched {
+		data["vouched"] = false
 	}
 	id, err := s.c.Log.AppendID(EvUserMessage, data)
 	s.note(err)

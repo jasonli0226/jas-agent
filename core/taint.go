@@ -60,20 +60,22 @@ func (e *Executor) taintSnapshot() (bool, []UntrustedHead, string) {
 	return e.taint.tainted, append([]UntrustedHead(nil), e.taint.heads...), e.taint.task
 }
 
-// startPrompt records a new user prompt. A sticky session (jas run,
-// researchers) never clears taint: nobody is there to vouch for the next
-// prompt.
-func (e *Executor) startPrompt(text string, sticky bool) {
-	text = e.redact(text)
+// startPrompt records a new user prompt whose owner-typed part is task. A
+// prompt that keeps taint (a sticky session such as jas run or a researcher,
+// or an unvouched send) only adds its task: nobody vouched for content
+// already read. Pending heads are in heads already, so keeping drops them.
+func (e *Executor) startPrompt(task string, keep bool) {
+	task = e.redact(task)
 	e.taint.mu.Lock()
 	defer e.taint.mu.Unlock()
-	if sticky {
-		e.taint.task = joinTask(e.taint.task, text)
+	if keep {
+		e.taint.task = joinTask(e.taint.task, task)
+		e.taint.pending = nil
 		return
 	}
 	e.taint.tainted = false
 	e.taint.heads = nil
-	e.taint.task = text
+	e.taint.task = task
 	if len(e.taint.pending) > 0 {
 		e.taint.tainted = true
 		e.taint.heads = e.taint.pending
@@ -98,6 +100,9 @@ func (e *Executor) redact(text string) string {
 }
 
 func joinTask(task, text string) string {
+	if text == "" {
+		return task
+	}
 	if task == "" {
 		return text
 	}

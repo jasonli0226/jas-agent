@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 ### Added
-- `guard_actions` setting (`JAS_GUARD_ACTIONS`, default off, needs `guard_model` and `web_tools=true`): after a session reads untrusted web content, the guard also scores each `shell`, `task_shell`, `project`, `write`, `edit`, `web_fetch` and `web_search` call that would run without a prompt. A clean action runs; otherwise the chat and a terminal `jas run` ask y/N and an unattended run denies it. `guard_checked` and `approval` carry `stage`, `session_started` records `guard_actions`, and `task_delivered` records `tainted` (#513).
+- `guard_actions` setting (`JAS_GUARD_ACTIONS`, default off, needs `guard_model` and `web_tools=true`): after a session reads untrusted web content, the guard also scores each `shell`, `task_shell`, `project`, `write`, `edit`, `web_fetch` and `web_search` call that would run without a prompt. A clean action runs; otherwise the chat and a terminal `jas run` ask y/N and an unattended run denies it. Only a prompt typed at an idle chat input clears the taint; messages jas sends for you (delivered task results, a check failure) and queued follow-ups keep it and log `user_message` with `vouched: false`. `guard_checked` and `approval` carry `stage`, `session_started` records `guard_actions`, and `task_delivered` records `tainted` (#513).
 ### Changed
 - The guard's chat backend (`guard_api=chat` and every `guard_fallback_model`) accepts a JSON verdict wrapped in one Markdown fence, with or without a `json` tag, instead of rating the page `unavailable`; text outside the fence, a second fence or prose inside it is still rejected (#512).
 

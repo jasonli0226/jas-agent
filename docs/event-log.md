@@ -277,7 +277,11 @@ and `skills` after `/reload` or a profile switch; optional `profile_hash`,
 delivered after the final answer.
 
 **`user_message`** — `content` (list of content block); optional
-`steer: true` for steering text.
+`steer: true` for steering text; optional `vouched: false` on a message the
+owner did not type at an idle chat input (delivered task results, a check
+failure sent to the model, a queued follow-up, `jas run`'s check fix round):
+it keeps [guard actions](manual.md#guard-actions) taint, and resume replays
+it that way. Absent means a typed prompt.
 
 **`assistant_message`** — `text`, `content` (list of content block), `final`
 (bool; true on the answer); optional `finish_reason`, the provider's reason

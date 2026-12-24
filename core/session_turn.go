@@ -117,7 +117,7 @@ func (s *Session) turn(ctx context.Context, m *msgState) (done bool, status stri
 	// no further request would answer it.
 	if ctx.Err() == nil && m.turns < c.MaxTurns {
 		if steer := s.drain(); steer != "" {
-			s.addUser(steer, true)
+			s.steer(steer)
 			m.stop, m.stuck = "", nil // new direction from the user
 		}
 	}

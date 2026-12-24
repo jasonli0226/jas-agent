@@ -124,6 +124,7 @@ type replayLine struct {
 	Via        string `json:"via"`
 	Tainted    bool   `json:"tainted"`
 	Steer      bool   `json:"steer"`
+	Vouched    *bool  `json:"vouched"` // absent: a typed prompt (logs before #513 too)
 }
 
 // Replay rebuilds the conversation from a session file. It fails when the
@@ -345,11 +346,16 @@ func (r *replayer) noteTaint(ev replayLine) {
 }
 
 // clearTaint mirrors the live rule: a human prompt in the chat vouches for
-// nothing read before it clears taint, a steer does not, and a run log never
-// clears (nobody is there to vouch). The opening kind is the current one, so
-// a run log the chat reopened clears from its session_resumed onward.
+// nothing read before it clears taint; a steer, an unvouched message
+// ("vouched": false) and a run log never clear (nobody vouched). The opening
+// kind is the current one, so a run log the chat reopened clears from its
+// session_resumed onward.
 func (r *replayer) clearTaint(ev replayLine) {
-	if ev.Steer || r.st.Kind == "run" {
+	if ev.Steer {
+		return
+	}
+	if r.st.Kind == "run" || (ev.Vouched != nil && !*ev.Vouched) {
+		r.st.pendingTaint = false // the delivery rode this message; Tainted is already set
 		return
 	}
 	r.st.Tainted, r.st.TaintHeads = r.st.pendingTaint, nil

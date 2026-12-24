@@ -159,3 +159,58 @@ func (nopLog) AppendID(string, any) (string, error) { return "", nil }
 func (nopLog) AppendSync(string, any) error         { return nil }
 func (nopLog) Sync() error                          { return nil }
 func (nopLog) Close() error                         { return nil }
+
+func userMessages(t *testing.T, r *rig) []map[string]any {
+	t.Helper()
+	var out []map[string]any
+	for _, e := range r.events(t) {
+		if e["type"] == core.EvUserMessage {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func TestTaint_UnvouchedPromptKeeps(t *testing.T) {
+	r := newRig(t, []fake.Turn{{Text: "ok"}, {Text: "ok"}})
+	s, err := core.NewSession(r.sessionConfig())
+	assert.NoErr(t, err)
+	e := r.cfg.Exec
+	send(t, s, context.Background(), "owner task")
+	e.Taint(core.UntrustedHead{Source: "web page", Host: "b.example", Text: "x"})
+	_, err = s.SendPrompt(context.Background(), core.Prompt{Text: "[background task results]", Unvouched: true})
+	assert.NoErr(t, err)
+	assert.Eq(t, e.Tainted(), true)
+	_, heads, task := e.TaintSnapshot()
+	assert.Eq(t, len(heads), 1)
+	assert.Eq(t, task, "owner task")
+	um := userMessages(t, r)
+	assert.Eq(t, len(um), 2)
+	_, has := um[0]["vouched"]
+	assert.Eq(t, has, false)
+	assert.Eq(t, um[1]["vouched"], any(false))
+}
+
+func TestTaint_PromptTaskIsOwnerTextOnly(t *testing.T) {
+	s, e := taintedSession(t, false, fake.Turn{Text: "ok"})
+	_, err := s.SendPrompt(context.Background(), core.Prompt{Text: "[task #1 report]\n\nhello", Task: "hello"})
+	assert.NoErr(t, err)
+	assert.Eq(t, e.Tainted(), false)
+	_, _, task := e.TaintSnapshot()
+	assert.Eq(t, task, "hello")
+	assert.Eq(t, len(s.Messages()), 2)
+	assert.Eq(t, s.Messages()[0].Content[0].Text, "[task #1 report]\n\nhello")
+}
+
+func TestTaint_MidTurnSteerJoinsTask(t *testing.T) {
+	r := newRig(t, []fake.Turn{
+		{Calls: []fake.Call{{Name: "ls", Args: `{}`}}},
+		{Text: "ok"},
+	})
+	s, err := core.NewSession(r.sessionConfig())
+	assert.NoErr(t, err)
+	s.Steer("also this")
+	send(t, s, context.Background(), "first prompt")
+	_, _, task := r.cfg.Exec.TaintSnapshot()
+	assert.Eq(t, task, "first prompt\n\nalso this")
+}

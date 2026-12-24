@@ -79,25 +79,36 @@ func (m *Model) spawn(compact bool, work func(context.Context) tea.Msg) {
 	}()
 }
 
-// startRun prints the shown blocks and sends text on a goroutine, which
-// posts runDoneMsg when Send returns. Background task results still held go
-// first in the message; Deliver logs, so it runs on the goroutine. The run
-// also resolves every armed delivery offer: the held results ride the
-// message, so the offers must not open after it naming ids already sent.
-func (m *Model) startRun(text string, shown []string) tea.Cmd {
+// startRun prints the shown blocks and sends p on a goroutine, which posts
+// runDoneMsg when Send returns. Background task results still held go first
+// in the message, never in p.Task; Deliver logs, so it runs on the
+// goroutine. The run also resolves every armed delivery offer: the held
+// results ride the message, so the offers must not open after it naming ids
+// already sent.
+func (m *Model) startRun(p core.Prompt, shown []string) tea.Cmd {
 	m.resolveDelivery()
 	m.runs++
 	gen, s, tk := m.gen, m.live.Session, m.live.Tasks
 	m.spawn(false, func(ctx context.Context) tea.Msg {
 		if tk != nil {
 			if note, _ := tk.Deliver("message"); note != "" {
-				text = note + "\n\n" + text
+				p.Text = note + "\n\n" + p.Text
 			}
 		}
-		res, err := s.Send(ctx, text)
+		res, err := s.SendPrompt(ctx, p)
 		return runDoneMsg{gen: gen, res: res, err: err}
 	})
 	return tea.Batch(m.print(shown...), m.armTick())
+}
+
+// typedPrompt is text the owner typed at an idle input, after note (! command
+// output, which is not the owner's instruction).
+func typedPrompt(note, text string) core.Prompt {
+	p := core.Prompt{Text: text, Task: text}
+	if note != "" {
+		p.Text = note + "\n\n" + text
+	}
+	return p
 }
 
 // startCompact compacts the session on a goroutine, which posts
@@ -239,11 +250,14 @@ func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 	printCmd := m.print(blocks...)
 	if follow != "" { // printed after the run's blocks: the outbox keeps order
 		shown := m.tr.User(follow)
+		// Typed while a turn ran, possibly one that read untrusted content
+		// after the owner last looked: it does not vouch for that content.
+		p := core.Prompt{Text: follow, Task: follow, Unvouched: true}
 		if note, label := m.takeNotes(); note != "" {
 			shown = append(shown, m.tr.Notice(dimStyle.Render("("+label+" attached)"))...)
-			follow = note + "\n\n" + follow
+			p.Text = note + "\n\n" + follow
 		}
-		return tea.Batch(printCmd, m.startRun(follow, shown))
+		return tea.Batch(printCmd, m.startRun(p, shown))
 	}
 	return tea.Batch(closeCmd, printCmd, m.openPrompts(), m.turnCheck(msg.res, msg.err, fix, touched), m.armDeliveryHeld())
 }
