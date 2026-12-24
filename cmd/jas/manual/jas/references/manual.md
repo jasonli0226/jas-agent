@@ -1378,10 +1378,12 @@ The rules:
   when the log holds, since its last chat prompt (for a `jas run` log, ever), an
   untrusted result that passed review or a tainting research report. In the
   chat, your next prompt clears it as usual, except for a tainting research
-  report delivered after your last prompt: it rides your next prompt, so that
-  prompt keeps it. A held tainting report from a log written before
-  `task_finished` recorded `tainted` is restored untainted: old logs are not
-  fixed.
+  report that no message has carried yet (one injected into tool results, or
+  one the log recorded as delivered before jas stopped): it rides your next
+  prompt, so that prompt keeps it. The guard sees the report's head, read from
+  its `.md` file. In a log written before `task_finished` recorded `tainted`,
+  a held research report and a `task_output` result of a researcher that ran
+  before the resume are restored untainted: old logs are not fixed.
 
 What to expect:
 

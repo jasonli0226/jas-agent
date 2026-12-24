@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -63,9 +64,14 @@ type ReplayState struct {
 	Tainted    bool
 	TaintHeads []UntrustedHead
 	// PendingTaintTasks lists the tasks whose tainted report was delivered
-	// after the last prompt that cleared taint: the next owner prompt does
-	// not vouch for them, so a resume taints them as pending deliveries.
+	// after the last user message other than a steer: no message has carried
+	// them yet, so the next owner prompt does not vouch for them and a resume
+	// taints them as pending deliveries.
 	PendingTaintTasks []int
+	// ReportTaintTasks lists the tasks whose tainted report keeps Tainted set
+	// at the end of the log, so a resume can give the guard their report head
+	// instead of an empty one. It is cleared and kept with Tainted.
+	ReportTaintTasks []int
 }
 
 // InterruptedCall is a tool call that never logged a result. Status is
@@ -140,7 +146,10 @@ func Replay(path string) (ReplayState, error) {
 	}
 	defer f.Close()
 
-	rp := &replayer{}
+	rp := &replayer{taintedTasks: taintedTasks(f)}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return ReplayState{}, fmt.Errorf("read session: %w", err)
+	}
 	sc := newLogScanner(f)
 	n := 0
 	for {
@@ -177,6 +186,28 @@ func Replay(path string) (ReplayState, error) {
 	return rp.st, nil
 }
 
+// taintedTasks is the ids of tasks whose task_finished carried tainted. It
+// is a pre-pass because a task_output result can be logged before its
+// task's task_finished.
+func taintedTasks(r io.Reader) map[int]bool {
+	ids := map[int]bool{}
+	sc := newLogScanner(r)
+	for {
+		line, over, ok := sc.next()
+		if !ok {
+			return ids
+		}
+		var ev struct {
+			Type    string `json:"type"`
+			TaskID  int    `json:"task_id"`
+			Tainted bool   `json:"tainted"`
+		}
+		if !over && json.Unmarshal(line, &ev) == nil && ev.Type == EvTaskFinished && ev.Tainted {
+			ids[ev.TaskID] = true
+		}
+	}
+}
+
 // replayer folds events into messages. Tool results are held back until the
 // next message event so they can be emitted as one user message in the
 // assistant's tool_use order.
@@ -191,7 +222,7 @@ type replayer struct {
 	ran      map[string]bool                   // tool_use ids with a tool_started event
 	injected []string                          // injected texts for the pending results message
 
-	taintedTasks map[int]bool // task ids whose task_finished carried tainted
+	taintedTasks map[int]bool // from the pre-pass: task ids whose task_finished carried tainted
 }
 
 func (r *replayer) notef(format string, a ...any) {
@@ -322,20 +353,17 @@ func (r *replayer) apply(line int, ev replayLine) {
 			InTokens: ev.InTokens, OutTokens: ev.OutTokens, Tainted: ev.Tainted,
 		})
 		r.st.PendingTasks = append(r.st.PendingTasks, PendingTask{ID: ev.TaskID, Text: ev.Result, Tainted: ev.Tainted})
-		if ev.Tainted {
-			if r.taintedTasks == nil {
-				r.taintedTasks = map[int]bool{}
-			}
-			r.taintedTasks[ev.TaskID] = true
-		}
 	case EvTaskDelivered:
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{Type: EvTaskDelivered, ID: ev.TaskID, Via: ev.Via})
 		if ev.Tainted {
-			r.st.Tainted = true // no head: the report text is not in this event
+			r.st.Tainted = true // the report head is read from the task's log on resume
 			r.st.PendingTaintTasks = append(r.st.PendingTaintTasks, ev.TaskID)
+			r.st.ReportTaintTasks = append(r.st.ReportTaintTasks, ev.TaskID)
+			if n := len(r.st.ReportTaintTasks); n > maxTaintHeads { // the executor keeps no more heads
+				r.st.ReportTaintTasks = slices.Clone(r.st.ReportTaintTasks[n-maxTaintHeads:])
+			}
 		}
-
 		r.st.PendingTasks = slices.DeleteFunc(r.st.PendingTasks, func(p PendingTask) bool { return p.ID == ev.TaskID })
 	}
 }
@@ -391,7 +419,7 @@ func (r *replayer) clearTaint(ev replayLine) {
 		return
 	}
 	r.st.Tainted, r.st.TaintHeads = len(r.st.PendingTaintTasks) > 0, nil
-	r.st.PendingTaintTasks = nil
+	r.st.ReportTaintTasks, r.st.PendingTaintTasks = r.st.PendingTaintTasks, nil
 }
 
 // compact replaces the history before first_kept_id with the summary, as the

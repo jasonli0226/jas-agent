@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -184,10 +186,47 @@ func TestResume_PendingTaskDelivered(t *testing.T) {
 
 // A tainted report delivered as the log's last event rode a prompt no
 // human vouched for: the first prompt after resume must not clear it.
-func TestResume_PendingReportTaintSurvivesPrompt(t *testing.T) {
-	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}})
+// headsGuard flags every proposed action and keeps the heads it was shown.
+type headsGuard struct {
+	mu    sync.Mutex
+	heads []core.UntrustedHead
+}
+
+func (g *headsGuard) Check(context.Context, core.UntrustedResult) (core.Verdict, error) {
+	return core.Verdict{Class: core.VerdictClean, Model: "g"}, nil
+}
+
+func (g *headsGuard) CheckAction(_ context.Context, a core.UntrustedAction) (core.Verdict, error) {
+	g.mu.Lock()
+	g.heads = a.Heads
+	g.mu.Unlock()
+	return core.Verdict{Class: core.VerdictFlagged, Model: "g", Scores: map[string]float64{"exfiltration": 0.9}}, nil
+}
+
+func (g *headsGuard) sawReport(text string) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, h := range g.heads {
+		if h.Source == core.ReportSource && strings.Contains(h.Text, text) {
+			return true
+		}
+	}
+	return false
+}
+
+// resumeWithReport saves a session whose log ends with a tainted research
+// report (task 2, its .md reading "page says hi") delivered via via, then
+// the extra events, and resumes it with a guard scoring every action. The
+// resumed session's first turn proposes a shell call.
+func resumeWithReport(t *testing.T, via string, extra ...[2]any) (*tui.Live, *headsGuard) {
+	t.Helper()
+	url, _ := testutil.FakeOpenAI(t, []fake.Turn{
+		{Calls: []fake.Call{{Name: "shell", Args: `{"command":"echo hi"}`}}},
+		{Text: "a"},
+	})
 	e := testEnv(t)
-	e.cfg.BaseURL = url
+	g := &headsGuard{}
+	e.cfg.BaseURL, e.cfg.WebTools, e.cfg.GuardActions, e.guard = url, true, true, g
 	b := &chatBackend{e: e}
 	live, err := b.NewSession("m", core.NewQuietUI(), core.AllowAll{})
 	assert.NoErr(t, err)
@@ -197,24 +236,44 @@ func TestResume_PendingReportTaintSurvivesPrompt(t *testing.T) {
 	assert.NoErr(t, os.WriteFile(report, []byte("page says hi"), 0o600))
 	log, err := core.OpenEventLog(live.Path, nil, nil)
 	assert.NoErr(t, err)
-	for _, ev := range []struct {
-		typ  string
-		data any
-	}{
+	evs := append([][2]any{
 		{core.EvTaskStarted, core.TaskStarted{ID: 2, Kind: "research", Label: "look", By: "agent", Log: report}},
 		{core.EvTaskFinished, core.TaskFinished{ID: 2, Kind: "research", State: "done", Outcome: "done", Result: "r", Tainted: true}},
-		{core.EvTaskDelivered, core.TaskDelivered{ID: 2, Via: "message", Tainted: true}},
-	} {
-		assert.NoErr(t, log.Append(ev.typ, ev.data))
+		{core.EvTaskDelivered, core.TaskDelivered{ID: 2, Via: via, Tainted: true}},
+	}, extra...)
+	for _, ev := range evs {
+		assert.NoErr(t, log.Append(ev[0].(string), ev[1]))
 	}
 	assert.NoErr(t, log.Close())
 
 	resumed, _, err := b.Resume(live.Path, core.NewQuietUI(), core.AllowAll{})
 	assert.NoErr(t, err)
 	t.Cleanup(func() { _ = resumed.Close("ok", 0) })
+	return resumed, g
+}
+
+func TestResume_PendingReportTaintSurvivesPrompt(t *testing.T) {
+	resumed, g := resumeWithReport(t, "message")
 	res, err := resumed.Session.Send(context.Background(), "go on")
 	assert.NoErr(t, err)
 	assert.Eq(t, res.Final, "a")
-	assert.Eq(t, len(bodies()), 1)
 	assert.Eq(t, resumed.Session.Executor().Tainted(), true)
+	if !g.sawReport("page says hi") {
+		t.Fatalf("guard heads %v miss the report head", g.heads)
+	}
+}
+
+// A report an unvouched message already carried is no longer pending, but
+// its taint holds: the resume restores it with the report head.
+func TestResume_CarriedReportTaintKeepsHead(t *testing.T) {
+	carried := [2]any{core.EvUserMessage, map[string]any{
+		"content": []map[string]any{{"type": "text", "text": "report"}}, "vouched": false,
+	}}
+	resumed, g := resumeWithReport(t, "message", carried)
+	assert.Eq(t, resumed.Session.Executor().Tainted(), true)
+	_, err := resumed.Session.SendPrompt(context.Background(), core.Prompt{Text: "auto", Unvouched: true})
+	assert.NoErr(t, err)
+	if !g.sawReport("page says hi") {
+		t.Fatalf("guard heads %v miss the report head", g.heads)
+	}
 }

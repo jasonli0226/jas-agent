@@ -137,9 +137,7 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	if err != nil {
 		return nil, nil, errors.Join(err, rec.close(), log.Close(), sb.undo())
 	}
-	for _, id := range st.PendingTaintTasks {
-		c.Exec.TaintDelivered(core.UntrustedHead{Source: core.ReportSource, Text: tk.ReportHead(id)})
-	}
+	restoreReportTaint(c.Exec, tk, st)
 	notices := slices.Concat(st.Notices, sb.notices, memNotices)
 	if notice != "" {
 		notices = append(notices, notice)
@@ -153,6 +151,20 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	live := b.live(provName, path, model, log, s, c.Budget, rec, tk, st.TaskEvents)
 	live.Close = closeRemoving(live.Close, sb.temp)
 	return live, notices, nil
+}
+
+// restoreReportTaint gives the guard the head of each research report whose
+// taint survived the log. A missing report file still taints, with an empty
+// head: the replayed Tainted flag already holds.
+func restoreReportTaint(x *core.Executor, tk *tasks.Manager, st core.ReplayState) {
+	for _, id := range st.ReportTaintTasks {
+		if !slices.Contains(st.PendingTaintTasks, id) {
+			x.Taint(core.UntrustedHead{Source: core.ReportSource, Text: tk.ReportHead(id)})
+		}
+	}
+	for _, id := range st.PendingTaintTasks {
+		x.TaintDelivered(core.UntrustedHead{Source: core.ReportSource, Text: tk.ReportHead(id)})
+	}
 }
 
 // sessionTasks is where the task manager of the session logging to path

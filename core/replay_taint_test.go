@@ -265,3 +265,51 @@ func TestReplayTaint_PendingInjectAtLogEnd(t *testing.T) {
 	)
 	assert.Eq(t, fmt.Sprint(st.PendingTaintTasks), "[2]")
 }
+
+func TestReplayTaint_ReportTaintTasksKeptWithoutPending(t *testing.T) {
+	msg := [2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "message", "tainted": true}}
+	inject := [2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "inject", "tainted": true}}
+	for name, evs := range map[string][][2]any{
+		"message then unvouched": {msg, {core.EvUserMessage, userMsg("report", map[string]any{"vouched": false})}},
+		"message then vouched":   {msg, {core.EvUserMessage, userMsg("report + prompt", nil)}},
+		"inject then vouched":    {inject, {core.EvUserMessage, userMsg("prompt", nil)}},
+		"inject then steer":      {inject, {core.EvUserMessage, userMsg("steer", map[string]any{"steer": true})}},
+	} {
+		st := replayEvents(t, "", evs...)
+		if !st.Tainted || fmt.Sprint(st.ReportTaintTasks) != "[2]" {
+			t.Errorf("%s: tainted %v, report tasks %v", name, st.Tainted, st.ReportTaintTasks)
+		}
+	}
+}
+
+func TestReplayTaint_ReportTaintTasksClearedWithTaint(t *testing.T) {
+	st := replayEvents(t, "",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "message", "tainted": true}},
+		[2]any{core.EvUserMessage, userMsg("report + prompt", nil)},
+		[2]any{core.EvUserMessage, userMsg("next", nil)},
+	)
+	assert.Eq(t, st.Tainted, false)
+	assert.Eq(t, len(st.ReportTaintTasks), 0)
+
+	st = replayEvents(t, "", [2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "inject"}})
+	assert.Eq(t, len(st.ReportTaintTasks), 0)
+}
+
+func TestReplayTaint_RunLogKeepsReportTaintTasks(t *testing.T) {
+	st := replayEvents(t, "run",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "message", "tainted": true}},
+		[2]any{core.EvUserMessage, userMsg("report", nil)},
+		[2]any{core.EvUserMessage, userMsg("next", nil)},
+	)
+	assert.Eq(t, fmt.Sprint(st.ReportTaintTasks), "[2]")
+}
+
+// Taint is fixed when the task finishes, so a task_output result logged
+// before its task_finished still counts.
+func TestReplayTaint_TaskOutputBeforeFinished(t *testing.T) {
+	evs := taskOutputLog(researcherDone(true), `{"id":2}`, "ok", "report text")
+	evs = append(evs[1:], evs[0])
+	st := replayEvents(t, "", evs...)
+	assert.Eq(t, st.Tainted, true)
+	assert.Eq(t, st.TaintHeads[len(st.TaintHeads)-1], core.UntrustedHead{Source: core.ReportSource, Text: "report text"})
+}
