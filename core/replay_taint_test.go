@@ -2,6 +2,7 @@ package core_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -244,4 +245,23 @@ func TestReplayTaint_TaskOutputMalformedIDNoTaint(t *testing.T) {
 		st := replayEvents(t, "", taskOutputLog(researcherDone(true), in, "ok", "report text")...)
 		assert.Eq(t, st.Tainted, false)
 	}
+}
+
+func TestReplayTaint_PendingDeliveryAtLogEnd(t *testing.T) {
+	delivered := [2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "message", "tainted": true}}
+	st := replayEvents(t, "", delivered)
+	assert.Eq(t, fmt.Sprint(st.PendingTaintTasks), "[2]")
+
+	st = replayEvents(t, "", delivered, [2]any{core.EvUserMessage, userMsg("report + prompt", nil)})
+	assert.Eq(t, len(st.PendingTaintTasks), 0)
+
+	st = replayEvents(t, "", [2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "message"}})
+	assert.Eq(t, len(st.PendingTaintTasks), 0)
+}
+
+func TestReplayTaint_PendingInjectAtLogEnd(t *testing.T) {
+	st := replayEvents(t, "",
+		[2]any{core.EvTaskDelivered, map[string]any{"task_id": 2, "via": "inject", "tainted": true}},
+	)
+	assert.Eq(t, fmt.Sprint(st.PendingTaintTasks), "[2]")
 }

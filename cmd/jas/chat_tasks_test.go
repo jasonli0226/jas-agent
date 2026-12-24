@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"runtime"
 	"testing"
 	"time"
@@ -178,4 +180,41 @@ func TestResume_PendingTaskDelivered(t *testing.T) {
 	next, err := resumed.Tasks.StartShell("true", 0, "owner")
 	assert.NoErr(t, err)
 	assert.Eq(t, next.ID, 2) // ids continue after the replayed ones
+}
+
+// A tainted report delivered as the log's last event rode a prompt no
+// human vouched for: the first prompt after resume must not clear it.
+func TestResume_PendingReportTaintSurvivesPrompt(t *testing.T) {
+	url, bodies := testutil.FakeOpenAI(t, []fake.Turn{{Text: "a"}})
+	e := testEnv(t)
+	e.cfg.BaseURL = url
+	b := &chatBackend{e: e}
+	live, err := b.NewSession("m", core.NewQuietUI(), core.AllowAll{})
+	assert.NoErr(t, err)
+	assert.NoErr(t, live.Close("ok", 0))
+
+	report := filepath.Join(t.TempDir(), "2.md")
+	assert.NoErr(t, os.WriteFile(report, []byte("page says hi"), 0o600))
+	log, err := core.OpenEventLog(live.Path, nil, nil)
+	assert.NoErr(t, err)
+	for _, ev := range []struct {
+		typ  string
+		data any
+	}{
+		{core.EvTaskStarted, core.TaskStarted{ID: 2, Kind: "research", Label: "look", By: "agent", Log: report}},
+		{core.EvTaskFinished, core.TaskFinished{ID: 2, Kind: "research", State: "done", Outcome: "done", Result: "r", Tainted: true}},
+		{core.EvTaskDelivered, core.TaskDelivered{ID: 2, Via: "message", Tainted: true}},
+	} {
+		assert.NoErr(t, log.Append(ev.typ, ev.data))
+	}
+	assert.NoErr(t, log.Close())
+
+	resumed, _, err := b.Resume(live.Path, core.NewQuietUI(), core.AllowAll{})
+	assert.NoErr(t, err)
+	t.Cleanup(func() { _ = resumed.Close("ok", 0) })
+	res, err := resumed.Session.Send(context.Background(), "go on")
+	assert.NoErr(t, err)
+	assert.Eq(t, res.Final, "a")
+	assert.Eq(t, len(bodies()), 1)
+	assert.Eq(t, resumed.Session.Executor().Tainted(), true)
 }

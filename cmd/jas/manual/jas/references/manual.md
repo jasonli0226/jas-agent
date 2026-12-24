@@ -1377,7 +1377,11 @@ The rules:
 - A resumed or reloaded session restores taint from its log: it starts tainted
   when the log holds, since its last chat prompt (for a `jas run` log, ever), an
   untrusted result that passed review or a tainting research report. In the
-  chat, your next prompt clears it as usual.
+  chat, your next prompt clears it as usual, except for a tainting research
+  report delivered after your last prompt: it rides your next prompt, so that
+  prompt keeps it. A held tainting report from a log written before
+  `task_finished` recorded `tainted` is restored untainted: old logs are not
+  fixed.
 
 What to expect:
 

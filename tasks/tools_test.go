@@ -198,4 +198,5 @@ func TestTaskOutput_KnownTaintedResearcherCallsHook(t *testing.T) {
 	assert.Contains(t, r.Output, "page says hi")
 	assert.Eq(t, len(hook.got()), 1)
 	assert.Eq(t, hook.got()[0].Source, core.ReportSource)
+	assert.Eq(t, hook.got()[0].Text, "page says hi")
 }

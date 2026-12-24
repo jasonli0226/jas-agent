@@ -137,6 +137,9 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	if err != nil {
 		return nil, nil, errors.Join(err, rec.close(), log.Close(), sb.undo())
 	}
+	for _, id := range st.PendingTaintTasks {
+		c.Exec.TaintDelivered(core.UntrustedHead{Source: core.ReportSource, Text: tk.ReportHead(id)})
+	}
 	notices := slices.Concat(st.Notices, sb.notices, memNotices)
 	if notice != "" {
 		notices = append(notices, notice)

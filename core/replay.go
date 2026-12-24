@@ -62,8 +62,10 @@ type ReplayState struct {
 	// unscored after a resume.
 	Tainted    bool
 	TaintHeads []UntrustedHead
-
-	pendingTaint bool // a tainted delivery the next prompt must not clear
+	// PendingTaintTasks lists the tasks whose tainted report was delivered
+	// after the last prompt that cleared taint: the next owner prompt does
+	// not vouch for them, so a resume taints them as pending deliveries.
+	PendingTaintTasks []int
 }
 
 // InterruptedCall is a tool call that never logged a result. Status is
@@ -330,7 +332,8 @@ func (r *replayer) apply(line int, ev replayLine) {
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{Type: EvTaskDelivered, ID: ev.TaskID, Via: ev.Via})
 		if ev.Tainted {
-			r.st.Tainted, r.st.pendingTaint = true, true // no head: the report text is not in this event
+			r.st.Tainted = true // no head: the report text is not in this event
+			r.st.PendingTaintTasks = append(r.st.PendingTaintTasks, ev.TaskID)
 		}
 
 		r.st.PendingTasks = slices.DeleteFunc(r.st.PendingTasks, func(p PendingTask) bool { return p.ID == ev.TaskID })
@@ -384,11 +387,11 @@ func (r *replayer) clearTaint(ev replayLine) {
 		return
 	}
 	if r.st.Kind == "run" || (ev.Vouched != nil && !*ev.Vouched) {
-		r.st.pendingTaint = false // the delivery rode this message; Tainted is already set
+		r.st.PendingTaintTasks = nil // the delivery rode this message; Tainted is already set
 		return
 	}
-	r.st.Tainted, r.st.TaintHeads = r.st.pendingTaint, nil
-	r.st.pendingTaint = false
+	r.st.Tainted, r.st.TaintHeads = len(r.st.PendingTaintTasks) > 0, nil
+	r.st.PendingTaintTasks = nil
 }
 
 // compact replaces the history before first_kept_id with the summary, as the
