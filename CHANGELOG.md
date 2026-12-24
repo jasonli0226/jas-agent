@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+
+## [1.8.0] — 2026-12-24
 ### Added
 - A guard classifier for fetched pages: set `guard_model` with `web_tools=true` and each page is scored for prompt injection (clean, unsure, flagged, unavailable) before the model reads it. Settings `guard_model`, `guard_api`, `guard_fallback_model`, `guard_deny_at`, `guard_allow_below`, `guard_timeout` (each with a `JAS_GUARD_*` variable); the new `guard_checked` event, and `source` and `reason` on `approval`, record it. Without a human to ask, non-clean pages are denied (#363).
 ### Changed
