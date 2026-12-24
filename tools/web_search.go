@@ -55,14 +55,18 @@ func (WebSearch) UntrustedSource() string { return "web search results" }
 func (WebSearch) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` +
 		`"query":{"type":"string","description":"Search query."},` +
-		`"limit":{"type":"integer","description":"Max results to return (default 8, max 20)."}},` +
+		`"limit":{"type":"integer","description":"Max results to return (default 8, max 20)."},` +
+		`"allowed_domains":{"type":"array","items":{"type":"string"},"description":"Only return results from these domains (a domain also matches its subdomains; *.example.com matches subdomains only). Not with blocked_domains."},` +
+		`"blocked_domains":{"type":"array","items":{"type":"string"},"description":"Never return results from these domains. Not with allowed_domains."}},` +
 		`"required":["query"]}`)
 }
 
 func (t WebSearch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) (core.Result, error) {
 	var a struct {
-		Query string `json:"query"`
-		Limit int    `json:"limit"`
+		Query          string   `json:"query"`
+		Limit          int      `json:"limit"`
+		AllowedDomains []string `json:"allowed_domains"`
+		BlockedDomains []string `json:"blocked_domains"`
 	}
 	if err := json.Unmarshal(args, &a); err != nil {
 		return errResult("invalid arguments: %v", err)
@@ -78,13 +82,21 @@ func (t WebSearch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMes
 	if limit > 20 {
 		limit = 20
 	}
+	filter, err := newDomainFilter(a.AllowedDomains, a.BlockedDomains)
+	if err != nil {
+		return errResult("web_search: %v", err)
+	}
+	fetch := limit
+	if filter != nil {
+		fetch = limit * domainOverFetch
+	}
 	chain := t.Searchers
 	if len(chain) == 0 {
 		chain = t.defaultChain()
 	}
 	var errs []string
 	for _, s := range chain {
-		res, err := s.Search(ctx, q, limit)
+		res, err := s.Search(ctx, filter.query(q), fetch)
 		if err != nil {
 			if ok, cerr := cancelled(ctx, "web_search"); ok {
 				return core.Result{}, cerr
@@ -95,6 +107,12 @@ func (t WebSearch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMes
 		if len(res) == 0 {
 			errs = append(errs, fmt.Sprintf("%s: no results", s.Name()))
 			continue
+		}
+		if filter != nil {
+			if res = filter.apply(res, limit); len(res) == 0 {
+				errs = append(errs, fmt.Sprintf("%s: no results matching the domain filter", s.Name()))
+				continue
+			}
 		}
 		origin := ""
 		if o, ok := s.(interface{ Origin() string }); ok {
