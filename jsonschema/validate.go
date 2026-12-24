@@ -100,6 +100,16 @@ func (n *node) validateObject(m map[string]any, path string, errs []Error) []Err
 	if n.maxProps != nil && len(m) > *n.maxProps {
 		errs = append(errs, Error{path, fmt.Sprintf("has %d properties, more than maxProperties %d", len(m), *n.maxProps)})
 	}
+	for _, d := range n.dependentReq {
+		if _, ok := m[d.name]; !ok {
+			continue
+		}
+		for _, r := range d.required {
+			if _, ok := m[r]; !ok {
+				errs = append(errs, Error{path, fmt.Sprintf("property %q requires property %q", d.name, r)})
+			}
+		}
+	}
 	known := make(map[string]bool, len(n.props))
 	for _, p := range n.props {
 		known[p.name] = true
@@ -107,10 +117,26 @@ func (n *node) validateObject(m map[string]any, path string, errs []Error) []Err
 			errs = p.node.validate(val, path+"/"+escapeToken(p.name), errs)
 		}
 	}
+	keys := sortedKeys(m)
+	if n.propertyNames != nil {
+		for _, k := range keys {
+			if sub := n.propertyNames.validate(k, path, nil); len(sub) > 0 {
+				errs = append(errs, Error{path, fmt.Sprintf("property name %q is not allowed: %s", k, sub[0].Message)})
+			}
+		}
+	}
+	for _, pp := range n.patternProps {
+		for _, k := range keys {
+			if pp.re.MatchString(k) {
+				known[k] = true
+				errs = pp.node.validate(m[k], path+"/"+escapeToken(k), errs)
+			}
+		}
+	}
 	if n.addl == nil {
 		return errs
 	}
-	for _, k := range sortedKeys(m) {
+	for _, k := range keys {
 		if known[k] {
 			continue
 		}
@@ -135,10 +161,17 @@ func (n *node) validateArray(a []any, path string, errs []Error) []Error {
 			errs = append(errs, Error{path, fmt.Sprintf("items %d and %d are equal, but uniqueItems is set", i, j)})
 		}
 	}
-	if n.items != nil {
-		for i, e := range a {
-			errs = n.items.validate(e, fmt.Sprintf("%s/%d", path, i), errs)
+	for i, e := range a {
+		var sub *node
+		switch {
+		case i < len(n.prefixItems):
+			sub = n.prefixItems[i]
+		case n.items != nil:
+			sub = n.items
+		default:
+			continue
 		}
+		errs = sub.validate(e, fmt.Sprintf("%s/%d", path, i), errs)
 	}
 	return errs
 }

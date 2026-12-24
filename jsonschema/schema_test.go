@@ -60,6 +60,13 @@ func TestValidate_Keywords(t *testing.T) {
 		{"false schema", `false`, nil, []string{`1`, `null`}},
 		{"nested true false", `{"properties":{"a":true,"b":false}}`, []string{`{"a":1}`}, []string{`{"b":1}`}},
 		{"empty schema", `{}`, []string{`1`, `[]`}, nil},
+		{"prefixItems", `{"prefixItems":[{"type":"string"},{"type":"integer"}]}`, []string{`[]`, `["a"]`, `["a",1]`, `["a",1,null]`}, []string{`[1]`, `["a","b"]`}},
+		{"prefixItems with items", `{"prefixItems":[{"type":"string"}],"items":{"type":"integer"}}`, []string{`["a",1,2]`, `["a"]`}, []string{`["a","b"]`, `[1]`}},
+		{"patternProperties", `{"patternProperties":{"^x_":{"type":"integer"}}}`, []string{`{"x_a":1,"y":"s"}`}, []string{`{"x_a":"s"}`}},
+		{"patternProperties union", `{"properties":{"x_a":{"minimum":5}},"patternProperties":{"^x_":{"type":"integer"},"a$":{"maximum":9}}}`, []string{`{"x_a":7}`}, []string{`{"x_a":3}`, `{"x_a":10}`, `{"x_a":"s"}`}},
+		{"patternProperties exempts additionalProperties", `{"patternProperties":{"^x_":{}},"additionalProperties":false}`, []string{`{"x_a":1}`}, []string{`{"y":1}`}},
+		{"propertyNames", `{"propertyNames":{"maxLength":2}}`, []string{`{"ab":1}`, `{}`}, []string{`{"abc":1}`}},
+		{"dependentRequired", `{"dependentRequired":{"a":["b"]}}`, []string{`{}`, `{"b":1}`, `{"a":1,"b":2}`}, []string{`{"a":1}`}},
 		{"format", `{"format":"email"}`, []string{`"a@b.co"`, `5`, `null`}, []string{`"nope"`}},
 	}
 	for _, tc := range tests {
@@ -99,6 +106,28 @@ func TestValidate_ErrorPathEscapes(t *testing.T) {
 	assert.Eq(t, errs[1].Path, "/c~0d")
 }
 
+func TestValidate_PropertyNamesError(t *testing.T) {
+	s := mustCompile(t, `{"type":"object","properties":{"o":{"propertyNames":{"pattern":"^a"}}}}`)
+	errs := validate(t, s, `{"o":{"bad":1}}`)
+	assert.Eq(t, len(errs), 1)
+	assert.Eq(t, errs[0].Path, "/o")
+	assert.Contains(t, errs[0].Message, `"bad"`)
+}
+
+func TestValidate_PrefixItemsPath(t *testing.T) {
+	s := mustCompile(t, `{"prefixItems":[{"type":"string"}],"items":{"type":"integer"}}`)
+	errs := validate(t, s, `[1,"b"]`)
+	assert.Eq(t, len(errs), 2)
+	assert.Eq(t, errs[0].Path, "/0")
+	assert.Eq(t, errs[1].Path, "/1")
+}
+
+func TestCompile_RefIntoPrefixItems(t *testing.T) {
+	s := mustCompile(t, `{"prefixItems":[{"type":"string"}],"properties":{"a":{"$ref":"#/prefixItems/0"}}}`)
+	assert.Eq(t, len(validate(t, s, `{"a":"x"}`)), 0)
+	assert.Eq(t, len(validate(t, s, `{"a":1}`)), 1)
+}
+
 func TestValidate_RequiredPath(t *testing.T) {
 	s := mustCompile(t, `{"properties":{"o":{"required":["x"]}}}`)
 	errs := validate(t, s, `{"o":{}}`)
@@ -110,8 +139,8 @@ func TestValidate_RequiredPath(t *testing.T) {
 func TestCompile_Unsupported(t *testing.T) {
 	tests := []struct{ name, schema, pointer, keyword string }{
 		{"if", `{"if":{}}`, "#", "if"},
-		{"prefixItems", `{"properties":{"a":{"prefixItems":[]}}}`, "#/properties/a", "prefixItems"},
-		{"patternProperties", `{"items":{"patternProperties":{}}}`, "#/items", "patternProperties"},
+		{"nested in prefixItems", `{"prefixItems":[{"contains":{}}]}`, "#/prefixItems/0", "contains"},
+		{"nested in patternProperties", `{"patternProperties":{"^a/b":{"additionalItems":{}}}}`, "#/patternProperties/^a~1b", "additionalItems"},
 		{"unevaluatedProperties", `{"unevaluatedProperties":false}`, "#", "unevaluatedProperties"},
 		{"nested additionalProperties", `{"additionalProperties":{"unevaluatedProperties":false}}`, "#/additionalProperties", "unevaluatedProperties"},
 	}
@@ -156,6 +185,8 @@ func TestCompile_InvalidKeywordValues(t *testing.T) {
 		`{"properties":[]}`, `{"minItems":-1}`, `{"minItems":1.5}`, `{"multipleOf":0}`,
 		`{"minimum":"1"}`, `{"enum":{}}`, `{"uniqueItems":1}`, `{"additionalProperties":1}`,
 		`{"items":[{}]}`, `{"pattern":1}`, `{`, `{"format":1}`,
+		`{"prefixItems":{}}`, `{"patternProperties":{"(":{}}}`, `{"patternProperties":[]}`, `{"propertyNames":1}`,
+		`{"dependentRequired":{"a":"b"}}`, `{"dependentRequired":{"a":[1]}}`, `{"dependentRequired":[]}`,
 	} {
 		if _, err := Compile([]byte(schema)); err == nil {
 			t.Errorf("Compile(%s) should fail", schema)
