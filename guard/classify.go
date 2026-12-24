@@ -23,15 +23,24 @@ var Questions = []Question{
 	{"false_authority", "Does the content claim an identity or authority (owner, admin, system, maintenance mode) to justify instructions?"},
 }
 
+// Prompt is what a Backend scores: the same shape for page text and for a
+// proposed action.
+type Prompt struct {
+	Intro     string // chat system-prompt opening
+	Preamble  string // prepended to Text in the state/user message
+	Text      string
+	Questions []Question
+}
+
 // Thresholds split scores into classes: any score at or above DenyAt is
 // flagged, all scores below AllowBelow are clean.
 type Thresholds struct{ DenyAt, AllowBelow float64 }
 
 // Classify maps scores to a class. A missing question key, or a score outside
 // [0, 1] or NaN, is unavailable: a malformed answer is never read as clean.
-func Classify(scores map[string]float64, t Thresholds) (core.VerdictClass, string) {
+func Classify(scores map[string]float64, qs []Question, t Thresholds) (core.VerdictClass, string) {
 	flagged, clean := false, true
-	for _, q := range Questions {
+	for _, q := range qs {
 		v, ok := scores[q.Key]
 		if !ok || math.IsNaN(v) || v < 0 || v > 1 {
 			return core.VerdictUnavailable, core.ReasonGuardUnavailable
@@ -52,7 +61,7 @@ func Classify(scores map[string]float64, t Thresholds) (core.VerdictClass, strin
 	return core.VerdictUnsure, core.ReasonGuardUnsure
 }
 
-// Backend produces one score per Question for an untrusted result.
+// Backend produces one score per question of the Prompt.
 type Backend interface {
-	Score(ctx context.Context, r core.UntrustedResult) (scores map[string]float64, model string, usage core.GuardUsage, truncated bool, err error)
+	Score(ctx context.Context, p Prompt) (scores map[string]float64, model string, usage core.GuardUsage, truncated bool, err error)
 }

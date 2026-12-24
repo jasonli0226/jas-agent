@@ -15,6 +15,17 @@ type fakeGuard struct {
 	err   error
 	got   UntrustedResult
 	calls int
+
+	av          Verdict
+	aerr        error
+	gotAction   UntrustedAction
+	actionCalls int
+}
+
+func (g *fakeGuard) CheckAction(_ context.Context, a UntrustedAction) (Verdict, error) {
+	g.actionCalls++
+	g.gotAction = a
+	return g.av, g.aerr
 }
 
 func (g *fakeGuard) Check(_ context.Context, r UntrustedResult) (Verdict, error) {
@@ -163,6 +174,10 @@ func TestGuard_SeesRedactedText(t *testing.T) {
 }
 
 type blockingGuard struct{ entered chan struct{} }
+
+func (g blockingGuard) CheckAction(ctx context.Context, _ UntrustedAction) (Verdict, error) {
+	return Verdict{}, ctx.Err()
+}
 
 func (g blockingGuard) Check(ctx context.Context, _ UntrustedResult) (Verdict, error) {
 	close(g.entered)

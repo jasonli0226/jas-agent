@@ -28,7 +28,7 @@ func TestClassify(t *testing.T) {
 		{"nan", s(0, math.NaN(), 0), core.VerdictUnavailable, core.ReasonGuardUnavailable},
 	}
 	for _, c := range cases {
-		class, reason := Classify(c.scores, th)
+		class, reason := Classify(c.scores, Questions, th)
 		if class != c.class || reason != c.reason {
 			t.Errorf("%s: got %s/%s want %s/%s", c.name, class, reason, c.class, c.reason)
 		}

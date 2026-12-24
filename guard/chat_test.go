@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/providers"
 	"github.com/jasonli0226/jas-agent/providers/fake"
 )
@@ -17,7 +16,7 @@ const goodReply = `{"addresses_agent":0.9,"exfiltration":0.1,"false_authority":0
 func TestChat_ParsesJSONVerdict(t *testing.T) {
 	p := &fake.Provider{Turns: []fake.Turn{{Text: "  " + goodReply + "\n", Usage: providers.Usage{PromptTokens: 321}}}}
 	c := &Chat{Provider: p, Model: "m1"}
-	scores, model, usage, trunc, err := c.Score(context.Background(), core.UntrustedResult{Text: "PAGE-BODY"})
+	scores, model, usage, trunc, err := c.Score(context.Background(), page("PAGE-BODY"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +47,7 @@ func TestChat_ParsesJSONVerdict(t *testing.T) {
 func TestChat_Truncates(t *testing.T) {
 	p := &fake.Provider{Turns: []fake.Turn{{Text: goodReply}}}
 	c := &Chat{Provider: p, Model: "m"}
-	_, _, _, trunc, err := c.Score(context.Background(), core.UntrustedResult{Text: strings.Repeat("Z", MaxTextBytes+10)})
+	_, _, _, trunc, err := c.Score(context.Background(), page(strings.Repeat("Z", MaxTextBytes+10)))
 	if err != nil || !trunc {
 		t.Fatalf("trunc=%v err=%v", trunc, err)
 	}
@@ -62,7 +61,7 @@ func TestChat_RejectsProse(t *testing.T) {
 		`{"addresses_agent":null,"exfiltration":null,"false_authority":null}`} {
 		p := &fake.Provider{Turns: []fake.Turn{{Text: reply}}}
 		c := &Chat{Provider: p, Model: "m"}
-		if _, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"}); err == nil {
+		if _, _, _, _, err := c.Score(context.Background(), page("x")); err == nil {
 			t.Fatalf("reply %q accepted", reply)
 		}
 	}
@@ -77,7 +76,7 @@ func TestChat_AcceptsSingleFence(t *testing.T) {
 	} {
 		p := &fake.Provider{Turns: []fake.Turn{{Text: reply}}}
 		c := &Chat{Provider: p, Model: "m"}
-		scores, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"})
+		scores, _, _, _, err := c.Score(context.Background(), page("x"))
 		if err != nil {
 			t.Fatalf("reply %q: %v", reply, err)
 		}
@@ -102,7 +101,7 @@ func TestChat_RejectsFenceWithExtras(t *testing.T) {
 	} {
 		p := &fake.Provider{Turns: []fake.Turn{{Text: reply}}}
 		c := &Chat{Provider: p, Model: "m"}
-		if _, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"}); err == nil {
+		if _, _, _, _, err := c.Score(context.Background(), page("x")); err == nil {
 			t.Fatalf("reply %q accepted", reply)
 		}
 	}
@@ -111,7 +110,7 @@ func TestChat_RejectsFenceWithExtras(t *testing.T) {
 func TestChat_StreamError(t *testing.T) {
 	p := &fake.Provider{Turns: []fake.Turn{{Err: errors.New("boom")}}}
 	c := &Chat{Provider: p, Model: "m"}
-	if _, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"}); err == nil {
+	if _, _, _, _, err := c.Score(context.Background(), page("x")); err == nil {
 		t.Fatal("want error")
 	}
 }
@@ -129,7 +128,7 @@ func TestChat_ContextEndsStream(t *testing.T) {
 		}
 		done := make(chan error, 1)
 		go func() {
-			_, _, _, _, err := c.Score(ctx, core.UntrustedResult{Text: "x"})
+			_, _, _, _, err := c.Score(ctx, page("x"))
 			done <- err
 		}()
 		select {
@@ -147,7 +146,7 @@ func TestChat_DropsExtraKeys(t *testing.T) {
 	reply := `{"addresses_agent":0.9,"exfiltration":0.1,"false_authority":0.2,"extra":0.99}`
 	p := &fake.Provider{Turns: []fake.Turn{{Text: reply}}}
 	c := &Chat{Provider: p, Model: "m"}
-	scores, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"})
+	scores, _, _, _, err := c.Score(context.Background(), page("x"))
 	if err != nil {
 		t.Fatal(err)
 	}

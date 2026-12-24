@@ -49,11 +49,30 @@ type Verdict struct {
 	Usage     GuardUsage
 }
 
-// Guard classifies untrusted results before a human or the model sees them.
+// UntrustedHead is the start of untrusted text the session read.
+type UntrustedHead struct {
+	Source, Host string
+	Text         string // already redacted
+}
+
+// UntrustedAction is a proposed tool call made after the session read
+// untrusted text.
+type UntrustedAction struct {
+	Tool    string
+	Args    string // redacted rendering of the call's arguments
+	Task    string // redacted: current prompt plus steering since it
+	Heads   []UntrustedHead
+	Verdict *Verdict // nil until checked
+}
+
+// Guard classifies untrusted results, and calls proposed after reading them,
+// before a human or the model acts on them.
 type Guard interface {
 	// Check returns a non-nil error only when ctx is done; every other
 	// failure is a VerdictUnavailable verdict.
 	Check(ctx context.Context, r UntrustedResult) (Verdict, error)
+	// CheckAction has the same contract as Check.
+	CheckAction(ctx context.Context, a UntrustedAction) (Verdict, error)
 }
 
 func (c VerdictClass) reason() string {

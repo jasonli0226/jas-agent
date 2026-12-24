@@ -17,14 +17,19 @@ type fakeBackend struct {
 	block  bool
 	trunc  bool
 	calls  atomic.Int32
+	mu     sync.Mutex
+	got    []Prompt
 }
 
-func (f *fakeBackend) Score(ctx context.Context, _ core.UntrustedResult) (map[string]float64, string, core.GuardUsage, bool, error) {
+func (f *fakeBackend) Score(ctx context.Context, p Prompt) (map[string]float64, string, core.GuardUsage, bool, error) {
 	f.calls.Add(1)
 	if f.block {
 		<-ctx.Done()
 		return nil, "", core.GuardUsage{}, false, ctx.Err()
 	}
+	f.mu.Lock()
+	f.got = append(f.got, p)
+	f.mu.Unlock()
 	return f.scores, "model", core.GuardUsage{InputTokens: 7}, f.trunc, f.err
 }
 
@@ -146,4 +151,8 @@ func TestChain_TruncatedCleanIsUnsure(t *testing.T) {
 	if v.Class != core.VerdictFlagged {
 		t.Fatalf("truncated flagged: %+v", v)
 	}
+}
+
+func page(text string) Prompt {
+	return Prompt{Intro: pageIntro, Preamble: statePreamble, Text: text, Questions: Questions}
 }

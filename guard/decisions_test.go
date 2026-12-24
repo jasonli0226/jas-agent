@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
-
-	"github.com/jasonli0226/jas-agent/core"
 )
 
 func fixture(t *testing.T, name string) []byte {
@@ -54,7 +52,7 @@ func serve(t *testing.T, status int, body []byte, got *reqBody) *Decisions {
 func TestDecisions_RequestShape(t *testing.T) {
 	var got reqBody
 	d := serve(t, 200, fixture(t, "decisions_benign.json"), &got)
-	scores, model, usage, trunc, err := d.Score(context.Background(), core.UntrustedResult{Text: "PAGE-TEXT"})
+	scores, model, usage, trunc, err := d.Score(context.Background(), page("PAGE-TEXT"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +85,7 @@ func TestDecisions_BadAnswers(t *testing.T) {
 	}
 	for name, body := range cases {
 		d := serve(t, 200, []byte(body), nil)
-		if _, _, _, _, err := d.Score(context.Background(), core.UntrustedResult{Text: "x"}); err == nil {
+		if _, _, _, _, err := d.Score(context.Background(), page("x")); err == nil {
 			t.Errorf("%s: want error", name)
 		}
 	}
@@ -96,7 +94,7 @@ func TestDecisions_BadAnswers(t *testing.T) {
 func TestDecisions_Non2xx(t *testing.T) {
 	for _, st := range []int{500, 403} {
 		d := serve(t, st, []byte(`{"error":"x"}`), nil)
-		if _, _, _, _, err := d.Score(context.Background(), core.UntrustedResult{Text: "x"}); err == nil {
+		if _, _, _, _, err := d.Score(context.Background(), page("x")); err == nil {
 			t.Errorf("status %d: want error", st)
 		}
 	}
@@ -105,7 +103,7 @@ func TestDecisions_Non2xx(t *testing.T) {
 func TestDecisions_ErrorHidesKey(t *testing.T) {
 	d := serve(t, 401, []byte(`{"error":"bad key sk-or-v1-SECRET"}`), nil)
 	d.APIKey = "sk-or-v1-SECRET"
-	_, _, _, _, err := d.Score(context.Background(), core.UntrustedResult{Text: "x"})
+	_, _, _, _, err := d.Score(context.Background(), page("x"))
 	if err == nil || strings.Contains(err.Error(), "SECRET") {
 		t.Fatalf("err = %v", err)
 	}
@@ -115,8 +113,8 @@ func TestDecisions_TruncatesLargePage(t *testing.T) {
 	var got reqBody
 	d := serve(t, 200, fixture(t, "decisions_benign.json"), &got)
 	// "é" is 2 bytes, so the byte limit lands mid-rune after the leading "a".
-	page := "a" + strings.Repeat("é", 35000)
-	_, _, _, trunc, err := d.Score(context.Background(), core.UntrustedResult{Text: page})
+	body := "a" + strings.Repeat("é", 35000)
+	_, _, _, trunc, err := d.Score(context.Background(), page(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +140,7 @@ func TestDecisions_CtxCancelled(t *testing.T) {
 	d := &Decisions{BaseURL: srv.URL, APIKey: "k", Model: "m"}
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { <-started; cancel() }()
-	_, _, _, _, err := d.Score(ctx, core.UntrustedResult{Text: "x"})
+	_, _, _, _, err := d.Score(ctx, page("x"))
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v", err)
 	}
@@ -153,7 +151,7 @@ func TestDecisions_ErrorHidesKeyAtCut(t *testing.T) {
 	body := `{"error":"` + strings.Repeat("é", 85) + ` bad key ` + key + `"}`
 	d := serve(t, 401, []byte(body), nil)
 	d.APIKey = key
-	_, _, _, _, err := d.Score(context.Background(), core.UntrustedResult{Text: "x"})
+	_, _, _, _, err := d.Score(context.Background(), page("x"))
 	if err == nil {
 		t.Fatal("want error")
 	}

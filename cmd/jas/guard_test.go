@@ -99,7 +99,7 @@ func TestBuildGuard_KeyRedacted(t *testing.T) {
 	assert.NoErr(t, err)
 	d := g.(*guard.Chain).Primary.(*guard.Decisions)
 	d.BaseURL = srv.URL
-	_, _, _, _, err = d.Score(context.Background(), core.UntrustedResult{Text: "page"})
+	_, _, _, _, err = d.Score(context.Background(), guard.Prompt{Text: "page", Questions: guard.Questions})
 	if err == nil {
 		t.Fatal("want an error")
 	}
@@ -107,6 +107,10 @@ func TestBuildGuard_KeyRedacted(t *testing.T) {
 }
 
 type stubGuard struct{}
+
+func (stubGuard) CheckAction(context.Context, core.UntrustedAction) (core.Verdict, error) {
+	return core.Verdict{Class: core.VerdictClean}, nil
+}
 
 func (stubGuard) Check(context.Context, core.UntrustedResult) (core.Verdict, error) {
 	return core.Verdict{Class: core.VerdictClean}, nil
