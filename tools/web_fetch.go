@@ -28,6 +28,7 @@ type WebFetch struct {
 	Client   *http.Client // nil → default with Timeout and the address guard
 	Timeout  time.Duration
 	MaxBytes int
+	Cache    *FetchCache // nil → every call fetches
 }
 
 func (WebFetch) Name() string { return "web_fetch" }
@@ -54,6 +55,10 @@ func (t WebFetch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMess
 	u, err := url.Parse(strings.TrimSpace(a.URL))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return errResult("web_fetch: url must be an absolute http(s) URL")
+	}
+	key := fetchCacheKey(u)
+	if e, ok := t.Cache.get(key); ok {
+		return core.Result{Output: Truncate([]byte(e.text), p.OutputLimit()), Origin: e.origin}, nil
 	}
 	timeout := t.Timeout
 	if timeout <= 0 {
@@ -114,9 +119,10 @@ func (t WebFetch) Call(ctx context.Context, p core.ExecPolicy, args json.RawMess
 	if looksLikeHTML(ct, body) {
 		text = htmlToText(body, final)
 	}
-	out := Truncate([]byte(strings.TrimSpace(text)+truncated), p.OutputLimit())
+	text = strings.TrimSpace(text) + truncated
 	origin := final.String()
-	return core.Result{Output: out, Origin: origin}, nil
+	t.Cache.put(text, origin, key, fetchCacheKey(final))
+	return core.Result{Output: Truncate([]byte(text), p.OutputLimit()), Origin: origin}, nil
 }
 
 func looksLikeHTML(ct string, body []byte) bool {

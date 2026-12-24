@@ -7,7 +7,7 @@ import "github.com/jasonli0226/jas-agent/core"
 // when empty, web_search falls back to DuckDuckGo lite.
 func Web(searchBaseURL string) []core.Tool {
 	return []core.Tool{
-		WebFetch{},
+		WebFetch{Cache: sharedFetchCache},
 		WebSearch{BaseURL: searchBaseURL},
 	}
 }
