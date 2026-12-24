@@ -46,6 +46,8 @@ type node struct {
 	not                 *node
 	ref                 *node
 
+	ifNode, thenNode, elseNode *node
+
 	prefixItems []*node
 	items       *node
 	minItems    *int
@@ -165,6 +167,15 @@ func (c *compiler) compileObject(m map[string]any, ptr string, isRoot bool) (*no
 			return nil, err
 		}
 	}
+	// 2020-12 makes then/else without if a no-op; jas rejects them so a
+	// schema never validates less than it says.
+	if n.ifNode == nil {
+		for _, kw := range []string{"then", "else"} {
+			if _, ok := m[kw]; ok {
+				return nil, compileErr(ptr, "%q requires \"if\"", kw)
+			}
+		}
+	}
 	return n, nil
 }
 
@@ -269,6 +280,18 @@ func init() {
 		},
 		"not": func(c *compiler, n *node, raw any, ptr string) (err error) {
 			n.not, err = c.compileNode(raw, childPtr(ptr, "not"), false)
+			return
+		},
+		"if": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.ifNode, err = c.compileNode(raw, childPtr(ptr, "if"), false)
+			return
+		},
+		"then": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.thenNode, err = c.compileNode(raw, childPtr(ptr, "then"), false)
+			return
+		},
+		"else": func(c *compiler, n *node, raw any, ptr string) (err error) {
+			n.elseNode, err = c.compileNode(raw, childPtr(ptr, "else"), false)
 			return
 		},
 		"$ref":        compileRef,
@@ -551,8 +574,10 @@ func (n *node) sameInstanceEdges() []*node {
 	if n.ref != nil {
 		out = append(out, n.ref)
 	}
-	if n.not != nil {
-		out = append(out, n.not)
+	for _, sub := range []*node{n.not, n.ifNode, n.thenNode, n.elseNode} {
+		if sub != nil {
+			out = append(out, sub)
+		}
 	}
 	out = append(out, n.allOf...)
 	out = append(out, n.anyOf...)

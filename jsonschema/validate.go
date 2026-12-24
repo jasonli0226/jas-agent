@@ -75,6 +75,15 @@ func (n *node) validateComposition(v any, path string, errs []Error) []Error {
 	if n.not != nil && len(n.not.validate(v, path, nil)) == 0 {
 		errs = append(errs, Error{path, "matches a schema that is not allowed"})
 	}
+	if n.ifNode != nil {
+		if len(n.ifNode.validate(v, path, nil)) == 0 {
+			if n.thenNode != nil {
+				errs = n.thenNode.validate(v, path, errs)
+			}
+		} else if n.elseNode != nil {
+			errs = n.elseNode.validate(v, path, errs)
+		}
+	}
 	return errs
 }
 

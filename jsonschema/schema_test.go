@@ -67,6 +67,9 @@ func TestValidate_Keywords(t *testing.T) {
 		{"patternProperties exempts additionalProperties", `{"patternProperties":{"^x_":{}},"additionalProperties":false}`, []string{`{"x_a":1}`}, []string{`{"y":1}`}},
 		{"propertyNames", `{"propertyNames":{"maxLength":2}}`, []string{`{"ab":1}`, `{}`}, []string{`{"abc":1}`}},
 		{"dependentRequired", `{"dependentRequired":{"a":["b"]}}`, []string{`{}`, `{"b":1}`, `{"a":1,"b":2}`}, []string{`{"a":1}`}},
+		{"if then else", `{"if":{"properties":{"k":{"const":"a"}}},"then":{"required":["x"]},"else":{"required":["y"]}}`, []string{`{"k":"a","x":1}`, `{"k":"b","y":1}`}, []string{`{"k":"a","y":1}`, `{"k":"b","x":1}`}},
+		{"if alone", `{"if":{"type":"string"}}`, []string{`1`, `"a"`}, nil},
+		{"if then", `{"if":{"type":"string"},"then":{"minLength":2}}`, []string{`1`, `"ab"`}, []string{`"a"`}},
 		{"format", `{"format":"email"}`, []string{`"a@b.co"`, `5`, `null`}, []string{`"nope"`}},
 	}
 	for _, tc := range tests {
@@ -138,7 +141,7 @@ func TestValidate_RequiredPath(t *testing.T) {
 
 func TestCompile_Unsupported(t *testing.T) {
 	tests := []struct{ name, schema, pointer, keyword string }{
-		{"if", `{"if":{}}`, "#", "if"},
+		{"nested in then", `{"if":true,"then":{"contains":{}}}`, "#/then", "contains"},
 		{"nested in prefixItems", `{"prefixItems":[{"contains":{}}]}`, "#/prefixItems/0", "contains"},
 		{"nested in patternProperties", `{"patternProperties":{"^a/b":{"additionalItems":{}}}}`, "#/patternProperties/^a~1b", "additionalItems"},
 		{"unevaluatedProperties", `{"unevaluatedProperties":false}`, "#", "unevaluatedProperties"},

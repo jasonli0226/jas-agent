@@ -66,7 +66,7 @@ func TestLoadOutputSpec(t *testing.T) {
 		"unreadable":  {filepath.Join(dir, "nope.json"), ""},
 		"invalid":     {write("bad.json", `{nope`), ""},
 		"too big":     {write("big.json", `{"description":"`+strings.Repeat("a", maxSchemaBytes)+`"}`), ""},
-		"unsupported": {write("kw.json", `{"if":{}}`), ""},
+		"unsupported": {write("kw.json", `{"unevaluatedProperties":false}`), ""},
 		"missing dir": {good, filepath.Join(dir, "no", "out.json")},
 		"parent file": {good, filepath.Join(good, "out.json")},
 		"o only":      {"", filepath.Join(dir, "out.json")},
