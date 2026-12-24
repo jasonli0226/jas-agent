@@ -1351,7 +1351,8 @@ that has read an untrusted web result has its unasked guarded calls checked,
 with its research prompt as the task. A non-clean verdict parks a
 `[research#N] review <tool> after untrusted content: … allow this call? [y/N]`
 prompt that opens when the chat is idle, like a researcher's other prompts; at
-`never` it is denied. When the guard denied any of its calls with no one to
+`never` it is denied. Its notices (`checked <tool>: clean …`, the allowed-once
+answer to `a`) carry the same `[research#N]` prefix. When the guard denied any of its calls with no one to
 review them, the report delivered to the agent carries
 `[guard denied N call(s) in this research]` after its header line.
 

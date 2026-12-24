@@ -16,12 +16,14 @@ const actionOnceNotice = "guard-checked calls can't get an always grant; allowed
 var _ core.ActionReviewer = (*Gate)(nil)
 
 // actionByVerdict decides without a prompt when it can. A standing grant
-// covers only unsure: flagged and unavailable verdicts always ask.
-func (g *Gate) actionByVerdict(t core.Tool, args json.RawMessage, a core.UntrustedAction) (core.Decision, bool) {
+// covers only unsure: flagged and unavailable verdicts always ask. who
+// prefixes its notice, naming a researcher so it does not read as the
+// main session's.
+func (g *Gate) actionByVerdict(who string, t core.Tool, args json.RawMessage, a core.UntrustedAction) (core.Decision, bool) {
 	v := a.Verdict
 	switch {
 	case v.Class == core.VerdictClean:
-		g.send(noticeMsg{g.cleanActionNotice(t, v)})
+		g.send(noticeMsg{who + g.cleanActionNotice(t, v)})
 		return core.AutoGranted, true
 	case g.Level() == core.Never:
 		return core.Unavailable, true
@@ -42,7 +44,7 @@ func (g *Gate) cleanActionNotice(t core.Tool, v *core.Verdict) string {
 // ReviewAction implements core.ActionReviewer. Like Review, prompts take
 // g.ask and the standing grants are re-read after the wait.
 func (g *Gate) ReviewAction(ctx context.Context, t core.Tool, args json.RawMessage, a core.UntrustedAction) (core.Decision, error) {
-	if d, ok := g.actionByVerdict(t, args, a); ok {
+	if d, ok := g.actionByVerdict("", t, args, a); ok {
 		return d, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -54,7 +56,7 @@ func (g *Gate) ReviewAction(ctx context.Context, t core.Tool, args json.RawMessa
 		return core.Denied, ctx.Err()
 	}
 	defer func() { <-g.ask }()
-	if d, ok := g.actionByVerdict(t, args, a); ok {
+	if d, ok := g.actionByVerdict("", t, args, a); ok {
 		return d, nil
 	}
 	reply := make(chan string, 1)
@@ -65,16 +67,16 @@ func (g *Gate) ReviewAction(ctx context.Context, t core.Tool, args json.RawMessa
 	case <-ctx.Done():
 		return core.Denied, ctx.Err()
 	case text := <-reply:
-		return g.decideAction(text), nil
+		return g.decideAction("", text), nil
 	}
 }
 
-func (g *Gate) decideAction(text string) core.Decision {
+func (g *Gate) decideAction(who, text string) core.Decision {
 	switch classifyReply(text) {
 	case replyYes:
 		return core.Granted
 	case replyAlways:
-		g.send(noticeMsg{actionOnceNotice})
+		g.send(noticeMsg{who + actionOnceNotice})
 		return core.Granted
 	}
 	return core.Denied
@@ -102,7 +104,8 @@ var _ core.ActionReviewer = (*taskGate)(nil)
 // parked with the chat like Allow's, never taking g.ask, and withdrawn on ctx
 // done.
 func (t *taskGate) ReviewAction(ctx context.Context, tl core.Tool, args json.RawMessage, a core.UntrustedAction) (core.Decision, error) {
-	if d, ok := t.g.actionByVerdict(tl, args, a); ok {
+	who := fmt.Sprintf("[research#%d] ", t.id)
+	if d, ok := t.g.actionByVerdict(who, tl, args, a); ok {
 		return d, nil
 	}
 	t.waiting(true)
@@ -110,7 +113,7 @@ func (t *taskGate) ReviewAction(ctx context.Context, tl core.Tool, args json.Raw
 	reply := make(chan string, 1)
 	msg := t.g.actionPrompt(tl, a)
 	msg.reply = reply
-	msg.prompt = fmt.Sprintf("[research#%d] %s", t.id, msg.prompt)
+	msg.prompt = who + msg.prompt
 	msg.task = t.id
 	t.g.send(msg)
 	select {
@@ -118,6 +121,6 @@ func (t *taskGate) ReviewAction(ctx context.Context, tl core.Tool, args json.Raw
 		t.g.send(approvalGoneMsg{reply: reply})
 		return core.Denied, ctx.Err()
 	case text := <-reply:
-		return t.g.decideAction(text), nil
+		return t.g.decideAction(who, text), nil
 	}
 }

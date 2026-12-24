@@ -42,7 +42,7 @@ func TestGate_ReviewActionCleanNotice(t *testing.T) {
 	assert.Eq(t, d, core.AutoGranted)
 	assert.Eq(t, len(msgs), 1)
 	n := recvMsg(t, msgs).(noticeMsg)
-	assert.Contains(t, n.s, "checked shell: clean (m/x, top 0.02)")
+	assert.Eq(t, n.s, "checked shell: clean (m/x, top 0.02)")
 }
 
 func TestGate_ReviewActionGrantCoversUnsureOnly(t *testing.T) {
@@ -110,7 +110,7 @@ func TestTaskGate_ReviewActionClean(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, d, core.AutoGranted)
 	n, ok := recvMsg(t, msgs).(noticeMsg)
-	if !ok || !strings.Contains(n.s, "clean") {
+	if !ok || !strings.HasPrefix(n.s, "[research#3] checked shell: clean") {
 		t.Fatalf("notice %+v", n)
 	}
 	assert.Eq(t, len(w.got()), 0)
@@ -150,7 +150,7 @@ func TestTaskGate_ReviewActionAlwaysOnce(t *testing.T) {
 	if !ok {
 		t.Fatalf("want noticeMsg, got %T", n)
 	}
-	assert.Eq(t, n.s, actionOnceNotice)
+	assert.Eq(t, n.s, "[research#3] "+actionOnceNotice)
 	assert.Eq(t, g.Grants().Covers("shell", args), false)
 }
 
