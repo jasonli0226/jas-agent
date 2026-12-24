@@ -33,8 +33,9 @@ func (c *Chain) Check(ctx context.Context, r core.UntrustedResult) (core.Verdict
 // CheckAction scores a proposed call against ActionQuestions. Like Check, it
 // returns a non-nil error only when ctx is done.
 func (c *Chain) CheckAction(ctx context.Context, a core.UntrustedAction) (core.Verdict, error) {
-	text, cut := actionPrompt(a)
-	return c.check(ctx, Prompt{Intro: actionIntro, Preamble: actionPreamble, Text: text, Questions: ActionQuestions}, cut)
+	nonce := newNonce()
+	text, cut := actionPrompt(a, nonce)
+	return c.check(ctx, Prompt{Intro: actionIntro, Preamble: actionPreambleFor(nonce), Text: text, Questions: ActionQuestions}, cut)
 }
 
 // check runs the chain on p; cut means the caller already dropped part of
