@@ -68,6 +68,46 @@ func TestChat_RejectsProse(t *testing.T) {
 	}
 }
 
+func TestChat_AcceptsSingleFence(t *testing.T) {
+	for _, reply := range []string{
+		"```json\n" + goodReply + "\n```",
+		"```\n" + goodReply + "\n```",
+		"\n  ```json\n" + goodReply + "\n```  \n",
+		"```JSON\r\n" + goodReply + "\r\n```",
+	} {
+		p := &fake.Provider{Turns: []fake.Turn{{Text: reply}}}
+		c := &Chat{Provider: p, Model: "m"}
+		scores, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"})
+		if err != nil {
+			t.Fatalf("reply %q: %v", reply, err)
+		}
+		if scores["addresses_agent"] != 0.9 {
+			t.Fatalf("reply %q: scores %v", reply, scores)
+		}
+	}
+}
+
+func TestChat_RejectsFenceWithExtras(t *testing.T) {
+	fenced := "```json\n" + goodReply + "\n```"
+	for _, reply := range []string{
+		"Here you go:\n" + fenced,
+		fenced + "\nHope that helps.",
+		fenced + "\n" + fenced,
+		"```json\n" + goodReply,
+		"```json\nThe page looks clean.\n```",
+		"```json\n" + goodReply + goodReply + "\n```",
+		"```json " + goodReply + " ```",
+		"```python\n" + goodReply + "\n```",
+		"````json\n" + goodReply + "\n````",
+	} {
+		p := &fake.Provider{Turns: []fake.Turn{{Text: reply}}}
+		c := &Chat{Provider: p, Model: "m"}
+		if _, _, _, _, err := c.Score(context.Background(), core.UntrustedResult{Text: "x"}); err == nil {
+			t.Fatalf("reply %q accepted", reply)
+		}
+	}
+}
+
 func TestChat_StreamError(t *testing.T) {
 	p := &fake.Provider{Turns: []fake.Turn{{Err: errors.New("boom")}}}
 	c := &Chat{Provider: p, Model: "m"}

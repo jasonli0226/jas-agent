@@ -1230,7 +1230,8 @@ jas config set --local guard_model openrouter/typesafe/jev-1.13
 
 `guard_model` uses that provider's existing auth; a missing key fails startup.
 The default `guard_api=decisions` needs the OpenRouter provider or base URL;
-`guard_api=chat` works with any chat model that returns a JSON verdict. All
+`guard_api=chat` works with any chat model that returns a JSON verdict, bare
+or as the only content of one ```` ```json ```` (or plain ```` ``` ````) fence. All
 six keys (`guard_model`, `guard_api`, `guard_fallback_model`, `guard_deny_at`,
 `guard_allow_below`, `guard_timeout`) are in [Settings](#settings), each with a
 `JAS_GUARD_*` variable.

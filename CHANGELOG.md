@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+### Changed
+- The guard's chat backend (`guard_api=chat` and every `guard_fallback_model`) accepts a JSON verdict wrapped in one Markdown fence, with or without a `json` tag, instead of rating the page `unavailable`; text outside the fence, a second fence or prose inside it is still rejected (#512).
 
 ## [1.8.0] — 2026-12-24
 ### Added

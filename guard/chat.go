@@ -70,7 +70,7 @@ func (c *Chat) Score(ctx context.Context, r core.UntrustedResult) (map[string]fl
 }
 
 func parseChatReply(s string) (map[string]float64, error) {
-	raw := bytes.TrimSpace([]byte(s))
+	raw := unfence(bytes.TrimSpace([]byte(s)))
 	if len(raw) == 0 || raw[0] != '{' {
 		return nil, errors.New("guard chat reply is not a JSON object")
 	}
@@ -91,4 +91,29 @@ func parseChatReply(s string) (map[string]float64, error) {
 		}
 	}
 	return scores, nil
+}
+
+const fence = "```"
+
+// unfence returns the inside of a reply that is exactly one ``` or ```json
+// fence, and any other reply unchanged for the strict parse to judge. Text
+// outside the fence, a second fence or another tag leaves it unchanged, so
+// it is still rejected.
+func unfence(raw []byte) []byte {
+	s := string(raw)
+	if !strings.HasPrefix(s, fence) || !strings.HasSuffix(s, "\n"+fence) {
+		return raw
+	}
+	open, body, ok := strings.Cut(s, "\n")
+	if !ok {
+		return raw
+	}
+	if tag := strings.TrimSpace(strings.TrimPrefix(open, fence)); tag != "" && !strings.EqualFold(tag, "json") {
+		return raw
+	}
+	body = strings.TrimSuffix(body, fence)
+	if strings.Contains(body, fence) {
+		return raw
+	}
+	return bytes.TrimSpace([]byte(body))
 }
