@@ -94,3 +94,15 @@ func cutUTF8(s string, n int) string {
 	}
 	return s[:n]
 }
+
+// restoreTaint puts a resumed session back in the tainted state its log
+// recorded. The heads go through Taint so a resumed session obeys the same
+// caps as a live one; it taints even with no heads.
+func (e *Executor) restoreTaint(heads []UntrustedHead) {
+	e.taint.mu.Lock()
+	e.taint.tainted = true
+	e.taint.mu.Unlock()
+	for _, h := range heads {
+		e.Taint(h)
+	}
+}

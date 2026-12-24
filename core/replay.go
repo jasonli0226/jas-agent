@@ -57,6 +57,11 @@ type ReplayState struct {
 	// synthesized stopped task_finished per task that was still running
 	// when the chat ended, so a resume can reprint the transcript lines.
 	TaskEvents []TaskEvent
+	// Tainted and TaintHeads are the untrusted-content state at the end of
+	// the log: ResumeSession restores them so an injected action cannot run
+	// unscored after a resume.
+	Tainted    bool
+	TaintHeads []UntrustedHead
 }
 
 // InterruptedCall is a tool call that never logged a result. Status is
@@ -115,6 +120,7 @@ type replayLine struct {
 	InTokens   int    `json:"in_tokens"`
 	OutTokens  int    `json:"out_tokens"`
 	Via        string `json:"via"`
+	Steer      bool   `json:"steer"`
 }
 
 // Replay rebuilds the conversation from a session file. It fails when the
@@ -251,6 +257,7 @@ func (r *replayer) apply(line int, ev replayLine) {
 		r.st.Title = ev.Title
 	case EvUserMessage:
 		r.st.PendingShell = nil // the message carried them
+		r.clearTaint(ev)
 		r.flushResults(false)
 		if n := len(r.st.Messages); n > 0 && plainUser(r.st.Messages[n-1]) {
 			// jas stopped before the model answered the previous one: the
@@ -274,6 +281,7 @@ func (r *replayer) apply(line int, ev replayLine) {
 			r.ran[ev.CallID] = true
 		}
 	case EvToolResult:
+		r.noteTaint(ev)
 		r.recordResult(ev)
 	case EvInjected, EvLoopNote:
 		if len(r.order) > 0 && ev.Text != "" {
@@ -311,6 +319,34 @@ func (r *replayer) apply(line int, ev replayLine) {
 
 		r.st.PendingTasks = slices.DeleteFunc(r.st.PendingTasks, func(p PendingTask) bool { return p.ID == ev.TaskID })
 	}
+}
+
+// noteTaint records an untrusted tool result. Only an ok result counts: a
+// denied or failed call never put page text in front of the model.
+func (r *replayer) noteTaint(ev replayLine) {
+	if ev.Status != statusOK {
+		return
+	}
+	h, ok := parseUntrustedOutput(ev.Output)
+	if !ok {
+		return
+	}
+	r.st.Tainted = true
+	r.st.TaintHeads = append(r.st.TaintHeads, h)
+	if n := len(r.st.TaintHeads); n > maxTaintHeads {
+		r.st.TaintHeads = slices.Clone(r.st.TaintHeads[n-maxTaintHeads:])
+	}
+}
+
+// clearTaint mirrors the live rule: a human prompt in the chat vouches for
+// nothing read before it clears taint, a steer does not, and a run log never
+// clears (nobody is there to vouch). The opening kind is the current one, so
+// a run log the chat reopened clears from its session_resumed onward.
+func (r *replayer) clearTaint(ev replayLine) {
+	if ev.Steer || r.st.Kind == "run" {
+		return
+	}
+	r.st.Tainted, r.st.TaintHeads = false, nil
 }
 
 // compact replaces the history before first_kept_id with the summary, as the

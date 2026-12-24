@@ -134,6 +134,9 @@ func ResumeSession(c SessionConfig, st ReplayState) (*Session, error) {
 	s.messages = slices.Clone(st.Messages)
 	s.ids = make([]string, len(s.messages))
 	copy(s.ids, st.MessageIDs)
+	if st.Tainted && c.Exec != nil {
+		c.Exec.restoreTaint(st.TaintHeads)
+	}
 	if err := s.open(EvSessionResumed); err != nil {
 		return nil, err
 	}
