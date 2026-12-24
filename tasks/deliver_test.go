@@ -3,6 +3,8 @@
 package tasks
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -100,4 +102,35 @@ func TestDeliver_TaintedWithoutHookIsSafe(t *testing.T) {
 	m.WaitFinished(1)
 	text, _ := m.Deliver("message")
 	assert.Contains(t, text, "r")
+}
+
+// task_output reads the report file without checking the task's state, so
+// the taint must be visible before the file is written: by the time the
+// researcher closes, the file does not exist yet and the taint is set.
+func TestResearch_TaintVisibleBeforeReportFileExists(t *testing.T) {
+	f := taintedFactory("REPORT", true)
+	var m *Manager
+	var fileAtClose, taintAtClose = true, false
+	inner := f.build
+	m, _ = newManager(t, func(c *Config) {
+		c.Research = func(spec ResearchSpec) (Researcher, error) {
+			r, err := inner(spec)
+			if err != nil {
+				return r, err
+			}
+			real := r.Close
+			r.Close = func(status string, code int) error {
+				_, statErr := os.Stat(filepath.Join(filepath.Dir(spec.EventsPath), "1.md"))
+				fileAtClose = statErr == nil
+				taintAtClose = m.researcherTainted(1)
+				return real(status, code)
+			}
+			return r, nil
+		}
+	})
+	_, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	assert.Eq(t, fileAtClose, false)
+	assert.Eq(t, taintAtClose, true)
 }

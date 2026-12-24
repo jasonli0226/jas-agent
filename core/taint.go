@@ -43,6 +43,9 @@ func (e *Executor) TaintDelivered(h UntrustedHead) {
 	e.taint.mu.Lock()
 	defer e.taint.mu.Unlock()
 	e.taint.pending = append(e.taint.pending, h)
+	if n := len(e.taint.pending); n > maxTaintHeads {
+		e.taint.pending = append([]UntrustedHead(nil), e.taint.pending[n-maxTaintHeads:]...)
+	}
 }
 
 func (e *Executor) Tainted() bool {

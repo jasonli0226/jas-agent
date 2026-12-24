@@ -27,3 +27,13 @@ func TestTaint_DeliveredSurvivesNextPrompt(t *testing.T) {
 	e.startPrompt("second", false)
 	assert.Eq(t, e.Tainted(), false)
 }
+
+func TestTaint_DeliveredPendingCapped(t *testing.T) {
+	e := &Executor{}
+	for range maxTaintHeads + 5 {
+		e.TaintDelivered(UntrustedHead{Source: "research report", Text: "r"})
+	}
+	e.startPrompt("p", false)
+	_, heads, _ := e.taintSnapshot()
+	assert.Eq(t, len(heads), maxTaintHeads)
+}

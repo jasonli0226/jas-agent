@@ -146,6 +146,11 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 		report = lastAssistantText(r.Session.Messages())
 	}
 	tainted := researcherTainted(r)
+	// Before the report file exists: task_output reads it without checking
+	// the task's state, so the taint must already be visible.
+	m.mu.Lock()
+	j.tainted = tainted
+	m.mu.Unlock()
 	_ = r.Close(res.Status, res.Code)
 	j.cancel()
 	report = m.redact(report)
@@ -157,7 +162,6 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 	m.mu.Lock()
 	j.State, j.Ended = t.State, t.Ended
 	j.StopReason, j.Outcome = t.StopReason, t.Outcome
-	j.tainted = tainted
 	m.mu.Unlock()
 	m.finish(core.TaskFinished{
 		ID: t.ID, Kind: t.Kind, State: string(t.State), Reason: reason,
