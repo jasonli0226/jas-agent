@@ -69,7 +69,7 @@ func TestLoadOutputSpec(t *testing.T) {
 		"unsupported": {write("kw.json", `{"unevaluatedProperties":false}`), ""},
 		"missing dir": {good, filepath.Join(dir, "no", "out.json")},
 		"parent file": {good, filepath.Join(good, "out.json")},
-		"o only":      {"", filepath.Join(dir, "out.json")},
+		"o only dir":  {"", filepath.Join(dir, "no", "out.txt")},
 	}
 	for name, c := range cases {
 		_, err := loadOutputSpec(c[0], c[1])
@@ -85,6 +85,80 @@ func TestLoadOutputSpec(t *testing.T) {
 	o, err = loadOutputSpec("", "")
 	assert.NoErr(t, err)
 	assert.Eq(t, o == nil, true)
+	o, err = loadOutputSpec("", filepath.Join(dir, "out.txt"))
+	assert.NoErr(t, err)
+	assert.Eq(t, o.schema == nil, true)
+	assert.Eq(t, o.out, filepath.Join(dir, "out.txt"))
+	assert.Eq(t, o.systemNote(), "")
+}
+
+func plainSpec(t *testing.T) (*outputSpec, string) {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "out.txt")
+	o, err := loadOutputSpec("", out)
+	assert.NoErr(t, err)
+	return o, out
+}
+
+func readOut(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	assert.NoErr(t, err)
+	return string(b)
+}
+
+func TestPlainOutputHook_Writes(t *testing.T) {
+	o, out := plainSpec(t)
+	redact := (&core.Redactor{}).Redact
+	check := composeChecks(nil, plainOutputHook(o, redact), o, "", redact)
+	r := check(context.Background(), 1, "  done "+outSecret+"\n")
+	assert.Eq(t, r.Failed, false)
+	assert.Eq(t, r.Abort, "")
+	got := readOut(t, out)
+	assert.Eq(t, strings.Contains(got, outSecret), false)
+	assert.Eq(t, strings.HasPrefix(got, "done "), true)
+	assert.Eq(t, strings.HasSuffix(got, "\n") && !strings.HasSuffix(got, "\n\n"), true)
+	if runtime.GOOS != "windows" {
+		fi, err := os.Stat(out)
+		assert.NoErr(t, err)
+		assert.Eq(t, fi.Mode().Perm(), os.FileMode(0o600))
+	}
+}
+
+func TestPlainOutputHook_EmptyReply(t *testing.T) {
+	o, out := plainSpec(t)
+	redact := (&core.Redactor{}).Redact
+	r := composeChecks(nil, plainOutputHook(o, redact), o, "", redact)(context.Background(), 1, "  ")
+	assert.Eq(t, r.Failed, false)
+	assert.Eq(t, readOut(t, out), "\n")
+}
+
+func failingScenario(failRounds int) func(context.Context, int, string) core.CheckOutcome {
+	return func(_ context.Context, round int, _ string) core.CheckOutcome {
+		if round <= failRounds {
+			return core.CheckOutcome{Failed: true, Fix: "make test failed", Reason: "check failed"}
+		}
+		return core.CheckOutcome{}
+	}
+}
+
+func TestPlainOutputHook_ScenarioFailNoFile(t *testing.T) {
+	o, out := plainSpec(t)
+	redact := (&core.Redactor{}).Redact
+	r := composeChecks(failingScenario(1), plainOutputHook(o, redact), o, "make test", redact)(context.Background(), 1, "done")
+	assert.Eq(t, r.Failed, true)
+	assert.Eq(t, strings.Contains(r.Fix, outputReminder), false)
+	_, err := os.Stat(out)
+	assert.Eq(t, os.IsNotExist(err), true)
+}
+
+func TestPlainOutputHook_FixRoundWins(t *testing.T) {
+	o, out := plainSpec(t)
+	redact := (&core.Redactor{}).Redact
+	check := composeChecks(failingScenario(1), plainOutputHook(o, redact), o, "make test", redact)
+	assert.Eq(t, check(context.Background(), 1, "first").Failed, true)
+	assert.Eq(t, check(context.Background(), 2, "second").Failed, false)
+	assert.Eq(t, readOut(t, out), "second\n")
 }
 
 func asExit(err error, target **core.ExitError) bool {

@@ -191,8 +191,12 @@ func TestRunOutput_BadSchemaNoLog(t *testing.T) {
 
 func TestRunOutput_OWithoutSchema(t *testing.T) {
 	proj, _ := outputProject(t, "")
-	_, _, code, _ := runCheckJas(t, proj, []fake.Turn{{Text: "x"}}, "-o", filepath.Join(proj, "o.json"))
-	assert.Eq(t, code, 2)
+	o := filepath.Join(proj, "o.txt")
+	out, _, code, bodies := runCheckJas(t, proj, []fake.Turn{{Text: "  all done\n"}}, "-o", o)
+	assert.Eq(t, code, 0)
+	assert.Eq(t, outFile(t, o), "all done\n")
+	assert.Eq(t, len(outputEvents(t, out)), 0)
+	assert.Eq(t, strings.Contains(string(bodies()[0]), "JSON Schema"), false)
 }
 
 func TestRunOutput_SystemPromptHasSchema(t *testing.T) {

@@ -157,7 +157,11 @@ func runCmd(ctx context.Context, args []string) error {
 		check = runCheckHook(e, log, trackChanges(exec, e.root))
 	}
 	if outSpec != nil {
-		check = composeChecks(check, outputCheckHook(outSpec, log, red.Redact, os.Stderr), outSpec, scenarioCheck(e), red.Redact)
+		hook := plainOutputHook(outSpec, red.Redact)
+		if outSpec.schema != nil {
+			hook = outputCheckHook(outSpec, log, red.Redact, os.Stderr)
+		}
+		check = composeChecks(check, hook, outSpec, scenarioCheck(e), red.Redact)
 	}
 	e.warnUnknownWindow(e.cfg.Model)
 	meta := e.sessionMeta(e.cfg.Model)
@@ -287,7 +291,7 @@ func parseRun(args []string) (runArgs, error) {
 	fs.BoolVar(&ra.noCheck, "no-check", false, "skip the end-of-run check from .jas/scenario.yaml")
 	fs.BoolVar(&ra.readOnly, "read-only", false, "register only read, ls and grep (plus web tools when on): no write, edit, shell or project tool")
 	fs.StringVar(&ra.outputSchema, "output-schema", "", "JSON Schema file the final reply must match (one repair turn, else exit 6)")
-	fs.StringVar(&ra.output, "output", "", "write the validated JSON to this file")
+	fs.StringVar(&ra.output, "output", "", "write the validated JSON (or, without --output-schema, the final message) to this file")
 	fs.StringVar(&ra.output, "o", "", "shorthand for --output")
 	fs.StringVar(&ra.resume, "resume", "", "continue a saved jas run session: its id, latest, or its events.jsonl path")
 	fs.BoolVar(&ra.allowDrift, "allow-drift", false, "with --resume, continue although the profile or scenario changed since the session was recorded")
