@@ -3,7 +3,9 @@
 package tasks
 
 import (
+	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -269,4 +271,43 @@ func TestResearch_HeaderNamesGuardDenials(t *testing.T) {
 	assert.Contains(t, got, "]\n[guard denied 2 call(s) in this research]\n"+UntrustedNote)
 	got = researchResult(task, "", "report", 0, nil, 1000, redact)
 	assert.NotContains(t, got, "guard denied")
+}
+
+type flagGuard struct{}
+
+func (flagGuard) Check(context.Context, core.UntrustedResult) (core.Verdict, error) {
+	return core.Verdict{Class: core.VerdictClean, Model: "g"}, nil
+}
+
+func (flagGuard) CheckAction(context.Context, core.UntrustedAction) (core.Verdict, error) {
+	return core.Verdict{Class: core.VerdictFlagged, Model: "g"}, nil
+}
+
+// A tainted researcher whose write the guard denies, with nobody to ask,
+// says so in its finished result.
+func TestResearch_FinishedResultNamesGuardDenials(t *testing.T) {
+	root := t.TempDir()
+	f := &factory{
+		prov: &fake.Provider{Turns: []fake.Turn{
+			{Calls: []fake.Call{{Name: "write", Args: `{"path":"x.txt","content":"hi"}`}}},
+			{Text: "REPORT"},
+		}},
+		opts: func(c *core.SessionConfig) {
+			c.TaintSticky = true
+			c.Exec.Reg = core.NewRegistry(tools.Write{})
+			c.Exec.Policy = core.ExecPolicy{Root: root}
+			c.Exec.Guard, c.Exec.GuardActions = flagGuard{}, true
+			c.Exec.Taint(core.UntrustedHead{Source: "web_fetch", Host: "example.com", Text: "page"})
+		},
+	}
+	m, log := researchManager(t, f)
+	_, err := m.StartResearch("look", "agent")
+	assert.NoErr(t, err)
+	waitIdle(t, m, 5*time.Second)
+	fin := finished(t, log, 0)
+	assert.Contains(t, fin.Result, "[guard denied 1 call(s) in this research]")
+	assert.Contains(t, fin.Result, "REPORT")
+	if _, err := os.Stat(filepath.Join(root, "x.txt")); err == nil {
+		t.Fatal("the denied write ran")
+	}
 }
