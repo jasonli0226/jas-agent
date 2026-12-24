@@ -173,28 +173,29 @@ func (m *Manager) runResearch(ctx context.Context, j *job, r Researcher) {
 	}, tainted, report)
 }
 
+// researcherExec is r's executor, nil when it has none.
+func researcherExec(r Researcher) *core.Executor {
+	if r.Session == nil {
+		return nil
+	}
+	return r.Session.Executor()
+}
+
 // researcherTainted reports whether r's session read untrusted content. It
 // must run before the session closes and before any later prompt could
 // clear it.
 func researcherTainted(r Researcher) bool {
-	if r.Session == nil {
-		return false
-	}
-	ex := r.Session.Executor()
+	ex := researcherExec(r)
 	return ex != nil && ex.Tainted()
 }
 
 // researcherGuardDenials counts the calls the guard denied in r's session;
 // like researcherTainted it must run before the session closes.
 func researcherGuardDenials(r Researcher) int {
-	if r.Session == nil {
-		return 0
+	if ex := researcherExec(r); ex != nil {
+		return ex.GuardDenials()
 	}
-	ex := r.Session.Executor()
-	if ex == nil {
-		return 0
-	}
-	return ex.GuardDenials()
+	return 0
 }
 
 // researchState maps a researcher's turn to a task state, failure reason,
