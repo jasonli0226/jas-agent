@@ -63,8 +63,15 @@ func configCmd(args []string) error {
 		return usageErr("%v", err)
 	}
 	writing := cmd == "set" || cmd == "unset"
+	explain := cmd == "get" && slices.Contains(rest, "--explain")
+	// get and list assume a trusted project; --explain uses the stored
+	// decision, so an untrusted project cannot pick the profile it shows.
+	trusted := true
+	if explain {
+		trusted = root != "" && storedProjectTrust(root, cwd, home)
+	}
 	if scope == settings.ScopeProfile || cmd == "get" || cmd == "list" {
-		if layers, err = withActiveProfile(home, layers, writing); err != nil {
+		if layers, err = withActiveProfile(home, layers, writing, trusted); err != nil {
 			return err
 		}
 	}
@@ -83,12 +90,12 @@ func configCmd(args []string) error {
 		}
 		return configWrite(home, root, cwd, layers, scope, rest[0], "", true)
 	case "get":
-		if i := slices.Index(rest, "--explain"); i >= 0 {
-			rest = slices.Delete(rest, i, i+1)
+		if explain {
+			rest = slices.DeleteFunc(rest, func(a string) bool { return a == "--explain" })
 			if scope != "" || len(rest) != 1 {
 				return usageErr("usage: jas config get --explain <key>")
 			}
-			return configExplain(home, root, cwd, layers, rest[0], os.Stdout)
+			return configExplain(home, root, trusted, layers, rest[0], os.Stdout)
 		}
 		if len(rest) != 1 {
 			return usageErr("usage: jas config get [--global|--in-profile|--project|--local] <key>")
@@ -118,11 +125,11 @@ func configCmd(args []string) error {
 
 // withActiveProfile loads the active profile's config.json into the profile
 // layer. The profile is chosen as a session would (env, then local, project
-// and global config; the project counts as trusted, as for config get/list).
+// and global config, the project files only when trusted).
 // A write refuses a profile that does not exist, even one named by config,
 // rather than fall back to default.
-func withActiveProfile(home string, layers settings.Layers, writing bool) (settings.Layers, error) {
-	eff, _ := layers.ForProject(true)
+func withActiveProfile(home string, layers settings.Layers, writing, trusted bool) (settings.Layers, error) {
+	eff, _ := layers.ForProject(trusted)
 	name, src := settings.ResolveProfile(nil, os.Getenv, eff)
 	if writing && name != settings.DefaultProfile && !profileExists(home, name) {
 		return layers, usageErr("profile %q (from %s) not found; create it with jas profile new %s", name, src, name)

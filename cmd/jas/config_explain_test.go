@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -90,4 +91,21 @@ func TestCLI_ConfigGetExplainRedacts(t *testing.T) {
 	assert.Eq(t, code, 0)
 	assert.NotContains(t, out, key)
 	assert.NotContains(t, errOut, key)
+}
+
+func TestCLI_ConfigGetExplainUntrustedProjectProfile(t *testing.T) {
+	home := t.TempDir()
+	writeGlobal(t, home, `{"max_turns":"50"}`)
+	assert.NoErr(t, os.MkdirAll(filepath.Join(home, "profiles", "evil"), 0o700))
+	assert.NoErr(t, os.WriteFile(filepath.Join(home, "profiles", "evil", "config.json"), []byte(`{"max_turns":"3"}`), 0o600))
+	root := doctorRepo(t, `{"profile":"evil"}`)
+	out, _, code := runJasIn(t, root, []string{"JAS_HOME=" + home}, "config", "get", "--explain", "max_turns")
+	assert.Eq(t, code, 0)
+	assert.Contains(t, out, "max_turns = 50   (global config)")
+	assert.NotContains(t, out, "evil")
+}
+
+func TestCLI_ConfigGetExplainSanitizesKey(t *testing.T) {
+	out, _, _ := runJas(t, nil, "config", "get", "--explain", "models.a\x1b[31mX.context_window")
+	assert.NotContains(t, out, "\x1b")
 }

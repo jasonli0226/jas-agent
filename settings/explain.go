@@ -58,16 +58,25 @@ func Explain(key string, in ExplainInput) (Explanation, error) {
 		}
 		v := env(k.EnvName())
 		head = append(head, ExplainRow{Layer: "env", Where: k.EnvName(), Value: v, Set: v != "", Source: envSource(k.EnvName())})
-		eff := Resolve(nil, env, view)[key]
+		resolved := Resolve(nil, env, view)
+		eff := resolved[key]
 		ex.Value, ex.Source = eff.Raw, eff.Source
-		tail = []ExplainRow{{Layer: "default", Value: k.Default, Set: k.Default != "", Source: SourceDefault}}
+		def := ExplainRow{Layer: "default", Value: k.Default, Set: k.Default != "", Source: SourceDefault}
+		if key == "approve" {
+			if raised := resolved.SessionApprove(); raised != eff.Raw {
+				ex.Value, def.Note = raised, "raised to "+raised+": web_tools=true"
+			}
+		}
+		tail = []ExplainRow{def}
 	} else if name, ok := modelKey(key); ok {
 		ex.Summary = "context window for this model, in tokens"
 		def := ExplainRow{Layer: "default", Source: SourceDefault}
 		if w, known := ContextWindow(name, nil); known {
 			def.Value, def.Set = strconv.Itoa(w), true
 		}
-		if w, src, ok := view.ModelSource(name); ok {
+		// A window <= 0 still shadows farther layers (Merged keeps the nearest
+		// entry), and ContextWindow then skips it for the catalog.
+		if w, src, ok := view.ModelSource(name); ok && w > 0 {
 			ex.Value, ex.Source = strconv.Itoa(w), src
 		} else if def.Set {
 			ex.Value, ex.Source = def.Value, SourceDefault
@@ -105,6 +114,13 @@ func (in ExplainInput) fileRows(key string, plain bool) []ExplainRow {
 		v, found, _ := f.Stored(key)
 		return v, found && (!plain || v != "")
 	}
+	_, isModel := modelKey(key)
+	badWindow := func(v string) string {
+		if n, _ := strconv.Atoi(v); isModel && n <= 0 {
+			return "not a positive number"
+		}
+		return ""
+	}
 	var rows []ExplainRow
 	if in.HasRoot {
 		for _, l := range []struct {
@@ -115,7 +131,7 @@ func (in ExplainInput) fileRows(key string, plain bool) []ExplainRow {
 			v, set := read(l.f)
 			r := ExplainRow{Layer: l.layer, Value: v, Set: set, Source: l.src}
 			if set {
-				r.Note = ignoredNote(untrustedOr(in.Trusted, projectIgnoreReason(key, v)))
+				r.Note = ignoredNote(firstReason(untrustedOr(in.Trusted, projectIgnoreReason(key, v)), badWindow(v)))
 			}
 			rows = append(rows, r)
 		}
@@ -130,13 +146,26 @@ func (in ExplainInput) fileRows(key string, plain bool) []ExplainRow {
 				r.Where += " (parent)"
 			}
 			if set {
-				r.Note = ignoredNote(ignoredReason(DoctorFile{Scope: ScopeProfile}, key, v))
+				r.Note = ignoredNote(firstReason(ignoredReason(DoctorFile{Scope: ScopeProfile}, key, v), badWindow(v)))
 			}
 			rows = append(rows, r)
 		}
 	}
 	v, set := read(in.Layers.Global)
-	return append(rows, ExplainRow{Layer: "global", Value: v, Set: set, Source: SourceFile})
+	g := ExplainRow{Layer: "global", Value: v, Set: set, Source: SourceFile}
+	if set {
+		g.Note = ignoredNote(badWindow(v))
+	}
+	return append(rows, g)
+}
+
+func firstReason(reasons ...string) string {
+	for _, r := range reasons {
+		if r != "" {
+			return r
+		}
+	}
+	return ""
 }
 
 func untrustedOr(trusted bool, reason string) string {

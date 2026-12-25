@@ -12,11 +12,11 @@ import (
 )
 
 // configExplain prints key's value in every layer and the one a session
-// started here would use, under the project's stored trust decision.
-func configExplain(home, root, cwd string, layers settings.Layers, key string, out io.Writer) error {
+// would use; layers must hold the profile that session would pick.
+func configExplain(home, root string, trusted bool, layers settings.Layers, key string, out io.Writer) error {
 	ex, err := settings.Explain(key, settings.ExplainInput{
 		Layers:  layers,
-		Trusted: root != "" && storedProjectTrust(root, cwd, home),
+		Trusted: trusted,
 		HasRoot: root != "",
 		Env:     os.Getenv,
 	})
@@ -45,6 +45,7 @@ func configExplain(home, root, cwd string, layers settings.Layers, key string, o
 		}
 		width = max(width, len(wheres[i]))
 	}
+	key = clean(key) // argv can carry repository text when an agent runs this
 	switch {
 	case ex.Value != "":
 		fmt.Fprintf(out, "%s = %s   (%s)\n", key, clean(ex.Value), clean(string(ex.Source)))

@@ -239,7 +239,9 @@ approve = shell   (project config)
 Unlike plain `get`, it uses the project's stored trust decision, so in an
 untrusted project the project and local values show `(ignored: project not
 trusted)`. Values a session drops for other reasons are marked too: an
-endpoint or vendor preset in a project file, or a key a profile may not set.
+endpoint or vendor preset in a project file, a key a profile may not set, or
+a context window of 0 or less. With `web_tools` on and `approve` at its
+default, the default row reads `(raised to shell: web_tools=true)`.
 The flag line reads `(per run)` because `get` cannot see a run's flags. It
 also takes `models.<name>.context_window` and `providers.<name>.base_url|api`.
 Values are redacted and control characters escaped. An unknown key is exit 2

@@ -218,3 +218,30 @@ func TestExplain_InvalidValueStillExplained(t *testing.T) {
 		t.Fatalf("winner %+v", w)
 	}
 }
+
+func TestExplain_WebToolsRaisesDefaultApprove(t *testing.T) {
+	ex := explain(t, "approve", ExplainInput{Layers: Layers{Global: vals("web_tools", "true")}})
+	if ex.Value != "shell" {
+		t.Fatalf("value %q, want shell", ex.Value)
+	}
+	if d := row(t, ex, "default", ""); d.Note != "raised to shell: web_tools=true" || d.Wins {
+		t.Fatalf("default row %+v", d)
+	}
+}
+
+func TestExplain_ZeroWindowIgnored(t *testing.T) {
+	cat := CatalogModels()[0]
+	want, _ := ContextWindow(cat, nil)
+	l := Layers{
+		Global:  File{Models: map[string]ModelOverride{cat: {5000}}},
+		Project: File{Models: map[string]ModelOverride{cat: {0}}},
+	}
+	ex := explain(t, "models."+cat+".context_window", ExplainInput{Layers: l, Trusted: true, HasRoot: true})
+	if p := row(t, ex, "project", ""); p.Note != "ignored: not a positive number" {
+		t.Fatalf("project row %+v", p)
+	}
+	// Merged keeps the nearest entry, so the 0 hides global and the catalog applies.
+	if w := winner(t, ex); w.Layer != "default" || ex.Value != strconv.Itoa(want) {
+		t.Fatalf("winner %+v value %q", w, ex.Value)
+	}
+}
