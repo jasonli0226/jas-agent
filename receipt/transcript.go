@@ -169,7 +169,8 @@ func writeUserMessage(w *strings.Builder, e transcriptEvent, redact func(string)
 // escapes HTML and closes a fence the text left open, so neither can swallow
 // the sections after it.
 func writeSection(w *strings.Builder, heading, text string, redact func(string) string) {
-	t := inertText(strings.TrimRight(redact(text), "\n"))
+	t := strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(redact(text))
+	t = inertText(strings.TrimRight(t, "\n"))
 	fmt.Fprintf(w, "### %s\n\n%s%s\n\n", heading, t, closeOpenFence(t))
 }
 
@@ -291,7 +292,8 @@ func fence(s string) string {
 
 // closeOpenFence returns the line that closes a fenced code block s leaves
 // open (CommonMark: a run of 3+ backticks or tildes at the start of a line,
-// closed by a longer-or-equal run of the same character), or "".
+// closed by a longer-or-equal run of the same character followed only by
+// spaces or tabs), or "".
 func closeOpenFence(s string) string {
 	var open byte
 	openLen := 0
@@ -315,7 +317,7 @@ func closeOpenFence(s string) string {
 				continue
 			}
 			open, openLen = c, n
-		case c == open && n >= openLen && strings.TrimSpace(rest) == "":
+		case c == open && n >= openLen && strings.Trim(rest, " \t") == "":
 			open = 0
 		}
 	}

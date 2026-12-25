@@ -168,3 +168,19 @@ func TestTranscript_NewerVersion(t *testing.T) {
 		t.Fatalf("err = %v, want NewerVersionError", err)
 	}
 }
+
+// A closing fence followed by \r or a no-break space is no closing fence to a
+// Markdown renderer, so it must not count as one here either.
+func TestTranscript_FenceCloseCRLFAndNBSP(t *testing.T) {
+	for _, prompt := range []string{"see\r\n```go\r\nx := 1\r\n```\r\nafter", "see\n```go\nx := 1\n```\u00a0\nafter"} {
+		b := (&logBuilder{}).add("session_started", nil).
+			add("user_message", m{"content": text(prompt)}).
+			add("assistant_message", m{"text": "ok", "final": true})
+		out := transcript(t, b, noRedact)
+		assert.NotContains(t, out, "\r")
+		i := strings.Index(out, "### Reply")
+		if closeOpenFence(out[:i]) != "" {
+			t.Fatalf("fence left open before the reply for %q:\n%s", prompt, out)
+		}
+	}
+}
