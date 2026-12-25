@@ -184,3 +184,49 @@ func TestPrintSummary_ToolTimeAndContext(t *testing.T) {
 	assert.NotContains(t, b.String(), "tool time:")
 	assert.NotContains(t, b.String(), "context:")
 }
+
+func TestReceiptCmd_MD(t *testing.T) {
+	home, id, _ := receiptRun(t)
+	out, errOut, code := runJas(t, receiptEnv(home), "receipt", "--md", id)
+	assert.Eq(t, code, 0)
+	if !strings.HasPrefix(out, "# jas session "+id+"\n") {
+		t.Fatalf("header: %q; stderr: %s", out[:min(len(out), 60)], errOut)
+	}
+	assert.Contains(t, out, "## Transcript")
+	assert.Contains(t, out, "### Prompt\n\nsay hi")
+	assert.Contains(t, out, "### Reply\n\nhi there")
+}
+
+func TestReceiptCmd_MDUsage(t *testing.T) {
+	home, id, _ := receiptRun(t)
+	_, _, code := runJas(t, receiptEnv(home), "receipt", "--md", "--json", id)
+	assert.Eq(t, code, 2)
+	_, _, code = runJas(t, receiptEnv(home), "receipt", "verify", "--md", id)
+	assert.Eq(t, code, 2)
+}
+
+func TestReceiptCmd_MDRedactsAndSanitizes(t *testing.T) {
+	key := "sk-" + strings.Repeat("a", 24)
+	log := `{"v":1,"id":"e1","seq":1,"ts":"2026-12-21T10:00:01Z","type":"session_started","parent_id":null,"session_id":"s"}
+{"v":1,"id":"e2","seq":2,"ts":"2026-12-21T10:00:02Z","type":"user_message","parent_id":"e1","content":[{"type":"text","text":"use ` + key + ` \u001b[31mred"}]}
+`
+	path := filepath.Join(t.TempDir(), "crafted.jsonl")
+	assert.NoErr(t, os.WriteFile(path, []byte(log), 0o600))
+	out, _, code := runJas(t, receiptEnv(testutil.TempHome(t)), "receipt", "--md", path)
+	assert.Eq(t, code, 0)
+	assert.NotContains(t, out, key)
+	assert.NotContains(t, out, "\x1b")
+	assert.Contains(t, out, "### Prompt")
+}
+
+func TestReceiptCmd_JSONToolTime(t *testing.T) {
+	home, id, _ := receiptRun(t)
+	out, _, code := runJas(t, receiptEnv(home), "receipt", "--json", id)
+	assert.Eq(t, code, 0)
+	v := receiptJSON(t, out)
+	for _, k := range []string{"tool_time", "elided", "compactions"} {
+		if _, ok := v[k]; !ok {
+			t.Errorf("--json has no %q", k)
+		}
+	}
+}

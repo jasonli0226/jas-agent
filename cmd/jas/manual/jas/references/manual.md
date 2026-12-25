@@ -28,7 +28,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas auth add\|list\|rm\|rotate` | API keys |
 | `jas skill install\|remove\|list` | install the bundled `jas-run` skill where other agents find it, or a skill pack into a jas profile |
 | `jas sessions [--prune]` | other jas sessions working in this repo |
-| `jas receipt [verify] [--json] <session-id\|latest\|path>` | one outcome summary of a session's event log, or a check of its `parent_id` chain ([`jas receipt`](#jas-receipt)) |
+| `jas receipt [verify] [--json\|--md] <session-id\|latest\|path>` | one outcome summary of a session's event log, a Markdown transcript of it, or a check of its `parent_id` chain ([`jas receipt`](#jas-receipt)) |
 | `jas memory [--path]` | memory dirs, index size and note counts; `--path` prints the project memory dir |
 | `jas sandbox check [--json]` | the shell sandbox a session here would get, and the fix for a missing backend ([`jas sandbox check`](#jas-sandbox-check)) |
 | `jas dream [flags]` | consolidate the profile's memory into a reviewed proposal ([Dreams](#dreams)) |
@@ -342,8 +342,9 @@ branch, files touched, last heartbeat. `jas bootstrap` runs are not listed.
 
 `jas receipt [--json] <ref>` prints one outcome summary derived from a
 session's [event log](#event-log); the log stays the record.
-`jas receipt verify [--json] <ref>` checks that the log's chain is intact.
-Both only read the log.
+`jas receipt --md <ref>` prints the same summary and a transcript as
+Markdown, to attach to an issue or PR. `jas receipt verify [--json] <ref>`
+checks that the log's chain is intact. All three only read the log.
 
 `<ref>` is a session id (`$JAS_HOME/sessions/<id>/events.jsonl`), a path
 (anything with a path separator or ending in `.jsonl`, such as a saved
@@ -371,7 +372,30 @@ prints `output: valid (round N)` or `output: invalid after N rounds` from
 that last check), `scenario_hash`, `profile_hash`, `jas_version`,
 `git_head`, `git_dirty` (these three from the last open that recorded them;
 the text form prints `jas: <version>` and `git: <commit>`, marked
-`(uncommitted changes)` when dirty), `final_message`, `unreadable_lines`.
+`(uncommitted changes)` when dirty), `final_message`, `unreadable_lines`,
+`tool_time`, `elided`, `compactions`.
+
+`tool_time` is `{tool: {calls, ms}}`: each call's time from its
+`tool_started` to its `tool_result`, summed per tool, for finding where a
+slow run spent its time. Calls with status `interrupted`, `not_run`,
+`denied` or `cancelled`, and calls missing either event, add nothing.
+Concurrent calls each count their own time, so the sum can exceed
+`duration_ms`. `elided` and `compactions` count how many times context
+trimming ran (`elided` and `compaction` events), not how many results it
+replaced. The text form prints `tool time: shell 9m12s (14), read 0.4s (30)`
+(longest first) and, when trimming ran, `context: elided N, compacted N`.
+
+`--md` output: a header with the session id, the summary as a list, then
+the transcript in log order: each prompt (`### Prompt`; `### Steer` for
+steering text, `### Message (not typed)` for messages jas sent for you) and
+reply (`### Reply`) in full, and one line per tool call with its short
+arguments (the command, the path, or JSON cut to 120 characters), status
+and time, with its output's first 20 lines (at most 2 KiB) in a collapsed
+block. Context trims and resumes appear as one-line notes. Thinking, diffs,
+approvals and guard events are left out. The built-in secret patterns run
+again over all text (the log was redacted when written), HTML in log text
+is escaped and code fences are sized so log text cannot break the page.
+`--md` with `--json` or `verify` is a usage error.
 
 `verify` reports the file's SHA-256, its event count and seq range, and
 `ended`. Each event's `parent_id` must name the event written before it and

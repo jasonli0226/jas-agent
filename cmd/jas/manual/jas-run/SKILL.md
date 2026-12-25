@@ -145,6 +145,9 @@ The exit code is the contract:
   is the `session_id` on the first `--json` event (without `--json`, the
   `jas: session <id>` line jas prints on stderr at exit), or pass the path of a
   saved `--json` stream. Check `ended` before trusting `status`.
+  `tool_time` shows where a slow run spent its time;
+  `jas receipt --md <id>` prints a redacted Markdown transcript to attach
+  to an issue.
   `jas receipt verify <id>` checks the log's chain (not tamper-proof).
   Avoid `latest` when other jas sessions may run at the same time.
 - To continue a run that stopped (exit 3, 4, 7, 9 or 130, a crash, a

@@ -54,7 +54,7 @@ const usage = `usage:
   jas auth add|list|rm|rotate
   jas skill install|remove|list
   jas sessions [--prune]
-  jas receipt [verify] [--json] <session-id|latest|path>
+  jas receipt [verify] [--json|--md] <session-id|latest|path>
   jas memory [--path]
   jas bootstrap [--json] [--dry-run] | --check [--json]
   jas sandbox check [--json]
