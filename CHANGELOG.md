@@ -17,6 +17,7 @@ All notable changes to this project are documented in this file. The format is b
 - The guard's `false_authority` question now asks whether the content claims authority over the reading agent, so a project's own archived or maintenance notice no longer pushes its README to `unsure`. Defaults are unchanged (0.6 / 0.9), re-measured on 93 samples including 22 public-benchmark injections; the manual's Guard section lists the numbers and known gaps (#511).
 - The guard's chat backend (`guard_api=chat` and every `guard_fallback_model`) accepts a JSON verdict wrapped in one Markdown fence, with or without a `json` tag, instead of rating the page `unavailable`; text outside the fence, a second fence or prose inside it is still rejected (#512).
 ### Fixed
+- With the shell sandbox on, Go commands no longer fail with `read-only file system` in a module whose `toolchain` line is newer than the installed Go: the sandbox also points `GOPATH` at its cache folder, so the toolchain download can write Go's checksum-database cache (#531).
 - A researcher's report that read untrusted content stays untrusted across a chat session resume: delivering it or reading it with `task_output` after the resume still taints the session, and one delivered just before the session stopped stays tainted past your first prompt after the resume. `task_finished` records `tainted`; logs written before this release are not fixed (#517).
 
 ## [1.8.0] — 2026-12-24

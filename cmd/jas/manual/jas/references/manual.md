@@ -1191,10 +1191,12 @@ and `note` ([Event log](#event-log)).
   normally. A killed jas can leave its folder there; it is safe to delete.
   The shared `/tmp` is never writable: other programs' sockets (tmux, X11,
   ssh-agent) live there.
-- `GOCACHE`, `GOMODCACHE`, `npm_config_cache`, `YARN_CACHE_FOLDER`,
+- `GOCACHE`, `GOMODCACHE`, `GOPATH`, `npm_config_cache`, `YARN_CACHE_FOLDER`,
   `PIP_CACHE_DIR` and `XDG_CACHE_HOME` point at folders under
   `<UserCacheDir>/jas/sandbox-cache/<project id>/`, so builds do not write
-  your home caches. A value you already export is kept only when it is an
+  your home caches. `GOPATH` holds Go's checksum-database cache, which a
+  toolchain download (`GOTOOLCHAIN=auto`, a `toolchain` line newer than
+  your Go) writes; `go install` puts binaries in its `bin` folder. A value you already export is kept only when it is an
   absolute path inside a folder commands can write (the project, the
   private temp or cache folder, a `sandbox_writable` grant); one that is
   unset, empty, relative (including `GOCACHE=off`) or elsewhere (such as

@@ -76,6 +76,7 @@ func TestSessionEnv_KeepsOwnerValues(t *testing.T) {
 	assert.Contains(t, strings.Join(env, "\n"), "GOCACHE="+filepath.Join(root, "x"))
 	for _, kv := range []string{
 		"GOMODCACHE=" + filepath.Join(cache, "go-mod"),
+		"GOPATH=" + filepath.Join(cache, "go-path"),
 		"npm_config_cache=" + filepath.Join(cache, "npm"),
 		"YARN_CACHE_FOLDER=" + filepath.Join(cache, "yarn"),
 		"PIP_CACHE_DIR=" + filepath.Join(cache, "pip"),

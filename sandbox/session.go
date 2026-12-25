@@ -42,6 +42,9 @@ const backendNone = "none"
 var cacheVars = []struct{ name, sub string }{
 	{"GOCACHE", "go-build"},
 	{"GOMODCACHE", "go-mod"},
+	// Go's checksum-database cache lives in $GOPATH/pkg/sumdb, not under
+	// GOMODCACHE: without it a toolchain download (GOTOOLCHAIN=auto) fails.
+	{"GOPATH", "go-path"},
 	{"npm_config_cache", "npm"},
 	{"YARN_CACHE_FOLDER", "yarn"},
 	{"PIP_CACHE_DIR", "pip"},
