@@ -71,16 +71,27 @@ func requestedHost(args json.RawMessage) string {
 // or sent to the model. With a guard, no human answer (Unavailable, or no
 // reviewer) passes only a clean verdict: failing open there would let an
 // injection through exactly when nobody can look at it.
+//
+// A result flagged by its tool (Result.Untrusted) counts only when a guard
+// is set: without one, every shell curl would add a page review on top of
+// the shell approval. A flagged error result is reviewed too, since a
+// timed-out fetch still carries partial page text.
 func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
-	u, ok := s.tool.(UntrustedOutput)
-	if !ok || s.status != statusOK {
+	source := s.res.Untrusted
+	if u, ok := s.tool.(UntrustedOutput); ok {
+		source = u.UntrustedSource()
+	} else if r.e.Guard == nil {
+		source = ""
+	}
+	flaggedErr := s.status == statusError && s.res.Untrusted != ""
+	if source == "" || (s.status != statusOK && !flaggedErr) {
 		return
 	}
 	if r.e.Filter != nil {
 		s.res = r.e.Filter(s.res)
 	}
 	s.filtered = true
-	source, host := u.UntrustedSource(), urlHost(s.res.Origin)
+	host := urlHost(s.res.Origin)
 	view := UntrustedResult{Source: source, Host: host, Path: urlPath(s.res.Origin), Text: s.res.Output}
 	if from := requestedHost(s.call.Input); host != "" && from != host {
 		view.From = from

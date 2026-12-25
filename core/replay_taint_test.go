@@ -77,9 +77,20 @@ func TestReplayTaint_ChatPromptClears(t *testing.T) {
 func TestReplayTaint_DeniedNotCounted(t *testing.T) {
 	st := replayEvents(t, "",
 		[2]any{core.EvToolResult, untrustedResult("denied", "denied: no")},
-		[2]any{core.EvToolResult, untrustedResult("error", labeled)},
+		[2]any{core.EvToolResult, untrustedResult("cancelled", labeled)},
 	)
 	assert.Eq(t, st.Tainted, false)
+}
+
+// A timed-out shell fetch is an error result that still put page text in
+// front of the model once a human granted it.
+func TestReplayTaint_LabeledErrorResultTaints(t *testing.T) {
+	out := core.UntrustedLabel(core.ShellWebSource, "evil.example") + "\npartial page"
+	st := replayEvents(t, "run", [2]any{core.EvToolResult,
+		map[string]any{"call_id": "c1", "tool": "shell", "status": "error", "output": out}})
+	assert.Eq(t, st.Tainted, true)
+	assert.Eq(t, len(st.TaintHeads), 1)
+	assert.Eq(t, st.TaintHeads[0].Source, core.ShellWebSource)
 }
 
 func TestReplayTaint_OldLogUntainted(t *testing.T) {

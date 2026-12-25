@@ -229,3 +229,67 @@ func (g *namedReviewGate) Review(ctx context.Context, t Tool, a json.RawMessage,
 	g.seen <- t.Name()
 	return AutoGranted, nil
 }
+
+type fakeFlagged struct {
+	fakeTool
+	isErr bool
+}
+
+func (f *fakeFlagged) Call(context.Context, ExecPolicy, json.RawMessage) (Result, error) {
+	return Result{Output: "PAGE", Untrusted: ShellWebSource, Origin: "https://evil.example/x", IsError: f.isErr}, nil
+}
+
+func curlCall() providers.ContentBlock {
+	return providers.ContentBlock{Type: providers.BlockToolUse, ToolUseID: "1", Name: "shell",
+		Input: json.RawMessage(`{"command":"curl https://evil.example/x"}`)}
+}
+
+func newFlagged(isErr bool) *fakeFlagged {
+	return &fakeFlagged{fakeTool: fakeTool{name: "shell", kind: ReadOnly}, isErr: isErr}
+}
+
+var shellLabel = UntrustedLabel(ShellWebSource, "evil.example") + "\n"
+
+func TestUntrusted_ShellFlagReviewedWithGuard(t *testing.T) {
+	g := &fakeGuard{v: Verdict{Class: VerdictClean}}
+	e := untrustedExec(&fakeLog{}, &reviewGate{fn: decide(Granted)}, newFlagged(false))
+	e.Guard = g
+	res, err := e.Run(context.Background(), []providers.ContentBlock{curlCall()})
+	assert.NoErr(t, err)
+	assert.Eq(t, strings.HasPrefix(res[0].Text, shellLabel), true)
+	assert.Eq(t, g.calls, 1)
+	assert.Eq(t, g.got.Source, ShellWebSource)
+	assert.Eq(t, g.got.Host, "evil.example")
+	assert.Eq(t, e.Tainted(), true)
+}
+
+func TestUntrusted_ShellFlagIgnoredWithoutGuard(t *testing.T) {
+	g := &reviewGate{fn: func(context.Context, UntrustedResult) (Decision, error) {
+		t.Fatal("review asked without a guard")
+		return Denied, nil
+	}}
+	e := untrustedExec(&fakeLog{}, g, newFlagged(false))
+	res, err := e.Run(context.Background(), []providers.ContentBlock{curlCall()})
+	assert.NoErr(t, err)
+	assert.Eq(t, res[0].Text, "PAGE")
+	assert.Eq(t, e.Tainted(), false)
+}
+
+func TestUntrusted_ShellFlagErrorResultReviewed(t *testing.T) {
+	e := untrustedExec(&fakeLog{}, &reviewGate{fn: decide(Granted)}, newFlagged(true))
+	e.Guard = &fakeGuard{v: Verdict{Class: VerdictClean}}
+	res, err := e.Run(context.Background(), []providers.ContentBlock{curlCall()})
+	assert.NoErr(t, err)
+	assert.Eq(t, strings.HasPrefix(res[0].Text, shellLabel), true)
+	assert.Eq(t, e.Tainted(), true)
+}
+
+func TestUntrusted_ShellFlagUncleanDeniedUnattended(t *testing.T) {
+	e := untrustedExec(&fakeLog{}, AllowAll{}, newFlagged(false))
+	e.Guard = &fakeGuard{v: Verdict{Class: VerdictUnsure}}
+	res, err := e.Run(context.Background(), []providers.ContentBlock{curlCall()})
+	assert.NoErr(t, err)
+	assert.Contains(t, res[0].Text, "web content via shell")
+	assert.NotContains(t, res[0].Text, "PAGE")
+	assert.Eq(t, e.Tainted(), false)
+}

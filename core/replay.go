@@ -371,14 +371,18 @@ func (r *replayer) apply(line int, ev replayLine) {
 	}
 }
 
-// noteTaint records an untrusted tool result. Only an ok result counts: a
-// denied or failed call never put page text in front of the model.
+// noteTaint records an untrusted tool result. A denied or cancelled call
+// never put page text in front of the model; any other labeled output did,
+// including a flagged error result such as a timed-out shell fetch.
 func (r *replayer) noteTaint(ev replayLine) {
-	if ev.Status != statusOK {
+	if ev.Status == statusDenied || ev.Status == statusCancelled {
 		return
 	}
 	var h UntrustedHead
 	if r.names[ev.CallID] == TaskOutputTool {
+		if ev.Status != statusOK {
+			return
+		}
 		// Judged only by the logged flag: report text is attacker-shaped and
 		// must never be able to imitate (or dodge) a label.
 		if !r.taintedReport(ev.CallID) {
