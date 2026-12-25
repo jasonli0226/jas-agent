@@ -37,8 +37,8 @@ readonly MARKER=jas-review
 readonly LOW_ISSUE="Low findings from jas reviews"
 readonly HEAD_SYNC_TRIES=12 HEAD_SYNC_DELAY=5
 readonly INSTALLER=.agents/skills/pr-review-loop/scripts/install-reviewer.sh
-# A diff over DIFF_INLINE_BYTES is left for the reviewer to read with git
-# diff, since every turn resends the prompt. jas takes the prompt as one
+# A diff over DIFF_INLINE_BYTES is left in a file for the reviewer to read,
+# since every turn resends the prompt. jas takes the prompt as one
 # argument, which Linux caps at 128 KiB and Windows, with the whole command
 # line, near 32 KB: a prompt over the cap drops the inline diff, and one
 # still over it stops the review.
@@ -137,7 +137,7 @@ git worktree add -q --detach "$work/tree" "$head"
 # pushurl override reaches every git they run. Pushes to GitHub URLs are
 # rewritten to a dead path instead, since git's https transport also reads
 # ~/.netrc, which no environment variable turns off. A push to another host
-# that ~/.netrc has a login for still works: like the reviewer's sandbox,
+# that ~/.netrc has a login for still works: like the reviewer's environment,
 # this keeps GitHub tokens away from the tests, not hostile code contained.
 test_sandbox=(env -u GH_TOKEN -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN
 	-u SSH_AUTH_SOCK DBUS_SESSION_BUS_ADDRESS=disabled: GH_CONFIG_DIR="$gh_empty"
@@ -244,13 +244,15 @@ fi
 # against its cap.
 issues=$(issue_context)
 issue_bytes=$(printf '%s' "$issues" | wc -c)
-diff_text=$(git diff "$base...$head")
-diff_bytes=$(printf '%s' "$diff_text" | wc -c)
+diff_full=$(git diff "$base...$head")
+diff_text=$diff_full
+diff_bytes=$(printf '%s' "$diff_full" | wc -c)
 # The read-only reviewer cannot run git, so a diff left out of the prompt
-# is written where its read tool reaches.
-diff_file=.review-diff.patch
+# is written where its read tool reaches. The name carries the head commit,
+# which no file in that commit can know, so the PR cannot plant it.
+diff_file=.jas-review-${head:0:12}.diff
 diff_in_file() {
-	printf '%s\n' "$diff_text" >"$work/tree/$diff_file"
+	printf '%s\n' "$diff_full" >"$work/tree/$diff_file"
 	diff_text="($1; read $diff_file with read, using offset and limit for one file's hunks at a time)"
 }
 if ((diff_bytes + issue_bytes > DIFF_INLINE_BYTES)); then
@@ -287,7 +289,7 @@ Changed Go packages and their importers:
 
 $callers
 
-Diff (git diff $base...HEAD):
+Diff ($base...HEAD):
 
 $diff_text
 PROMPT

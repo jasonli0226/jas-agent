@@ -83,7 +83,7 @@ if [[ "\$*" == *"Rewrite this code review"* ]]; then
 fi
 printf '%s\n' "\$@" >"$tmp/jas-args"
 rm -f "$tmp/jas-diff-file"
-[[ -f .review-diff.patch ]] && cp .review-diff.patch "$tmp/jas-diff-file"
+for f in .jas-review-*.diff; do [[ -f \$f ]] && cp "\$f" "$tmp/jas-diff-file"; done
 cat "\$JAS_HOME/profiles/reviewer/AGENTS.md" >"$tmp/jas-agents"
 if [[ -e $tmp/jas-unformatted ]]; then
 	# jas run streams every turn; the answer comes last, after 200 KB of turns.
@@ -194,7 +194,9 @@ review bigprompt 'head -c 30000 /dev/zero | tr "\0" "x" | fold -w 100 >big.txt'
 [[ $code == 0 ]] || fail "a big prompt exited $code: $(tail -3 <<<"$out")"
 grep -q '^(left out: the prompt would pass the argument limit' "$tmp/jas-args" 2>/dev/null ||
 	fail "a prompt past the limit kept its diff"
-grep -q '^+++ b/big.txt' "$tmp/jas-diff-file" 2>/dev/null || fail "a diff left out of the prompt was not in .review-diff.patch"
+grep -q '^+++ b/big.txt' "$tmp/jas-diff-file" 2>/dev/null || fail "a diff left out of the prompt was not in the diff file"
+grep -q "^(left out: .*read \.jas-review-[0-9a-f]\{12\}\.diff with read" "$tmp/jas-args" 2>/dev/null ||
+	fail "the prompt does not name the diff file"
 head -c 130000 /dev/zero | tr '\0' b >"$tmp/body"
 review hugebody 'echo x >x.txt'
 [[ $code == 3 && ! -e $tmp/jas-args ]] || fail "a body past the limit exited $code: $(tail -3 <<<"$out")"
