@@ -14,6 +14,12 @@ var fetchCommands = map[string]bool{"curl": true, "wget": true, "http": true, "h
 // dumpBrowsers print a page only with -dump.
 var dumpBrowsers = map[string]bool{"lynx": true, "w3m": true, "links": true}
 
+// ghReads are gh subcommands whose read verbs print text anyone can write
+// on a public repo (issues, PRs, READMEs, logs).
+var ghReads = map[string]bool{"issue": true, "pr": true, "repo": true, "release": true, "run": true, "gist": true}
+
+var ghReadVerbs = map[string]bool{"view": true, "list": true, "diff": true, "status": true}
+
 var shellsWithC = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true}
 
 // cOption is a short-option cluster that includes -c (bash -lc, sh -ec).
@@ -63,6 +69,8 @@ func (r wordReader) callFetches(args []*syntax.Word, redirs []*syntax.Redirect) 
 			return r.firstURL(rest), true
 		case base == "gh" && len(rest) > 0 && r.readings(rest[0])[0] == "api":
 			return "https://api.github.com", true
+		case base == "gh" && r.ghRead(rest):
+			return "https://github.com", true
 		case dumpBrowsers[base] && r.hasArg(rest, "-dump"):
 			return r.firstURL(rest), true
 		case base == "eval":
@@ -102,6 +110,17 @@ func (r wordReader) shellFetches(args []*syntax.Word, redirs []*syntax.Redirect)
 		}
 	}
 	return "", true
+}
+
+func (r wordReader) ghRead(args []*syntax.Word) bool {
+	if len(args) == 0 {
+		return false
+	}
+	sub := r.readings(args[0])[0]
+	if sub == "search" {
+		return true
+	}
+	return ghReads[sub] && len(args) > 1 && ghReadVerbs[r.readings(args[1])[0]]
 }
 
 // knownCommand reports a word that callFetches acts on.

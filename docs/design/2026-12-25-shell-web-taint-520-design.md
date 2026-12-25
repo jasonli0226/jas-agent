@@ -40,7 +40,7 @@ without a guard.
 ## Decisions
 
 - Output handling is the same as `web_fetch` (owner, 2026-12-25).
-- Fetch commands: `curl`, `wget`, `http`/`https` (httpie), `xh`, `gh api`,
+- Fetch commands: `curl`, `wget`, `http`/`https` (httpie), `xh`, `gh api`, gh reads of public text (`gh issue|pr|repo|release|run|gist` with `view|list|diff|status`, `gh search`; owner, 2026-12-25),
   `lynx`/`w3m`/`links` with `-dump`, matched in **command position** of every
   call the parser walks (pipelines, `&&`/`;` lists, `$(…)`, backticks,
   function bodies), after unwrapping the same wrappers the deny floor uses

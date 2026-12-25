@@ -1342,8 +1342,10 @@ fetch still costs one guard call (two with a fallback). The terminal
 `jas run` review has no editor and no `always`.
 
 With a guard, `shell` output from the web gets the same treatment. A `shell`
-call that runs `curl`, `wget`, `http`/`https`, `xh`, `gh api`, or
-`lynx`/`w3m`/`links -dump` (in command position, also inside pipes and
+call that runs `curl`, `wget`, `http`/`https`, `xh`, `gh api`, a `gh` read
+of text anyone can write (`gh issue|pr|repo|release|run|gist` with `view`,
+`list`, `diff` or `status`, and `gh search`), or `lynx`/`w3m`/`links -dump`
+(in command position, also inside pipes and
 lists, `$(…)`, function bodies, `eval`, `sh -c`/`bash -lc`, a shell's
 heredoc or here-string, and after wrappers such as `sudo`, `xargs`, `timeout`
 or `nohup`; a script piped into `sh` or `bash` counts, since it cannot be
@@ -1357,9 +1359,7 @@ research report, without a review of its output. Not caught: files written
 by one command and read later (`curl -o f` then `read f`, `git clone`,
 package installs),
 fetches inside scripts or interpreters (`./fetch.sh`, `python -c …`), and
-other tools that print remote text (`gh issue view`, `gh pr view`,
-`gh repo view` and other `gh` subcommands except `gh api`, `git ls-remote`,
-`npm view`, `nc`).
+other tools that print remote text (`git ls-remote`, `npm view`, `nc`).
 Without a guard, `shell` is unchanged.
 
 With no guard, a terminal `jas run` at approve `shell` or above asks y/N before
