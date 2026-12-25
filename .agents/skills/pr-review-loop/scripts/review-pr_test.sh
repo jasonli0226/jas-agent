@@ -9,7 +9,9 @@
 # only .md files runs it too. The prompt lists the packages importing a
 # changed Go package, from code and tests, and leaves out a diff that would
 # pass the argument limit. A base whose
-# installer fails stops the review instead of running a stale profile.
+# installer fails stops the review instead of running a stale profile. The
+# reviewer runs read-only; a diff left out of the prompt is in a file it can
+# read in the worktree.
 #
 # Usage: bash .agents/skills/pr-review-loop/scripts/review-pr_test.sh
 set -uo pipefail
@@ -80,6 +82,8 @@ if [[ "\$*" == *"Rewrite this code review"* ]]; then
 	exit 0
 fi
 printf '%s\n' "\$@" >"$tmp/jas-args"
+rm -f "$tmp/jas-diff-file"
+[[ -f .review-diff.patch ]] && cp .review-diff.patch "$tmp/jas-diff-file"
 cat "\$JAS_HOME/profiles/reviewer/AGENTS.md" >"$tmp/jas-agents"
 if [[ -e $tmp/jas-unformatted ]]; then
 	# jas run streams every turn; the answer comes last, after 200 KB of turns.
@@ -100,6 +104,8 @@ code=$?
 	fail "reviewer ran with AGENTS.md '$(cat "$tmp/jas-agents" 2>/dev/null)', want the base's"
 grep -qx -- '--profile' "$tmp/jas-args" 2>/dev/null || fail "jas did not run the reviewer profile"
 ! grep -qx -- '--trust-project' "$tmp/jas-args" 2>/dev/null || fail "the reviewer trusted the project"
+grep -qx -- '--read-only' "$tmp/jas-args" 2>/dev/null || fail "the reviewer was not read-only"
+[[ ! -e $tmp/jas-diff-file ]] || fail "a diff file was written for a diff the prompt holds"
 
 # review runs review-pr.sh --dry-run on a new branch $1 off main, made by
 # the commands in $2, and sets out and code.
@@ -188,6 +194,7 @@ review bigprompt 'head -c 30000 /dev/zero | tr "\0" "x" | fold -w 100 >big.txt'
 [[ $code == 0 ]] || fail "a big prompt exited $code: $(tail -3 <<<"$out")"
 grep -q '^(left out: the prompt would pass the argument limit' "$tmp/jas-args" 2>/dev/null ||
 	fail "a prompt past the limit kept its diff"
+grep -q '^+++ b/big.txt' "$tmp/jas-diff-file" 2>/dev/null || fail "a diff left out of the prompt was not in .review-diff.patch"
 head -c 130000 /dev/zero | tr '\0' b >"$tmp/body"
 review hugebody 'echo x >x.txt'
 [[ $code == 3 && ! -e $tmp/jas-args ]] || fail "a body past the limit exited $code: $(tail -3 <<<"$out")"
@@ -217,6 +224,7 @@ grep -q 'jas review: CHANGES' <<<"$out" || fail "the reformatted verdict was not
 grep -qx -- '--max-turns' "$tmp/jas-reformat-args" && grep -qx -- '1' "$tmp/jas-reformat-args" ||
 	fail "the reformat run is not limited to one turn: $(cat "$tmp/jas-reformat-args")"
 grep -qx -- '--wrap-up' "$tmp/jas-reformat-args" || fail "the reformat run does not have tools off (--wrap-up)"
+grep -qx -- '--read-only' "$tmp/jas-reformat-args" || fail "the reformat run was not read-only"
 grep -q 'Moderate' "$tmp/jas-reformat-args" || fail "the reformat run did not get the first answer"
 [[ $(wc -c <"$tmp/jas-reformat-args") -lt 110000 ]] || fail "the rewrite prompt is not capped"
 

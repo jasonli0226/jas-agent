@@ -28,7 +28,7 @@ to the repo root.
   the base branch's installer, before every review, so a change to it
   applies once it merges. Edit it there, not
   in the jas home: `AGENTS.md`, `skills/` and `config.json` are replaced
-  each time, except the `model` and `sandbox` in an existing `config.json`.
+  each time, except the `model` in an existing `config.json`.
 
 ## Setup, once per machine
 
@@ -39,14 +39,7 @@ to the repo root.
    another model, run one review, which writes
    `~/.jas/profiles/reviewer/config.json`, then change `model` there; later
    reviews keep it.
-3. The reviewer's shell commands run in jas's OS sandbox
-   (`"sandbox": "required"`): files outside the review worktree are
-   read-only. `jas sandbox check` shows whether this machine has a backend
-   (bwrap or Landlock on Linux, Seatbelt on macOS); without one the review
-   stops with exit 3. To review anyway, set `sandbox` to `auto` or `off` in
-   `~/.jas/profiles/reviewer/config.json` after one review has written it;
-   later reviews keep it.
-4. Claude Code only: `make claude-setup` once per clone.
+3. Claude Code only: `make claude-setup` once per clone.
 
 No profile needs creating: the first review installs it.
 
