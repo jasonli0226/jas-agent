@@ -125,7 +125,7 @@ OpenAI、DeepSeek、Groq、vLLM、LM Studio、llama.cpp、Microsoft Foundry 与�
 | `jas run "task"` | 供脚本、CI 和其他代理调用的一次性任务（`--json`、`--output-schema`、退出码） |
 | `jas bootstrap` | 扫描仓库并起草 `.jas/scenario.yaml`（可选起草 `AGENTS.md`） |
 | `jas receipt [verify] <id\|latest\|path>` | 汇总会话结果、导出 Markdown 或校验事件链 |
-| `jas config set\|get\|unset\|list\|init` | 管理分层设置 |
+| `jas config set\|get\|unset\|list\|init\|doctor` | 管理分层设置；`doctor` 找出无效或被忽略的设置 |
 | `jas auth add\|list\|rm\|rotate` | 保存 API key（`0600`）或 `$ENV_VAR` 引用 |
 | `jas profile list\|use\|new\|show` | 按名组织的技能、`AGENTS.md` 和设置（支持 `extends`） |
 | `jas skill install\|remove\|list` | 为其他代理安装 `jas-run` 委派技能，或将技能包安装到配置档 |

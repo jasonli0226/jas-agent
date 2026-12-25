@@ -257,3 +257,12 @@ func TestValidate_GuardMessagesUnchanged(t *testing.T) {
 		}
 	}
 }
+
+// A bad value a higher layer overrides does not stop the checks on what a
+// session resolves.
+func TestDoctor_ShadowedInvalidDoesNotHideKeyCheck(t *testing.T) {
+	g := globalFile("provider", "openrouter", "model", CatalogModels()[0], "approve", "nope")
+	l := localFile("approve", "shell")
+	fs := Doctor(DoctorInput{Files: []DoctorFile{g, l}, Trusted: true, Env: envOf(nil), Layers: Layers{Global: g.File, Local: l.File}})
+	assert.Eq(t, one(t, fs, "provider").File, "auth.json")
+}

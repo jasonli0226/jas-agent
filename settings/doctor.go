@@ -64,22 +64,20 @@ func Doctor(in DoctorInput) []Finding {
 		out = append(out, checkFile(df)...)
 	}
 	out = append(out, checkEnv(in.Env)...)
-	if !hasFail(out) {
-		out = append(out, checkResolved(in)...)
-	}
-	return out
-}
-
-func hasFail(fs []Finding) bool {
-	return slices.ContainsFunc(fs, func(f Finding) bool { return f.Level == LevelFail })
+	return append(out, checkResolved(in)...)
 }
 
 // checkResolved checks the values a trusted session would resolve, so an
-// untrusted project's mistakes show before the trust prompt. It runs only
-// when every value is valid on its own, so one bad value is reported once.
+// untrusted project's mistakes show before the trust prompt. It stops when a
+// resolved value is invalid on its own: the file or env check reported it.
 func checkResolved(in DoctorInput) []Finding {
 	layers, _ := in.Layers.ForProject(true)
 	e := Resolve(nil, in.Env, layers)
+	for _, k := range Keys {
+		if e.validateKey(k) != nil {
+			return nil
+		}
+	}
 	var out []Finding
 	for _, p := range guardProblems(e) {
 		out = append(out, Finding{Level: LevelFail, Key: p.Key, File: string(e[p.Key].Source), Message: p.Rule})

@@ -203,6 +203,7 @@ jas config get   [--global|--in-profile|--project|--local] <key>
 jas config unset [--global|--in-profile|--project|--local] <key>
 jas config list  [--all]
 jas config init
+jas config doctor [--json]
 ```
 
 `set` and `unset` write global by default. `get` without a scope prints the
@@ -216,6 +217,28 @@ the basic keys and every key not at its built-in default, each with its source, 
 project/local settings need trust: [Settings](#settings). `init` asks for provider, base URL
 (custom only) and model, and writes the global file. Keys:
 [Settings](#settings).
+
+`doctor` checks the configuration a session started here would read and
+prints one line per finding, with the file, the key and a fix command when
+there is one:
+
+- `fail`: the next session cannot work. A file that is not valid JSON, a
+  value that fails validation (also in a `JAS_<KEY>` env var), guard keys
+  that do not fit together, no model or endpoint, no API key for the
+  provider, or a `sandbox` level this machine cannot meet.
+- `warn`: something is ignored. An unknown key (with "did you mean" when it
+  is close to a real one), an endpoint or vendor preset in a project or
+  local file, a key a profile may not set, or a model with no known
+  context window.
+- `info`: a retired key still stored (`farm_bell`), a project whose files
+  are not trusted yet (their values are still checked), or `sandbox=auto`
+  with no backend on this machine.
+
+It reads the stored trust decision without asking and writes nothing; it
+makes no network calls. Messages never print a setting's value, and all
+output is redacted. `--json` prints `{"ok": true, "findings": [...]}`, each
+finding with `level`, `key`, `file`, `message` and `fix` (`""` when none).
+Exit 0 when nothing fails, 2 when something does.
 
 ### `jas profile`
 
@@ -927,6 +950,9 @@ profile > global > built-in default.
 | profile (active profile) | `~/.jas/profiles/<name>/config.json` |
 | project (shared, commit it) | `<root>/.jas/config.json` |
 | local (personal, gitignore it) | `<root>/.jas/config.local.json` |
+
+`jas config doctor` reports a typo'd key, a value a layer ignores, or a
+file that does not parse.
 
 Project and local files sit in the repository, so a clone can ship either.
 They join the project trust prompt (with `AGENTS.md`, project skills and
