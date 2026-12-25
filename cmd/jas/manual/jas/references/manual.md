@@ -1062,8 +1062,11 @@ growth.
 
 **Compaction.** The chat compacts when the prompt passes the effective window
 minus `compact_reserve_tokens` (16384; never below half of it), keeping about
-`compact_keep_tokens` (20000) of recent messages verbatim; `compact_model`
-writes the summary.
+`compact_keep_tokens` (20000) of recent messages verbatim; on small windows
+that amount is capped at half of what the threshold leaves after the system
+prompt and tool schemas. `compact_model` writes the summary (default: the
+session's). `/compact [focus]` compacts on demand; `jas run` does not compact
+unless given `--compact`.
 
 **Token budgets.** `cached_token_weight` (0.1) is the share of a cached prompt
 token (as the provider reports `cached_tokens`) charged against `--max-tokens`

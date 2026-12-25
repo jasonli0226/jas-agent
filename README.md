@@ -195,6 +195,20 @@ check, edit checks) lives in the checked-in `.jas/scenario.yaml`
 ([manual → Scenarios](docs/manual.md#scenarios)). `auth.json` and
 `trust.json` stay global-only.
 
+Most people set these:
+
+| key | what |
+|---|---|
+| `provider` | the vendor preset (`openrouter`, `ollama`, `openai`, …) |
+| `model` | the model every session uses |
+| `approve` | prompt before shell commands (`shell`) or also edits (`mutating`) |
+| `sandbox` | confine the model's shell commands (`auto`) |
+| `web_tools` | let the agent fetch pages and search |
+| `reasoning_effort` | cap a reasoning model's thinking (`low`, …) |
+| `profile` | a named bundle of skills, instructions and settings |
+
+Every other key, by group: [manual → Settings](docs/manual.md#settings).
+
 ```
 ~/.jas/config.json                    # global defaults
 ~/.jas/profiles/<name>/config.json    # the active profile's settings
@@ -234,17 +248,10 @@ In chat, bare `/settings` opens a filterable picker; typed
 on `/new`. Add `.jas/config.local.json` to `.gitignore` so personal overrides
 stay local.
 
-Every key, its default and its env var: [manual → Settings](docs/manual.md#settings).
-
-The chat compacts its context: once the prompt passes the window minus
-`compact_reserve_tokens` (default 16384; never below half the window), older
-messages are replaced by a summary, keeping about `compact_keep_tokens` (default
-20000) of recent messages verbatim; on small windows that amount is capped at
-half of what the threshold leaves after the system prompt and tool schemas. `compact_model` picks the summary model
-(default: the session's). `/compact [focus]` compacts on demand. `jas run`
-does not compact unless given `--compact`. On models with a window above
-`context_max_tokens` (default 256000), elision and compaction measure against
-that cap instead, so long runs on 1M-token models still get relief.
+The chat compacts its context when it fills (`/compact [focus]` on demand;
+`jas run` only with `--compact`). Trimming and compaction (`elide_at`,
+`compact_*`, `context_max_tokens`): [manual → Context and
+compaction](docs/manual.md#context-and-compaction).
 
 API keys come from `auth.json` (literal, mode 0600), a `$ENV_NAME` reference
 stored there, or `JAS_API_KEY`. `jas auth list` shows names and sources,
