@@ -767,6 +767,20 @@ func TestChat_SettingsPickerTiers(t *testing.T) {
 	assert.Contains(t, c.view(), "context")
 }
 
+// Every row keeps its value and source so /settings reads at a glance; the
+// summary is shown once, for the highlighted row.
+func TestChat_SettingsPickerShowsEveryRowsValue(t *testing.T) {
+	b := newTestBackend(t)
+	b.settings = tieredSettings()
+	c := newTestChat(t, b)
+	c.submit("/settings")
+	v := c.view()
+	assert.Contains(t, v, "m (global config)")
+	assert.Contains(t, v, "default (default)") // profile, not highlighted
+	assert.Contains(t, v, "model id")          // highlighted row's summary
+	assert.NotContains(t, v, "named bundle")   // profile's summary waits for the cursor
+}
+
 func TestChat_SettingsPickerProfileOpensProfilePicker(t *testing.T) {
 	b := newTestBackend(t)
 	b.settings = tieredSettings()

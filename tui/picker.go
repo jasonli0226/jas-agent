@@ -15,7 +15,8 @@ const pickerRows = 10 // most rows a picker shows at once
 // what choosing it returns, and desc is an optional dim note after the label.
 type pickItem struct {
 	label, value, desc string
-	filterOnly         bool // shown only while the filter is non-empty
+	hint               string // shown under the rows while highlighted; desc stays on the row
+	filterOnly         bool   // shown only while the filter is non-empty
 }
 
 // picker is a filterable list shown in place of the input box. Typing filters
@@ -128,8 +129,12 @@ func (p *picker) rows(width int) string {
 	if f := pickerFooter(start, len(vis)-min(start+pickerRows, len(vis))); f != "" {
 		lines = append(lines, dimStyle.Render(f))
 	}
-	if p.hint && p.cursor < len(vis) && vis[p.cursor].desc != "" {
-		lines = append(lines, dimStyle.Render("  "+vis[p.cursor].desc))
+	if p.cursor < len(vis) {
+		if h := vis[p.cursor].hint; h != "" {
+			lines = append(lines, dimStyle.Render("  "+h))
+		} else if p.hint && vis[p.cursor].desc != "" {
+			lines = append(lines, dimStyle.Render("  "+vis[p.cursor].desc))
+		}
 	}
 	return strings.Join(lines, "\n")
 }

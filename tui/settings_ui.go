@@ -59,7 +59,7 @@ func (m *Model) openSettingsPicker() {
 	var items, advanced []pickItem
 	var groups []string
 	for _, l := range m.b.ListSettings() {
-		it := pickItem{label: l.Key, value: l.Key, desc: settingDesc(l)}
+		it := pickItem{label: l.Key, value: l.Key, desc: settingDesc(l), hint: l.Summary}
 		if l.Basic {
 			if l.Key == "profile" {
 				it.desc += " (change with /profile)"
@@ -77,7 +77,7 @@ func (m *Model) openSettingsPicker() {
 		items = append(items, pickItem{label: "advanced", value: advancedSettingsValue,
 			desc: fmt.Sprintf("%d more: %s", len(advanced), strings.Join(groups, " · "))})
 	}
-	m.openHintPicker("settings", append(items, advanced...), m.onSettingKey)
+	m.openPicker("settings", append(items, advanced...), m.onSettingKey)
 }
 
 // openAdvancedSettingsPicker lists every non-basic setting, grouped.
@@ -85,17 +85,14 @@ func (m *Model) openAdvancedSettingsPicker() {
 	var items []pickItem
 	for _, l := range m.b.ListSettings() {
 		if !l.Basic {
-			items = append(items, pickItem{label: l.Key, value: l.Key, desc: l.Group + " · " + settingDesc(l)})
+			items = append(items, pickItem{label: l.Key, value: l.Key, desc: l.Group + " · " + settingDesc(l), hint: l.Summary})
 		}
 	}
-	m.openHintPicker("settings · advanced", items, m.onSettingKey)
+	m.openPicker("settings · advanced", items, m.onSettingKey)
 }
 
 func settingDesc(l SettingLine) string {
 	desc := fmt.Sprintf("%s (%s)", l.Value, l.Source)
-	if l.Summary != "" {
-		desc += " · " + l.Summary
-	}
 	if len(l.Options) > 0 {
 		desc += " · " + strings.Join(l.Options, "|")
 	}
