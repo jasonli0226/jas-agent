@@ -34,7 +34,7 @@ func TestCLI_ConfigListShowsSources(t *testing.T) {
 	env := []string{"JAS_HOME=" + home, "JAS_APPROVE=shell"}
 	_, _, code := runJas(t, env, "config", "set", "model", "x")
 	assert.Eq(t, code, 0)
-	out, _, code := runJas(t, env, "config", "list")
+	out, _, code := runJas(t, env, "config", "list", "--all")
 	assert.Eq(t, code, 0)
 	assert.Contains(t, out, "approve  shell  (env JAS_APPROVE)")
 	assert.Contains(t, out, "model  x  (global config)")
@@ -348,7 +348,7 @@ func TestCLI_ConfigScopes(t *testing.T) {
 	assert.Eq(t, strings.TrimSpace(out), "shell")
 	_, _, code = runJasIn(t, repo, env, "config", "unset", "--local", "max_turns")
 	assert.Eq(t, code, 0)
-	out, _, code = runJasIn(t, repo, env, "config", "list")
+	out, _, code = runJasIn(t, repo, env, "config", "list", "--all")
 	assert.Eq(t, code, 0)
 	assert.Contains(t, out, "max_turns  50  (default)")
 	// Local overrides project.
