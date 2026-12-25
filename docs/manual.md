@@ -1012,7 +1012,7 @@ or `--local` shows the file as written. See also [Approvals](#approvals) and
 | `compact_reserve_tokens` | 16384 | compact when the prompt passes the effective window minus this (never below half of it) |
 | `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting |
 
-#### Guard
+#### Guard settings
 
 The guard checks fetched pages for prompt injection; see [Guard](#guard).
 

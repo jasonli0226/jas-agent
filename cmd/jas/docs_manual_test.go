@@ -277,6 +277,11 @@ func TestManualSkill_ConfigRecipes(t *testing.T) {
 		if !ok {
 			t.Errorf("recipe runs %q; use jas config or jas auth add", m[1])
 		}
+		// Without --env, jas auth add prompts for the literal key: an agent
+		// would hang on stdin or pull the secret through its own context.
+		if strings.HasPrefix(m[1], "jas auth add") && !strings.Contains(m[1], "--env") {
+			t.Errorf("recipe %q stores a literal key; use jas auth add <provider> --env NAME", m[1])
+		}
 	}
 	if n < 5 {
 		t.Errorf("found only %d recipe commands", n)
@@ -288,7 +293,7 @@ func TestManualSkill_ConfigRecipes(t *testing.T) {
 var basicSettingKeys = []string{"provider", "model", "approve", "sandbox", "web_tools", "reasoning_effort", "profile"}
 
 // settingGroups are the manual's group headings under "All settings", in order.
-var settingGroups = []string{"Model & provider", "Safety", "Tools & web", "Chat & memory", "Limits", "Context & compaction", "Guard"}
+var settingGroups = []string{"Model & provider", "Safety", "Tools & web", "Chat & memory", "Limits", "Context & compaction", "Guard settings"}
 
 var settingRowRE = regexp.MustCompile("(?m)^\\| `([\\w.<>]+)` \\|")
 
@@ -360,6 +365,15 @@ func TestManual_SettingsTiers(t *testing.T) {
 	}
 	for k := range counts {
 		t.Errorf("All settings lists unknown key %q", k)
+	}
+
+	// A group heading that repeats another heading's text takes its anchor:
+	// "#### Guard" before "## Guard" would move #guard to the settings table.
+	manual := readFile(t, manualPath)
+	for _, g := range settingGroups {
+		if n := len(regexp.MustCompile(`(?m)^#+ ` + regexp.QuoteMeta(g) + `$`).FindAllString(manual, -1)); n != 1 {
+			t.Errorf("heading %q appears %d times in docs/manual.md; group headings must be unique", g, n)
+		}
 	}
 
 	last := -1

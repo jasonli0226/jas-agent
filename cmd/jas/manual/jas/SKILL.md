@@ -132,7 +132,7 @@ Rules: change settings with `jas config set` and keys with
 or `sandbox` unless the user asked; use `--local` for a setting tied to one
 repository and the global default for personal ones.
 
-- use OpenRouter: `jas auth add openrouter`, then `jas config set provider openrouter`
+- use OpenRouter: `jas auth add openrouter --env OPENROUTER_API_KEY` (the user exports the key; to store it instead, the user runs auth add without `--env` in their own terminal), then `jas config set provider openrouter`
 - pick a model: `jas config set model <id>`
 - ask before shell commands: `jas config set approve shell`
 - confine shell commands: `jas config set sandbox auto`
