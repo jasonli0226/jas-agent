@@ -94,7 +94,7 @@ type job struct {
 	sess    *core.Session // a researcher's session; nil for shell
 	cancel  context.CancelFunc
 	done    chan struct{} // closed once the finish event is logged
-	tainted bool          // a researcher that read untrusted content
+	tainted bool          // a researcher that read untrusted content, or a shell job that fetched
 	ending  bool          // StopAll cancelled it: the session, not the user, stopped it
 }
 
@@ -117,6 +117,11 @@ type Manager struct {
 	// task_output is seen mid-turn, so the next prompt clears it as usual.
 	// Set it before the first task starts.
 	Taint func(h core.UntrustedHead, carried bool)
+	// ShellFetchTaints marks a shell job whose command fetches from the
+	// network (tools.ShellFetch) tainted like a researcher's report. The
+	// chat sets it only when the session has a guard; set it before the
+	// first task starts.
+	ShellFetchTaints bool
 
 	mu     sync.Mutex
 	nextID int
@@ -229,6 +234,12 @@ func (m *Manager) StartShell(command string, timeout time.Duration, by string) (
 	if err != nil {
 		return Task{}, err
 	}
+	if m.ShellFetchTaints {
+		_, fetch := tools.ShellFetch(command)
+		m.mu.Lock()
+		j.tainted = fetch
+		m.mu.Unlock()
+	}
 	lf, err := m.openLog(j)
 	if err == nil {
 		err = m.log.Append(core.EvTaskStarted, core.TaskStarted{
@@ -323,7 +334,7 @@ func (m *Manager) run(ctx context.Context, j *job, lf *logFile) {
 		ID: t.ID, Kind: t.Kind, State: string(t.State), ExitCode: t.ExitCode,
 		StopReason: t.StopReason, Outcome: t.Outcome,
 		DurationMS: t.Ended.Sub(t.Started).Milliseconds(), Result: text,
-	}, false, "")
+	}, m.taskTainted(t.ID), text)
 }
 
 // finish holds f's result, then logs task_finished. Held comes first: the
@@ -535,10 +546,10 @@ func (m *Manager) running() int {
 	return n
 }
 
-// researcherTainted reports whether task id is a researcher that read
-// untrusted content; a task from before a resume knows it from its
-// task_finished.
-func (m *Manager) researcherTainted(id int) bool {
+// taskTainted reports whether task id is a researcher that read untrusted
+// content or a shell job that fetched; a task from before a resume knows it
+// from its task_finished.
+func (m *Manager) taskTainted(id int) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	j, ok := m.jobs[id]

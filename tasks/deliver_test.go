@@ -135,7 +135,7 @@ func TestResearch_TaintVisibleBeforeReportFileExists(t *testing.T) {
 			r.Close = func(status string, code int) error {
 				_, statErr := os.Stat(filepath.Join(filepath.Dir(spec.EventsPath), "1.md"))
 				fileAtClose = statErr == nil
-				taintAtClose = m.researcherTainted(1)
+				taintAtClose = m.taskTainted(1)
 				return real(status, code)
 			}
 			return r, nil

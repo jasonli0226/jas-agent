@@ -209,6 +209,7 @@ func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, mod
 		}
 		exec.Taint(h)
 	}
+	tk.ShellFetchTaints = exec.Guard != nil
 	meta := e.sessionMeta(model)
 	meta["provider"], meta["base_url"], meta["api"] = provName, baseURL, b.e.layers.Merged().ProviderAPI(provName)
 	if sc := e.scenarioMeta(); sc != nil {

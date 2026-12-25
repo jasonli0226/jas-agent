@@ -25,8 +25,9 @@ type TaskFinished struct {
 	InTokens   int    `json:"in_tokens,omitempty"`  // a researcher's prompt tokens
 	OutTokens  int    `json:"out_tokens,omitempty"` // a researcher's completion tokens
 	Result     string `json:"result"`               // the text Deliver hands to the agent
-	// Tainted marks a researcher that read untrusted content, so a resume
-	// still taints the session when the report is delivered or read.
+	// Tainted marks a researcher that read untrusted content, or a shell job
+	// whose command fetched from the network in a guarded session, so a
+	// resume still taints the session when the result is delivered or read.
 	Tainted bool `json:"tainted,omitempty"`
 }
 
@@ -41,7 +42,7 @@ const (
 type TaskDelivered struct {
 	ID  int    `json:"task_id"`
 	Via string `json:"via"` // ViaInject | ViaMessage
-	// Tainted marks a researcher's report that read untrusted content: the
+	// Tainted marks a tainted task's result (see TaskFinished.Tainted): the
 	// delivery taints the session, and replay restores that.
 	Tainted bool `json:"tainted,omitempty"`
 }
