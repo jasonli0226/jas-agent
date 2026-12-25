@@ -55,6 +55,7 @@ const usage = `usage:
   jas skill install|remove|list
   jas sessions [--prune]
   jas receipt [verify] [--json|--md] <session-id|latest|path>
+  jas export [--content] <session-id|latest|path>
   jas memory [--path]
   jas bootstrap [--json] [--dry-run] | --check [--json]
   jas sandbox check [--json]
@@ -111,6 +112,8 @@ func dispatch(ctx context.Context, args []string) int {
 		return report(sessionsCmd(args[1:]))
 	case "receipt":
 		return report(receiptCmd(args[1:], os.Stdout))
+	case "export":
+		return report(exportCmd(ctx, args[1:], os.Stdout, os.Stderr))
 	case "dream":
 		return report(dreamCmd(ctx, args[1:]))
 	case "bootstrap":

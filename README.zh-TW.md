@@ -125,6 +125,7 @@ OpenAI、DeepSeek、Groq、vLLM、LM Studio、llama.cpp、Microsoft Foundry 與�
 | `jas run "task"` | 供腳本、CI 和其他代理呼叫的一次性任務（`--json`、`--output-schema`、退出碼） |
 | `jas bootstrap` | 掃描專案並起草 `.jas/scenario.yaml`（可選起草 `AGENTS.md`） |
 | `jas receipt [verify] <id\|latest\|path>` | 彙總工作階段結果、匯出 Markdown 或驗證事件鏈 |
+| `jas export [--content] <id\|latest\|path>` | 將一個工作階段作為 OpenTelemetry 追蹤（trace）傳送，預設不含訊息文字 |
 | `jas config set\|get\|unset\|list\|init` | 管理分層設定 |
 | `jas auth add\|list\|rm\|rotate` | 儲存 API key（`0600`）或 `$ENV_VAR` 參照 |
 | `jas profile list\|use\|new\|show` | 按名組織的技能、`AGENTS.md` 與設定（支援 `extends`） |

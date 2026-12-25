@@ -502,7 +502,6 @@ resume (`jas --continue`, `/resume`); `web_fetch` / `web_search` (§12.1;
   documented for v1 (#1), now a first-class per-task option
 - tool-trace replay & cost simulator (absorbs backlog #11)
 - Jev-classifier tool-risk gate (absorbs #5)
-- OTel export of sessions (telemetry)
 
 ## 7. Benchmarks
 

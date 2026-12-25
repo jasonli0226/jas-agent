@@ -29,6 +29,7 @@ Contents: [Commands](#commands) · [Chat](#chat) · [Settings](#settings) ·
 | `jas skill install\|remove\|list` | install the bundled `jas-run` skill where other agents find it, or a skill pack into a jas profile |
 | `jas sessions [--prune]` | other jas sessions working in this repo |
 | `jas receipt [verify] [--json\|--md] <session-id\|latest\|path>` | one outcome summary of a session's event log, a Markdown transcript of it, or a check of its `parent_id` chain ([`jas receipt`](#jas-receipt)) |
+| `jas export [--content] <session-id\|latest\|path>` | send one session as an OpenTelemetry trace to the endpoint you set ([`jas export`](#jas-export)) |
 | `jas memory [--path]` | memory dirs, index size and note counts; `--path` prints the project memory dir |
 | `jas sandbox check [--json]` | the shell sandbox a session here would get, and the fix for a missing backend ([`jas sandbox check`](#jas-sandbox-check)) |
 | `jas dream [flags]` | consolidate the profile's memory into a reviewed proposal ([Dreams](#dreams)) |
@@ -418,6 +419,58 @@ write, such as CI artifact storage.
 Exit codes: 0 OK; 1 `verify` found a failing problem, or the summary met
 a newer event version or a file with no readable event; 2 usage error or
 log not found.
+
+### `jas export`
+
+`jas export <ref>` sends one session's [event log](#event-log) as a trace to
+an OpenTelemetry endpoint, such as Grafana Cloud or your own collector.
+`<ref>` is the same as for [`jas receipt`](#jas-receipt). Nothing is sent
+unless you run this command: `jas run` and the chat never export.
+
+| variable | meaning |
+|---|---|
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | the base address, for example `http://localhost:4318`; jas adds `/v1/traces`. Required |
+| `OTEL_EXPORTER_OTLP_HEADERS` | optional headers as `name=value,name=value`, with percent-encoded values, for example `Authorization=Basic%20<token>` |
+
+Other `OTEL_*` variables are not read. The request is OTLP over HTTP with a
+JSON body. It is sent once, without retries and without following redirects.
+A failure shows the HTTP status or the number of rejected spans, but not the
+endpoint's own message, because that can repeat a credential.
+
+By default the trace holds the model, provider and tool names, times, token
+counts, statuses, the exit code, the jas version, and session and call ids.
+Prompts, replies, tool arguments, tool output, titles, paths and error text
+are left out. `--content` adds the messages (yours, notes jas added, and the
+model's replies and compaction summaries), tool arguments and tool output,
+and prints a warning on stderr. The log was redacted when it was written and
+the redaction runs again before sending, but it can miss a secret. Thinking,
+diffs, and `!` command and check output are never sent.
+
+| span | one per | time |
+|---|---|---|
+| `invoke_agent jas` | session, the root | first to last event, including the time between a session's opens |
+| `chat <model>` | model reply, also one that jas discarded | from the event before the request to the reply, so retries are included |
+| `chat` | compaction | its start and its model are not logged, so the span has no length and no model |
+| `execute_tool <tool>` | tool call | `tool_started` to `tool_result`; calls that ran in parallel all end with the slowest; a call that never started has no length |
+
+Attributes follow the OpenTelemetry GenAI conventions, plus
+`jas.session.incomplete`, `jas.session.status`, `jas.session.exit_code` and
+`jas.tool.status`. A tool call that did not end `ok`, and a session with a
+non-zero exit code, are marked as errors. When the last open has no
+`session_ended` (jas was killed, or the session is still open),
+`jas.session.incomplete` is `true` and the root ends at the last event. A
+call cut off by a crash is `interrupted` and ends at the last event before
+the crash, also when the session was resumed later.
+
+Trace and span ids derive from the session and event ids, so exporting a
+session again, for example after a resume, sends the same ids. Some backends
+then show the spans twice. Guard usage and background researchers' own model
+calls are not included.
+
+Exit codes: 0 sent; 1 the endpoint could not be reached, refused the trace,
+rejected spans, or answered with a web page or an unreadable reply, or the
+log has a newer event version or no readable event; 2 usage error, no valid
+endpoint or headers, or log not found; 130 interrupted.
 
 ### `jas memory`
 
