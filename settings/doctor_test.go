@@ -225,7 +225,7 @@ func TestDoctor_OllamaNoKeyOK(t *testing.T) {
 func TestDoctor_UnknownWindow(t *testing.T) {
 	f := one(t, resolved(nil, nil, "provider", "ollama", "model", "no-such-model"), "model")
 	assert.Eq(t, f.Level, LevelWarn)
-	assert.Eq(t, f.Fix, "jas config set models.no-such-model.context_window <tokens>")
+	assert.Eq(t, f.Fix, "jas config set models.<id>.context_window <tokens> (id: jas config get model)")
 	g := globalFile("provider", "ollama", "model", "no-such-model")
 	g.File.Models = map[string]ModelOverride{"no-such-model": {ContextWindow: 8000}}
 	fs := Doctor(DoctorInput{Files: []DoctorFile{g}, Trusted: true, Env: envOf(nil), Layers: Layers{Global: g.File}})
@@ -265,4 +265,12 @@ func TestDoctor_ShadowedInvalidDoesNotHideKeyCheck(t *testing.T) {
 	l := localFile("approve", "shell")
 	fs := Doctor(DoctorInput{Files: []DoctorFile{g, l}, Trusted: true, Env: envOf(nil), Layers: Layers{Global: g.File, Local: l.File}})
 	assert.Eq(t, one(t, fs, "provider").File, "auth.json")
+}
+
+// A key pasted as model, in a shape the redactor does not know, must not
+// come back in the window warning.
+func TestDoctor_UnknownWindowHidesModel(t *testing.T) {
+	const pasted = "a1b2c3d4e5f6a7b8c9d0.ZzYyXxWwVvUu"
+	f := one(t, resolved(nil, nil, "provider", "ollama", "model", pasted), "model")
+	assert.NotContains(t, fmt.Sprintf("%+v", f), "ZzYyXx")
 }

@@ -234,8 +234,9 @@ there is one:
   are not trusted yet (their values are still checked), or `sandbox=auto`
   with no backend on this machine.
 
-It reads the stored trust decision without asking and writes nothing; it
-makes no network calls. Messages never print a setting's value, and all
+It reads the stored trust decision without asking, changes no setting and
+no trust decision (like any session, it may create the empty `default`
+profile folder), and makes no network calls. Messages never print a setting's value, and all
 output is redacted. `--json` prints `{"ok": true, "findings": [...]}`, each
 finding with `level`, `key`, `file`, `message` and `fix` (`""` when none).
 Exit 0 when nothing fails, 2 when something does.

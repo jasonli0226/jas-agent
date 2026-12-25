@@ -138,3 +138,19 @@ func TestCLI_ConfigDoctorUsage(t *testing.T) {
 		assert.Eq(t, code, 2)
 	}
 }
+
+func TestCLI_ConfigDoctorHidesProfileName(t *testing.T) {
+	const name = "secretprofile123"
+	home := t.TempDir()
+	writeGlobal(t, home, `{"provider":"ollama","model":"`+settings.CatalogModels()[0]+`","profile":"`+name+`"}`)
+	out, errOut, code := runJas(t, []string{"JAS_HOME=" + home}, "config", "doctor")
+	assert.Eq(t, code, 0)
+	assert.Contains(t, out, "jas profile list")
+	assert.NotContains(t, out+errOut, name)
+
+	out, errOut, code = runJas(t, []string{"JAS_HOME=" + home, "JAS_PROFILE=" + name}, "config", "doctor")
+	assert.Eq(t, code, 2)
+	assert.Contains(t, out, "fail  profile")
+	assert.NotContains(t, out+errOut, name)
+	assert.NotContains(t, out, "(exit 2)")
+}

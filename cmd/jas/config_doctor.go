@@ -46,14 +46,27 @@ func configDoctor(ctx context.Context, home, root, cwd string, asJSON bool, out 
 
 	view, _ := files.ForProject(true)
 	name, src := settings.ResolveProfile(nil, os.Getenv, view)
+	// Profile findings name the source, never the profile: the name is a
+	// setting value. An invalid name is reported by Doctor's own checks.
+	if name != settings.DefaultProfile && settings.ValidProfileName(name) == nil && !profileExists(home, name) {
+		f := settings.Finding{Level: settings.LevelWarn, Key: "profile", File: string(src),
+			Message: "the profile it names does not exist; sessions use default", Fix: "jas profile list"}
+		if src == settings.SourceFlag || src == envProfileSource {
+			f.Level, f.Message = settings.LevelFail, "the profile it names does not exist; sessions refuse to start"
+		}
+		found = append(found, f)
+		name = settings.DefaultProfile
+	}
 	prof, warns, err := loadProfile(home, name, src)
-	for _, w := range warns {
-		found = append(found, settings.Finding{Level: settings.LevelWarn, Key: "profile", Message: w})
+	if len(warns) > 0 {
+		found = append(found, settings.Finding{Level: settings.LevelWarn, Key: "profile",
+			Message: "the active profile's profile.yaml has problems", Fix: "jas profile show --resolved"})
 	}
 	docFiles := []settings.DoctorFile{global}
 	if err != nil {
-		found = append(found, settings.Finding{Level: settings.LevelFail, Key: "profile", Message: err.Error(),
-			Fix: "jas profile list"})
+		found = append(found, settings.Finding{Level: settings.LevelFail, Key: "profile",
+			Message: "the active profile does not load: a missing parent, a loop, a chain over 3, or a bad profile.yaml or config.json",
+			Fix:     "jas profile show --resolved"})
 	} else {
 		parents := prof.parentFiles()
 		for i := len(parents) - 1; i >= 0; i-- {

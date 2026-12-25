@@ -108,7 +108,7 @@ func checkResolved(in DoctorInput) []Finding {
 	if window, known := ContextWindow(run.Model, layers.ContextOverrides()); !known {
 		out = append(out, Finding{Level: LevelWarn, Key: "model", File: string(e["model"].Source),
 			Message: fmt.Sprintf("unknown context window for this model; jas assumes %d tokens", window),
-			Fix:     fmt.Sprintf("jas config set models.%s.context_window <tokens>", run.Model)})
+			Fix:     "jas config set models.<id>.context_window <tokens> (id: jas config get model)"})
 	}
 	return out
 }
