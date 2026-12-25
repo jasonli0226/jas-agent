@@ -227,12 +227,19 @@ A read-only report, one line per finding, with three levels:
 - `info`: a retired key still stored, or a sandbox setting with no backend on this
   machine (`auto` falls back with a notice).
 
-Doctor reads the real trust decision from `trust.json`, unlike `jas config get` and
-`list`, which show the trusted view (`config_cmd.go:58-60`): its job is to say what
-the next session will actually apply. Each finding gives its file and key, and a fix
+Doctor reads the stored trust decision the way `jas memory` does
+(`storedProjectTrust`, cmd/jas/memory_cmd.go:74), unlike `jas config get` and
+`list`, which show the trusted view (`config_cmd.go:58-60`). Trust is recorded
+against a hash of the project's files, so there are two cases. Trusted and
+unchanged: project and local values are checked as applied. Not decided, or the
+files changed since: an `info` line says the project and local files apply only
+once trusted (the next chat asks; `jas run` needs `--trust-project`), and their
+values are still checked so a mistake shows up before the prompt. Each finding gives its file and key, and a fix
 command when there is one. Messages never print a setting's value; validation
 errors that would include one are reworded to name only the key, and all output
-goes through the redactor, as `jas bootstrap --check --json` does. With
+goes through the redactor, as `jas bootstrap --check --json` does. The rewording
+is local to doctor: the shared validation errors that `jas run` and `jas config
+set` print are not changed. With
 `--json`, each finding is an object: `level`, `key`, `file`, `message`, `fix`.
 Exit 0 when there is no `fail`, 2 when there is one (like `jas bootstrap --check`).
 No network calls. `$schema` in a file is not reported as unknown. Doctor reuses the
@@ -277,7 +284,12 @@ Let the agent fetch web pages and search? [y/N]:
   When fast is chosen, `approve` and `sandbox` are not written; only guarded and
   careful write them, to the global file.
 - Web tools: `y` writes `web_tools=true`. Turning web tools on raises the session
-  level to `shell` when `approve` is still the default; the question says so.
+  level to `shell` when `approve` is still the default (`SessionApprove`,
+  settings/config.go:84-88), so fast plus web tools still asks before shell
+  commands. Init keeps that rule (owner choice) and, when web tools are on and
+  `approve` is unset, prints one line after the question:
+  `web tools on: jas asks before shell commands while approve is at its default (untrusted pages). Never ask: jas config set approve never`.
+  Guarded and careful already ask before shell commands, so they get no notice.
 - At the end it runs doctor's checks for the chosen provider and model, prints the
   result, and says how to change anything (`/settings`, `jas config set`).
 - The new questions read stdin the same way as today's questions, so piped answers
@@ -297,7 +309,9 @@ Let the agent fetch web pages and search? [y/N]:
   default shown in docs and `list` becomes `auto`, and `auto` is accepted as a
   value (Claude's call, so "work it out" can also be written explicitly). The
   derivation lives in `cmd/jas/guard.go` (`buildGuard`), which already resolves
-  `guard_model`; `settings` only validates the value. `auto` counts as unset for the
+  `guard_model`; `settings` only validates the value. `buildGuard` is the only
+reader of `Run.GuardAPI` (cmd/jas/guard.go:28), so the chat and `jas run` both get
+the derived value and `auto` never reaches a backend. `auto` counts as unset for the
   "guard_api set without guard_model" check (`settings/config.go:105`), so an
   explicit `auto` without `guard_model` is inert, not an error.
 
