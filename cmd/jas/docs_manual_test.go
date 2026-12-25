@@ -237,6 +237,52 @@ func readFile(t *testing.T, path string) string {
 	return strings.ReplaceAll(string(b), "\r\n", "\n")
 }
 
+// TestManualSkill_ConfigRecipes fails when the skill's Config summary stops
+// naming the basic keys, stops pointing to the full list, or gains a recipe
+// that edits JSON by hand, lowers a safety setting, or runs anything but a
+// config or auth command.
+func TestManualSkill_ConfigRecipes(t *testing.T) {
+	config := section(readFile(t, filepath.Join("manual", "jas", "SKILL.md")), "## Config", "## ")
+	if config == "" {
+		t.Fatal("manual/jas/SKILL.md has no ## Config section")
+	}
+	for _, k := range basicSettingKeys {
+		if !strings.Contains(config, "`"+k+"`") {
+			t.Errorf("Config is missing basic key `%s`", k)
+		}
+	}
+	if !strings.Contains(config, "manual → Settings") {
+		t.Error("Config does not point to manual → Settings")
+	}
+	recipes := section(config, "### Configuring jas for the user", "### ")
+	if recipes == "" {
+		t.Fatal("Config has no ### Configuring jas for the user subsection")
+	}
+	for _, bad := range []string{"approve never", "sandbox off"} {
+		if strings.Contains(recipes, bad) {
+			t.Errorf("recipes lower a safety setting: %q", bad)
+		}
+	}
+	if regexp.MustCompile(`(?i)(edit|write).{0,20}config\.json`).MatchString(recipes) {
+		t.Error("recipes tell the agent to edit config.json by hand")
+	}
+	cmdRE := regexp.MustCompile("`(jas [^`]*)`")
+	n := 0
+	for _, m := range cmdRE.FindAllStringSubmatch(recipes, -1) {
+		n++
+		ok := false
+		for _, p := range []string{"jas config set", "jas config unset", "jas config get", "jas config list", "jas auth add"} {
+			ok = ok || strings.HasPrefix(m[1], p)
+		}
+		if !ok {
+			t.Errorf("recipe runs %q; use jas config or jas auth add", m[1])
+		}
+	}
+	if n < 5 {
+		t.Errorf("found only %d recipe commands", n)
+	}
+}
+
 // basicSettingKeys are the settings a new user needs first; every other key
 // is advanced and documented in one group table.
 var basicSettingKeys = []string{"provider", "model", "approve", "sandbox", "web_tools", "reasoning_effort", "profile"}

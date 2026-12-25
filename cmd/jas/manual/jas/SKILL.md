@@ -94,18 +94,14 @@ show it.
 ## Config
 
 Layers, highest first: flag > `JAS_<KEY>` env > local > project > profile >
-global > default. Keys: `profile`, `provider`, `model`, `base_url`, `approve`,
-`max_turns`, `max_tool_output`, `max_output_tokens`, `reasoning_effort`,
-`prompt_cache` (`auto` | `on` | `off`: cache markers for Claude, or Gemini on OpenRouter), `elide_at`, `context_max_tokens`, `keep_tool_results`, `cached_token_weight`, `cache_write_weight`, `redact_skip_paths`,
-`compact_reserve_tokens`, `compact_keep_tokens`, `compact_model`, `memory`,
-`web_tools`, `search_base_url`, `hints`, `scenario_check`
-(`off` | `turn`: the chat checks after a turn that changed files),
-`auto_continue_tasks` (`ask` | `auto` | `never`: how a finished background
-task's result reaches the agent while the chat is idle — parked `y/N/view`
-prompt (`v` shows the results in your editor first), automatic turn, or held for the next message), per-model
-`models.<name>.context_window` and named endpoints
-`providers.<name>.base_url` and `providers.<name>.api` (`openai-completions`,
-or `anthropic-messages` for the native Anthropic Messages API, experimental). Presets: `openrouter`, `ollama`,
+global > default. Basic keys: `provider`, `model`, `approve`, `sandbox`,
+`web_tools`, `reasoning_effort`, `profile`. Every other key (model and
+provider, safety, tools and web, chat and memory, limits, context and
+compaction, guard) and its default: manual → Settings
+(`references/manual.md`), grouped. Per-model `models.<name>.context_window`
+and named endpoints `providers.<name>.base_url` and `providers.<name>.api`
+(`openai-completions`, or `anthropic-messages` for the native Anthropic
+Messages API, experimental) are listed there too. Presets: `openrouter`, `ollama`,
 `custom`, `openai`, `anthropic`, `deepseek`, `groq`, `cerebras`, `together`,
 `fireworks`, `xai`, `mistral`, `moonshotai`, `kimi-coding`, `zai`, `nvidia`,
 `huggingface`, `minimax`; each reads its vendor's key variable
@@ -128,6 +124,23 @@ one when it differs); a profile may `extends` one parent through
 `profile.yaml` (chain of at most 3; settings child-wins, skills child first,
 `AGENTS.md` merged by `## ` section with a child's same-heading section
 replacing the parent's; see `jas profile show --resolved`).
+
+### Configuring jas for the user
+
+Rules: change settings with `jas config set` and keys with
+`jas auth add --env NAME`, never by hand-editing JSON; never lower `approve`
+or `sandbox` unless the user asked; use `--local` for a setting tied to one
+repository and the global default for personal ones.
+
+- use OpenRouter: `jas auth add openrouter`, then `jas config set provider openrouter`
+- pick a model: `jas config set model <id>`
+- ask before shell commands: `jas config set approve shell`
+- confine shell commands: `jas config set sandbox auto`
+- let the agent search and fetch: `jas config set web_tools true`
+- cap thinking tokens: `jas config set reasoning_effort low`
+- a local model's window: `jas config set models.<id>.context_window <n>`
+- a self-hosted endpoint: `jas config set providers.<name>.base_url <url>`
+- where a value comes from: `jas config get <key>`, `jas config list`
 
 ## Approval and safety
 
