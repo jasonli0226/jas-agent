@@ -294,3 +294,82 @@ func TestSummarize_NoProvenance(t *testing.T) {
 		t.Fatalf("git_dirty = %v, want absent", *s.GitDirty)
 	}
 }
+
+func TestSummarize_ToolTime(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", m{"session_id": "s"}).
+		add("tool_started", m{"call_id": "a", "tool": "shell"}).
+		add("tool_started", m{"call_id": "b", "tool": "read"}).
+		add("tool_result", m{"call_id": "b", "tool": "read", "status": "ok"}).
+		add("tool_result", m{"call_id": "a", "tool": "shell", "status": "error"})
+	s := summarize(t, b)
+	assert.Eq(t, s.ToolTime["shell"], ToolTime{Calls: 1, MS: 3000})
+	assert.Eq(t, s.ToolTime["read"], ToolTime{Calls: 1, MS: 1000})
+}
+
+// A result written on resume for a start from the previous open must not
+// charge the offline gap to the tool.
+func TestSummarize_ToolTimeResumeGap(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", m{"session_id": "s"}).
+		add("tool_started", m{"call_id": "a", "tool": "shell"}).
+		add("session_resumed", m{"session_id": "s"}).
+		add("tool_result", m{"call_id": "a", "tool": "shell", "status": "interrupted"}).
+		add("tool_started", m{"call_id": "c", "tool": "shell"}).
+		add("tool_result", m{"call_id": "c", "tool": "shell", "status": "denied"})
+	s := summarize(t, b)
+	assert.Eq(t, len(s.ToolTime), 0)
+}
+
+func TestSummarize_ToolTimeStartsResetPerOpen(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", m{"session_id": "s"}).
+		add("tool_started", m{"call_id": "a", "tool": "shell"}).
+		add("session_resumed", m{"session_id": "s"}).
+		add("tool_result", m{"call_id": "a", "tool": "shell", "status": "ok"})
+	assert.Eq(t, len(summarize(t, b).ToolTime), 0)
+}
+
+func TestSummarize_ToolTimeRepeatedID(t *testing.T) {
+	b := (&logBuilder{}).
+		add("session_started", m{"session_id": "s"}).
+		add("tool_result", m{"call_id": "x", "tool": "read", "status": "ok"}).
+		add("tool_started", m{"call_id": "x", "tool": "read"}).
+		add("tool_result", m{"call_id": "x", "tool": "read", "status": "ok"}).
+		add("tool_result", m{"call_id": "x", "tool": "read", "status": "ok"})
+	s := summarize(t, b)
+	assert.Eq(t, s.ToolTime["read"], ToolTime{Calls: 1, MS: 1000})
+}
+
+func TestSummarize_ToolTimeBadTS(t *testing.T) {
+	b := (&logBuilder{}).add("session_started", m{"session_id": "s"}).
+		add("tool_started", m{"call_id": "a", "tool": "shell", "ts": "garbage"}).
+		add("tool_result", m{"call_id": "a", "tool": "shell", "status": "ok"})
+	assert.Eq(t, len(summarize(t, b).ToolTime), 0)
+}
+
+func TestSummarize_ToolTimeNegative(t *testing.T) {
+	b := (&logBuilder{}).add("session_started", m{"session_id": "s"}).
+		add("tool_started", m{"call_id": "a", "tool": "shell", "ts": "2026-12-21T11:00:00Z"}).
+		add("tool_result", m{"call_id": "a", "tool": "shell", "status": "ok"})
+	assert.Eq(t, len(summarize(t, b).ToolTime), 0)
+}
+
+func TestSummarize_TrimCounts(t *testing.T) {
+	b := (&logBuilder{}).add("session_started", nil).
+		add("elided", m{"count": 4}).add("elided", m{"count": 2}).add("compaction", m{"summary": "x"})
+	s := summarize(t, b)
+	assert.Eq(t, s.Elided, 2)
+	assert.Eq(t, s.Compactions, 1)
+}
+
+func TestSummarize_ToolTimeJSONEmpty(t *testing.T) {
+	raw, _ := json.Marshal(summarize(t, (&logBuilder{}).add("session_started", nil)))
+	assert.Contains(t, string(raw), `"tool_time":{}`)
+}
+
+func TestFormatMS(t *testing.T) {
+	for ms, want := range map[int64]string{0: "0.0s", 400: "0.4s", 59_949: "59.9s", 60_000: "1m0s", 552_000: "9m12s", 3_723_400: "1h2m3s"} {
+		assert.Eq(t, FormatMS(ms), want)
+	}
+}

@@ -3,6 +3,7 @@ package receipt
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 
@@ -13,36 +14,47 @@ import (
 // replacement for it. Counts and tokens cover every open; the outcome fields
 // (with the output checks and structured output) come from the last open only.
 type Summary struct {
-	SessionID        string          `json:"session_id,omitempty"`
-	Path             string          `json:"path,omitempty"`
-	Opens            int             `json:"opens"`
-	Ended            bool            `json:"ended"`
-	Status           string          `json:"status,omitempty"`
-	ExitCode         *int            `json:"exit_code,omitempty"`
-	Reason           string          `json:"reason,omitempty"`
-	Turns            int             `json:"turns"`
-	PromptTokens     int             `json:"prompt_tokens"`
-	CompletionTokens int             `json:"completion_tokens"`
-	CachedTokens     int             `json:"cached_tokens"`
-	CacheWriteTokens int             `json:"cache_write_tokens,omitempty"`
-	ReasoningTokens  int             `json:"reasoning_tokens,omitempty"`
-	StartedAt        string          `json:"started_at,omitempty"`
-	EndedAt          string          `json:"ended_at,omitempty"`
-	DurationMS       int64           `json:"duration_ms"`
-	ToolCalls        int             `json:"tool_calls"`
-	ToolResults      map[string]int  `json:"tool_results"`
-	Approvals        Approvals       `json:"approvals"`
-	ProtectDenied    int             `json:"protect_denied"`
-	Checks           []Check         `json:"checks"`
-	ScenarioHash     string          `json:"scenario_hash,omitempty"`
-	ProfileHash      string          `json:"profile_hash,omitempty"`
-	JasVersion       string          `json:"jas_version,omitempty"`
-	GitHead          string          `json:"git_head,omitempty"`
-	GitDirty         *bool           `json:"git_dirty,omitempty"`
-	FinalMessage     string          `json:"final_message,omitempty"`
-	StructuredOutput json.RawMessage `json:"structured_output,omitempty"`
-	OutputChecks     []OutputCheck   `json:"output_checks,omitempty"`
-	UnreadableLines  int             `json:"unreadable_lines"`
+	SessionID        string              `json:"session_id,omitempty"`
+	Path             string              `json:"path,omitempty"`
+	Opens            int                 `json:"opens"`
+	Ended            bool                `json:"ended"`
+	Status           string              `json:"status,omitempty"`
+	ExitCode         *int                `json:"exit_code,omitempty"`
+	Reason           string              `json:"reason,omitempty"`
+	Turns            int                 `json:"turns"`
+	PromptTokens     int                 `json:"prompt_tokens"`
+	CompletionTokens int                 `json:"completion_tokens"`
+	CachedTokens     int                 `json:"cached_tokens"`
+	CacheWriteTokens int                 `json:"cache_write_tokens,omitempty"`
+	ReasoningTokens  int                 `json:"reasoning_tokens,omitempty"`
+	StartedAt        string              `json:"started_at,omitempty"`
+	EndedAt          string              `json:"ended_at,omitempty"`
+	DurationMS       int64               `json:"duration_ms"`
+	ToolCalls        int                 `json:"tool_calls"`
+	ToolResults      map[string]int      `json:"tool_results"`
+	ToolTime         map[string]ToolTime `json:"tool_time"`
+	Elided           int                 `json:"elided"`
+	Compactions      int                 `json:"compactions"`
+	Approvals        Approvals           `json:"approvals"`
+	ProtectDenied    int                 `json:"protect_denied"`
+	Checks           []Check             `json:"checks"`
+	ScenarioHash     string              `json:"scenario_hash,omitempty"`
+	ProfileHash      string              `json:"profile_hash,omitempty"`
+	JasVersion       string              `json:"jas_version,omitempty"`
+	GitHead          string              `json:"git_head,omitempty"`
+	GitDirty         *bool               `json:"git_dirty,omitempty"`
+	FinalMessage     string              `json:"final_message,omitempty"`
+	StructuredOutput json.RawMessage     `json:"structured_output,omitempty"`
+	OutputChecks     []OutputCheck       `json:"output_checks,omitempty"`
+	UnreadableLines  int                 `json:"unreadable_lines"`
+}
+
+// ToolTime is the time one tool spent across its timed calls. Concurrent
+// calls each count their own time, so the sum over tools can exceed the
+// session's duration.
+type ToolTime struct {
+	Calls int   `json:"calls"`
+	MS    int64 `json:"ms"`
 }
 
 // Approvals counts approval events by decision.
@@ -96,15 +108,18 @@ type payload struct {
 	Scenario    *struct {
 		Hash string `json:"hash"`
 	} `json:"scenario"`
-	Status   string `json:"status"`
-	ExitCode *int   `json:"exit_code"`
-	Reason   string `json:"reason"`
-	Decision string `json:"decision"`
-	Final    bool   `json:"final"`
-	Text     string `json:"text"`
-	Round    int    `json:"round"`
-	Cmd      string `json:"cmd"`
-	TimedOut bool   `json:"timed_out"`
+	Status   string          `json:"status"`
+	ExitCode *int            `json:"exit_code"`
+	Reason   string          `json:"reason"`
+	Decision string          `json:"decision"`
+	Final    bool            `json:"final"`
+	Text     string          `json:"text"`
+	Round    int             `json:"round"`
+	Cmd      string          `json:"cmd"`
+	TimedOut bool            `json:"timed_out"`
+	CallID   string          `json:"call_id"`
+	Tool     string          `json:"tool"`
+	Args     json.RawMessage `json:"args"`
 
 	Valid            *bool             `json:"valid"`
 	StructuredOutput json.RawMessage   `json:"structured_output"`
@@ -136,8 +151,9 @@ var ErrNoEvents = errors.New("no readable event")
 // error, an event from a newer schema version, or a file with no readable
 // event.
 func Summarize(r io.Reader) (Summary, error) {
-	s := Summary{ToolResults: map[string]int{}, Checks: []Check{}}
+	s := Summary{ToolResults: map[string]int{}, ToolTime: map[string]ToolTime{}, Checks: []Check{}}
 	var sum tokens
+	var calls callTimer
 	var cur open
 	var verr error
 	events := 0
@@ -157,6 +173,7 @@ func Summarize(r io.Reader) (Summary, error) {
 		case core.EvSessionStarted, core.EvSessionResumed:
 			sum.add(cur.totals())
 			cur = open{}
+			calls.reset()
 			s.OutputChecks, s.StructuredOutput = nil, nil
 			s.Opens++
 			if p.SessionID != "" {
@@ -173,8 +190,17 @@ func Summarize(r io.Reader) (Summary, error) {
 			cur.turns += p.Turns
 		case core.EvToolStarted:
 			s.ToolCalls++
+			calls.start(p.CallID, h.TS, p.Args)
 		case core.EvToolResult:
 			s.ToolResults[p.Status]++
+			if _, ms, ok := calls.finish(p.CallID, h.TS, p.Status); ok {
+				t := s.ToolTime[p.Tool]
+				s.ToolTime[p.Tool] = ToolTime{Calls: t.Calls + 1, MS: t.MS + ms}
+			}
+		case core.EvElided:
+			s.Elided++
+		case core.EvCompaction:
+			s.Compactions++
 		case core.EvApproval:
 			s.Approvals.count(p.Decision)
 		case core.EvProtectDenied:
@@ -256,10 +282,69 @@ func derefInt(p *int) int {
 }
 
 func durationMS(from, to string) int64 {
-	a, err1 := time.Parse(time.RFC3339Nano, from)
-	b, err2 := time.Parse(time.RFC3339Nano, to)
-	if err1 != nil || err2 != nil {
+	a, ok1 := parseTS(from)
+	b, ok2 := parseTS(to)
+	if !ok1 || !ok2 {
 		return 0
 	}
 	return b.Sub(a).Milliseconds()
+}
+
+func parseTS(ts string) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339Nano, ts)
+	return t, err == nil
+}
+
+// FormatMS renders a duration for people: tenths of a second under a
+// minute, whole seconds above.
+func FormatMS(ms int64) string {
+	if ms < 60_000 {
+		return fmt.Sprintf("%.1fs", float64(ms)/1000)
+	}
+	return (time.Duration(ms) * time.Millisecond).Round(time.Second).String()
+}
+
+// untimed statuses are results whose start, if any, does not bound the
+// call: resume writes interrupted and not_run results for starts from an
+// earlier open, and the offline gap would swamp the real time.
+var untimed = map[string]bool{"interrupted": true, "not_run": true, "denied": true, "cancelled": true}
+
+type callStart struct {
+	at   time.Time
+	ok   bool
+	args json.RawMessage
+}
+
+// callTimer pairs each tool_result with the latest unmatched tool_started of
+// the same call_id. Ids can repeat across turns, and a crafted log can repeat
+// them freely, so pending starts are kept per id and dropped at every open.
+type callTimer struct {
+	pending map[string][]callStart
+}
+
+func (c *callTimer) reset() { c.pending = nil }
+
+func (c *callTimer) start(id, ts string, args json.RawMessage) {
+	if c.pending == nil {
+		c.pending = map[string][]callStart{}
+	}
+	at, ok := parseTS(ts)
+	c.pending[id] = append(c.pending[id], callStart{at: at, ok: ok, args: args})
+}
+
+// finish pops the result's start, if any, and reports the call's duration
+// when it can be trusted.
+func (c *callTimer) finish(id, ts, status string) (start *callStart, ms int64, timed bool) {
+	starts := c.pending[id]
+	if len(starts) == 0 {
+		return nil, 0, false
+	}
+	st := starts[len(starts)-1]
+	c.pending[id] = starts[:len(starts)-1]
+	end, ok := parseTS(ts)
+	if !st.ok || !ok || untimed[status] {
+		return &st, 0, false
+	}
+	d := end.Sub(st.at).Milliseconds()
+	return &st, d, d >= 0
 }
