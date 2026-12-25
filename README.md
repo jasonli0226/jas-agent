@@ -76,7 +76,7 @@ make build            # -> ./bin/jas
 
 ### Interactive setup + chat
 
-Run `jas` in any project directory. On first run, it walks you through picking a provider, storing your API key without echo, and choosing a default model—then opens inline chat:
+Run `jas` in any project directory. On first run, it walks you through picking a provider, storing your API key without echo, choosing a default model, and how careful jas should be (and whether it may use the web)—then checks the setup and opens inline chat:
 
 ```sh
 jas
