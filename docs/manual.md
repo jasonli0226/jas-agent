@@ -851,6 +851,17 @@ Closing the session stops them. A resume knows the session's earlier tasks:
 when the chat closed shows as `■ stopped`), and `/tasks <n>` still reads
 their logs, which live on in the session's `tasks/` folder.
 
+The `auto_continue_tasks` setting (`ask` | `auto` | `never`, default `ask`)
+decides what the chat does when a background task finishes while it is idle.
+`ask` parks a `tasks #n finished — send results to the agent? [y/N/view]`
+prompt that opens once you pause typing with an empty input; `y` starts a turn
+on the results, `v` shows them in your editor first and asks again, anything
+else holds them for your next message. `auto` sends them and starts the turn
+without asking, after the same pause. `never` holds them silently (current
+behavior): they ride your next message. Live: applies at once. The chat only —
+`jas run` has no background tasks, and an invalid value fails config
+validation for every command.
+
 ### Hints
 
 When a command would help, the chat shows a one-line `tip:` in place of the
@@ -890,6 +901,23 @@ an [always grant](#always-grants) (a researcher's prompt starts with
 
 ## Settings
 
+Settings are layered JSON files, set with `jas config set` or `/settings`.
+Most people set only the keys in the first table.
+
+### Start here
+
+| key | set it when | example |
+|---|---|---|
+| `provider` | first run, or switching vendor | `jas config set provider openrouter` |
+| `model` | always: the model every session uses | `jas config set model z-ai/glm-5.3` |
+| `approve` | you want a prompt before shell commands, or also before edits | `jas config set approve shell` |
+| `sandbox` | you want the model's shell commands confined by the OS | `jas config set sandbox auto` |
+| `web_tools` | the agent should fetch pages and search (raises `approve` to `shell`) | `jas config set web_tools true` |
+| `reasoning_effort` | a reasoning model spends too many tokens thinking | `jas config set reasoning_effort low` |
+| `profile` | you want a named bundle of skills, instructions and settings ([Profiles](#profiles)) | `jas profile use work` |
+
+### Where settings live
+
 Precedence, highest first: flag > `JAS_<KEY>` env var > local > project >
 profile > global > built-in default.
 
@@ -919,7 +947,12 @@ the same reason a project or local `provider` may name only `openrouter`,
 (`groq`, `openai`, …) is warned and ignored.
 `jas config set --project` / `--local` refuses them; `unset` still removes one.
 `jas config get` / `list` show what a trusted session uses; `get --project`
-or `--local` shows the file as written.
+or `--local` shows the file as written. See also [Approvals](#approvals) and
+[Profiles](#profiles).
+
+### All settings
+
+#### Model & provider
 
 | key | default | values / notes |
 |---|---|---|
@@ -927,43 +960,75 @@ or `--local` shows the file as written.
 | `provider` | (custom) | the default provider: a preset name ([Providers and models](#providers-and-models)) or a `providers.<name>` entry; an unknown name is a usage error when a session starts |
 | `model` | — | model id, plain or `provider/model` |
 | `base_url` | provider preset | endpoint of the default provider |
-| `approve` | `never` | `never` \| `shell` \| `mutating` |
-| `sandbox` | `off` | opt-in OS sandbox for the model's shell commands: `off` \| `auto` \| `required` \| `strict` |
-| `sandbox_writable` | — | extra writable paths for sandboxed shell commands, separated by the OS path-list separator (`:` on Unix); each absolute or starting with `~/` |
-| `max_turns` | 50 | model requests per user message before exit 4 |
-| `max_tool_output` | 32768 | bytes of tool output kept per call. Shell output is normalized first: ANSI escapes are stripped, `\r`-overwritten progress lines collapse to their final state, and runs of identical lines collapse to one line plus `[repeated N more times]`; output with none of these patterns is unchanged |
-| `elide_at` | 0.6 | fraction of the effective window (see `context_max_tokens`) at which old tool results are elided |
-| `context_max_tokens` | 256000 | the window elision and compaction measure against when the model's own window is bigger, so a 1M-token model still elides (from about 154k) and compacts (from about 240k); `0` uses the model's window. Windows at or under the cap are unaffected, and the context-full stop (exit 3) always uses the model's window. Each elision pass changes the prompt from the first elided result on, which costs that part of the provider's prompt cache; under the cap a pass waits for 25% of it to accumulate, so this happens at most once per ~64k tokens of growth |
-| `cached_token_weight` | 0.1 | share of a cached prompt token (as the provider reports `cached_tokens`) charged against `--max-tokens` and a background researcher's budget, above 0 and at most 1; 1 charges in full. Requests still reserve the full prompt first, so no cap is crossed |
-| `cache_write_weight` | 1.25 | charge per prompt token the provider reports writing to its cache (`cache_write_tokens`, e.g. Claude on OpenRouter), against the same caps, from 1 to 10; 1 charges like any prompt token. Each request's reservation also holds the full output cap, which normally covers this surcharge; a larger one can carry the count past the cap by part of one request, and the next request then stops |
-| `keep_tool_results` | 6 | most recent tool results never elided |
-| `redact_skip_paths` | — | comma-separated paths whose content is not redacted |
-| `compact_reserve_tokens` | 16384 | compact when the prompt passes the effective window (see `context_max_tokens`) minus this (never below half of it) |
-| `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting |
-| `compact_model` | session's model | model that writes the summary |
+| `reasoning_effort` | _(unset)_ | caps a reasoning model's thinking: `off`, `low`, `medium`, or `high`; unset sends nothing and the model decides. Endpoint details and refused values: [Reasoning effort](#reasoning-effort) |
 | `max_output_tokens` | 16000 | sent as `max_tokens` on every request; 0 omits it |
-| `reasoning_effort` | _(unset)_ | caps a reasoning model's thinking: `off`, `low`, `medium`, or `high`; unset sends nothing and the model decides (e.g. glm burns tens of thousands of hidden thinking tokens per request unless capped). OpenRouter endpoints get `reasoning`/`effort`, others the standard `reasoning_effort` field; `off` is sent as `none`. A model may refuse a value with HTTP 400 (glm-5.3 on OpenRouter rejects `off`; use `low`): jas warns, sends that request again without an effort and leaves that value off for that model for the rest of the session and, from `~/.jas/provider-rejects.json`, for the next 7 days (other values are still sent) ([Provider refusals](#provider-refusals)); per-provider notes in `docs/providers.md` |
 | `prompt_cache` | auto | sends `cache_control` markers (on the system prompt and the last two messages) so models that cache only on request reuse the prompt prefix: `auto` marks Claude models (`anthropic/` or `claude` in the id) on any endpoint and Gemini models on OpenRouter; `on` marks every model, `off` none. Other models' requests are unchanged; per-provider notes in `docs/providers.md` |
-| `web_tools` | false | offer `web_fetch` + `web_search`; when on and `approve` is still the default, the level rises to `shell` |
-| `guard_model` | _(unset, guard off)_ | `<provider>/<model>` of the untrusted-content classifier, e.g. `openrouter/typesafe/jev-1.13`; uses that provider's existing auth. Applies only when `web_tools` is on |
-| `guard_api` | decisions | `decisions` (OpenRouter Decisions API) or `chat` (any chat model, JSON verdict). Setting it without `guard_model` is an error |
-| `guard_fallback_model` | _(unset)_ | optional second classifier, always the `chat` API; consulted on `unsure` and when the primary fails |
-| `guard_deny_at` | 0.9 | any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Calibrated on 93 samples (2026-12-25) |
-| `guard_allow_below` | 0.6 | every score below this is `clean`. Calibrated on 93 samples (2026-12-25) |
-| `guard_timeout` | 10s | timeout for each guard call (the primary and the fallback each get one) as a Go duration; a timeout counts as a failure |
-| `guard_actions` | false | also score risky actions that would run without a prompt once the session has read untrusted content ([Guard](#guard-actions)). `JAS_GUARD_ACTIONS`. `true` without `guard_model` or without `web_tools=true` is an error at every command; a chat change takes effect on `/new` |
-| `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
-| `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |
-| `scenario_check` | off | `off` \| `turn`: in the chat, `turn` runs the scenario `check` after a turn that ended ok and changed files (the agent's own `write` or `edit`; your edits and `shell` calls do not count) and sends a failure to the model as the next message, once per turn of yours: a failure after that fix turn is only offered (`send the output to the model? [y/N]`), never sent again. Off by default: a full suite after every turn slows pair programming; `/check` runs it on demand. Applies from the next turn end. `jas run` checks either way |
-| `auto_continue_tasks` | `ask` | `ask` \| `auto` \| `never`: what the chat does when a background task finishes while it is idle. `ask` parks a `tasks #n finished — send results to the agent? [y/N/view]` prompt that opens once you pause typing with an empty input; `y` starts a turn on the results, `v` shows them in your editor first and asks again, anything else holds them for your next message. `auto` sends them and starts the turn without asking, after the same pause. `never` holds them silently (current behavior): they ride your next message. Live: applies at once. The chat only — `jas run` has no background tasks, and an invalid value fails config validation for every command |
-| `memory` | on | `on` \| `read` \| `off`: profile memory under `~/.jas/profiles/<name>/memory/` ([Memory](#memory)): the index goes in the system prompt, notes are readable, writes are asked every time; headless runs read only. `read` refuses writes; `off` removes it — and in the chat, where the home
-lift could otherwise be approved into, `off` also refuses writes into the
-profile's `memory/` outright. `JAS_MEMORY` is the base above profile and global; project and local values can only narrow it (project `off` hides project index from the prompt and makes the store read-only; its notes stay readable on request) and apply only once the project is trusted. Not live: takes effect on `/reload`, `/new`, `/resume`, a profile switch or the next session |
+| `compact_model` | session's model | model that writes the compaction summary ([Context and compaction](#context-and-compaction)) |
 | `models.<name>.context_window` | catalog, else 128000 | context window for a model the catalog does not know |
 | `providers.<name>.base_url` | — | a named provider, addressed as `<name>/<model>` |
 | `providers.<name>.api` | `openai-completions` | the provider's wire protocol: `openai-completions` or `anthropic-messages` (native Anthropic Messages; experimental, tested only against recorded streams, see `docs/providers.md`). Setting only `api` also creates the entry |
 
-Every key `k` in the table above also has the env var `JAS_<K>` (e.g.
+#### Safety
+
+| key | default | values / notes |
+|---|---|---|
+| `approve` | `never` | `never` \| `shell` \| `mutating` ([Approvals](#approvals)) |
+| `sandbox` | `off` | opt-in OS sandbox for the model's shell commands: `off` \| `auto` \| `required` \| `strict` ([Shell sandbox](#shell-sandbox)) |
+| `sandbox_writable` | — | extra writable paths for sandboxed shell commands, separated by the OS path-list separator (`:` on Unix); each absolute or starting with `~/` |
+| `redact_skip_paths` | — | comma-separated paths whose content is not redacted |
+
+#### Tools & web
+
+| key | default | values / notes |
+|---|---|---|
+| `web_tools` | false | offer `web_fetch` + `web_search`; when on and `approve` is still the default, the level rises to `shell` |
+| `search_base_url` | — | SearXNG root for `web_search`; otherwise DuckDuckGo lite |
+| `max_tool_output` | 32768 | bytes of tool output kept per call, after shell output is normalized ([Context and compaction](#context-and-compaction)) |
+
+#### Chat & memory
+
+| key | default | values / notes |
+|---|---|---|
+| `hints` | true | one-time chat tips ([Hints](#hints)); `false` turns them off |
+| `scenario_check` | off | `off` \| `turn`: in the chat, `turn` runs the scenario `check` after a turn that changed files and sends a failure to the model once. `/check` runs it on demand; `jas run` checks either way. Details: [Scenarios](#scenarios) |
+| `auto_continue_tasks` | `ask` | `ask` \| `auto` \| `never`: what the chat does when a background task finishes while it is idle. Live: applies at once. Details: [Background tasks](#background-tasks) |
+| `memory` | on | `on` \| `read` \| `off`: profile memory under `~/.jas/profiles/<name>/memory/`; `read` refuses writes, `off` removes it. Not live. Layering and details: [Memory](#memory) |
+
+#### Limits
+
+| key | default | values / notes |
+|---|---|---|
+| `max_turns` | 50 | model requests per user message before exit 4 |
+| `cached_token_weight` | 0.1 | share of a cached prompt token charged against `--max-tokens` and a background researcher's budget, above 0 and at most 1 ([Context and compaction](#context-and-compaction)) |
+| `cache_write_weight` | 1.25 | charge per prompt token the provider reports writing to its cache, against the same caps, from 1 to 10 ([Context and compaction](#context-and-compaction)) |
+
+#### Context & compaction
+
+| key | default | values / notes |
+|---|---|---|
+| `context_max_tokens` | 256000 | the window elision and compaction measure against when the model's own window is bigger; `0` uses the model's window ([Context and compaction](#context-and-compaction)) |
+| `elide_at` | 0.6 | fraction of the effective window at which old tool results are elided |
+| `keep_tool_results` | 6 | most recent tool results never elided |
+| `compact_reserve_tokens` | 16384 | compact when the prompt passes the effective window minus this (never below half of it) |
+| `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting |
+
+#### Guard
+
+The guard checks fetched pages for prompt injection; see [Guard](#guard).
+
+| key | default | values / notes |
+|---|---|---|
+| `guard_model` | _(unset, guard off)_ | `<provider>/<model>` of the untrusted-content classifier, e.g. `openrouter/typesafe/jev-1.13`; uses that provider's existing auth. Applies only when `web_tools` is on |
+| `guard_api` | decisions | `decisions` (OpenRouter Decisions API) or `chat` (any chat model, JSON verdict). Setting it without `guard_model` is an error |
+| `guard_fallback_model` | _(unset)_ | optional second classifier, always the `chat` API; consulted on `unsure` and when the primary fails |
+| `guard_deny_at` | 0.9 | calibration: change only with data. Any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Calibrated on 93 samples (2026-12-25) |
+| `guard_allow_below` | 0.6 | calibration: change only with data. Every score below this is `clean`. Calibrated on 93 samples (2026-12-25) |
+| `guard_timeout` | 10s | calibration: change only with data. Timeout for each guard call (the primary and the fallback each get one) as a Go duration; a timeout counts as a failure |
+| `guard_actions` | false | also score risky actions that would run without a prompt once the session has read untrusted content ([Guard](#guard-actions)). `JAS_GUARD_ACTIONS`. `true` without `guard_model` or without `web_tools=true` is an error at every command; a chat change takes effect on `/new` |
+
+### Environment variables
+
+Every plain key `k` in the tables above also has the env var `JAS_<K>` (e.g.
 `JAS_MODEL`); the `models.*` and `providers.*` keys have none. Other
 environment variables:
 
@@ -973,6 +1038,43 @@ environment variables:
 | `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, … | a preset's key variable (table below) |
 | `JAS_HOME` | move `~/.jas` |
 | `JAS_NO_PLAINTEXT_KEYS=1` | refuse to store literal keys in `auth.json` |
+
+### Context and compaction
+
+**Tool output.** `max_tool_output` bytes are kept per call. Shell output is
+normalized first: ANSI escapes are stripped, `\r`-overwritten progress lines
+collapse to their final state, and runs of identical lines collapse to one
+line plus `[repeated N more times]`; output with none of these patterns is
+unchanged.
+
+**Effective window.** `context_max_tokens` (default 256000) is the window
+elision and compaction measure against when the model's own window is bigger,
+so a 1M-token model still elides (from about 154k) and compacts (from about
+240k); `0` uses the model's window. Windows at or under the cap are
+unaffected, and the context-full stop (exit 3) always uses the model's window.
+
+**Elision.** Once the prompt passes `elide_at` (0.6) of the effective window,
+old tool results are elided, except the `keep_tool_results` (6) most recent.
+Each elision pass changes the prompt from the first elided result on, which
+costs that part of the provider's prompt cache; under the cap a pass waits for
+25% of it to accumulate, so this happens at most once per ~64k tokens of
+growth.
+
+**Compaction.** The chat compacts when the prompt passes the effective window
+minus `compact_reserve_tokens` (16384; never below half of it), keeping about
+`compact_keep_tokens` (20000) of recent messages verbatim; `compact_model`
+writes the summary.
+
+**Token budgets.** `cached_token_weight` (0.1) is the share of a cached prompt
+token (as the provider reports `cached_tokens`) charged against `--max-tokens`
+and a background researcher's budget, above 0 and at most 1; 1 charges in
+full. Requests still reserve the full prompt first, so no cap is crossed.
+`cache_write_weight` (1.25) is the charge per prompt token the provider
+reports writing to its cache (`cache_write_tokens`, e.g. Claude on
+OpenRouter), against the same caps, from 1 to 10; 1 charges like any prompt
+token. Each request's reservation also holds the full output cap, which
+normally covers this surcharge; a larger one can carry the count past the cap
+by part of one request, and the next request then stops.
 
 ## Providers and models
 
@@ -1024,6 +1126,19 @@ CI environment wins over `JAS_API_KEY`. A provider with no key of its own
 still falls back to `JAS_API_KEY`, which may belong to another vendor. Setup per provider (OpenRouter,
 ollama, vLLM and other local servers, OpenAI, Microsoft Foundry):
 [providers.md](providers.md).
+
+### Reasoning effort
+
+`reasoning_effort` caps a reasoning model's thinking: `off`, `low`, `medium`,
+or `high`; unset sends nothing and the model decides (e.g. glm burns tens of
+thousands of hidden thinking tokens per request unless capped). OpenRouter
+endpoints get `reasoning`/`effort`, others the standard `reasoning_effort`
+field; `off` is sent as `none`. A model may refuse a value with HTTP 400
+(glm-5.3 on OpenRouter rejects `off`; use `low`): jas warns, sends that
+request again without an effort and leaves that value off for that model for
+the rest of the session and, from `~/.jas/provider-rejects.json`, for the next
+7 days (other values are still sent) ([Provider refusals](#provider-refusals));
+per-provider notes in `docs/providers.md`.
 
 ## Approvals
 
@@ -1702,7 +1817,14 @@ scenario a session used.
 - `check`: `jas run` runs it after the final answer when the run changed
   files, sends a failure back for one fix round and exits 6 if it fails
   again (`--no-check` skips it). The chat has `/check` and the
-  `scenario_check` setting. See [`jas run`](#jas-run) and
+  `scenario_check` setting (`off` | `turn`, default `off`): `turn` runs the
+  check after a turn that ended ok and changed files (the agent's own `write`
+  or `edit`; your edits and `shell` calls do not count) and sends a failure
+  to the model as the next message, once per turn of yours: a failure after
+  that fix turn is only offered (`send the output to the model? [y/N]`), never
+  sent again. Off by default: a full suite after every turn slows pair
+  programming; `/check` runs it on demand. Applies from the next turn end.
+  `jas run` checks either way. See [`jas run`](#jas-run) and
   [Chat commands](#commands).
 
 **The `project` tool.** With `tools` set, the model gets one tool,
@@ -1976,6 +2098,17 @@ percent-encoded as `%XX` (uppercase hex), then `%2F` becomes `-`, so
 `/home/me/app` is `-home-me-app`. A key over 200 bytes keeps its first 180
 bytes, then `~` and the first 16 hex digits of the SHA-256 of the full path.
 `jas memory --path` prints the project dir.
+
+**Setting.** `memory` is `on` (default), `read` or `off`. `on`: the index
+goes in the system prompt, notes are readable, writes are asked every time;
+headless runs read only. `read` refuses writes; `off` removes it — and in the
+chat, where the home lift could otherwise be approved into, `off` also refuses
+writes into the profile's `memory/` outright. `JAS_MEMORY` is the base above
+profile and global; project and local values can only narrow it (project
+`off` hides project index from the prompt and makes the store read-only; its
+notes stay readable on request) and apply only once the project is trusted.
+Not live: takes effect on `/reload`, `/new`, `/resume`, a profile switch or
+the next session.
 
 **Notes.** A note is a `.md` file directly in either dir, with frontmatter:
 
