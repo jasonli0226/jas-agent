@@ -11,9 +11,13 @@ import (
 
 // SettingLine is one row of /settings (effective value + source).
 // Options is the closed set for the value picker; empty means free-text.
+// Group, Basic and Summary come from the key's metadata; ListSettings returns
+// basic lines first, then the rest grouped.
 type SettingLine struct {
 	Key, Value, Source string
 	Options            []string
+	Group, Summary     string
+	Basic              bool
 }
 
 // ContextFile is one context entry offered to the session; Loaded is the

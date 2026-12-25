@@ -177,10 +177,20 @@ func (m *Model) openPicker(title string, items []pickItem, onPick func(string) t
 	m.openPickerC(title, items, onPick, nil)
 }
 
-// openPickerC opens a picker with a cancel handler. While a prompt holds the
-// input the picker waits behind it (in the stash) and opens afterwards.
+// openHintPicker opens a picker that shows the selected item's desc on its
+// own line under the rows.
+func (m *Model) openHintPicker(title string, items []pickItem, onPick func(string) tea.Cmd) {
+	m.placePicker(&picker{title: title, items: items, hint: true}, onPick, nil)
+}
+
+// openPickerC opens a picker with a cancel handler.
 func (m *Model) openPickerC(title string, items []pickItem, onPick func(string) tea.Cmd, onCancel func() tea.Cmd) {
-	p := &picker{title: title, items: items}
+	m.placePicker(&picker{title: title, items: items}, onPick, onCancel)
+}
+
+// placePicker shows p. While a prompt holds the input the picker waits behind
+// it (in the stash) and opens afterwards.
+func (m *Model) placePicker(p *picker, onPick func(string) tea.Cmd, onCancel func() tea.Cmd) {
 	if m.stash != nil && (m.approval != nil || m.ask != nil) {
 		m.stash.picker, m.stash.onPick, m.stash.onCancel = p, onPick, onCancel
 		return

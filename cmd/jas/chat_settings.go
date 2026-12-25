@@ -97,18 +97,25 @@ func (b *chatBackend) DefaultSettingsScope() string {
 	return string(settings.ScopeLocal)
 }
 
-// ListSettings returns every plain key's effective value and source, then
-// model overrides, for /settings.
+// modelWindowSummary describes the models.<name>.context_window lines.
+const modelWindowSummary = "context window for a model the catalog does not know"
+
+// ListSettings returns every plain key's effective value and source, basic
+// keys first and the rest in settings.Groups order, then model overrides,
+// for /settings.
 func (b *chatBackend) ListSettings() []tui.SettingLine {
 	eff := settings.Resolve(b.e.flags, os.Getenv, b.e.layers)
 	var out []tui.SettingLine
-	for _, k := range settings.Keys {
-		v := eff[k.Name]
-		raw := v.Raw
-		if raw == "" {
-			raw = "(not set)"
+	add := func(keep func(settings.KeySpec) bool) {
+		for _, k := range settings.Keys {
+			if keep(k) {
+				out = append(out, settingLine(k, eff[k.Name]))
+			}
 		}
-		out = append(out, tui.SettingLine{Key: k.Name, Value: raw, Source: string(v.Source), Options: k.Options})
+	}
+	add(func(k settings.KeySpec) bool { return k.Basic })
+	for _, g := range settings.Groups {
+		add(func(k settings.KeySpec) bool { return !k.Basic && k.Group == g })
 	}
 	for _, n := range b.e.layers.ModelNames() {
 		w, src, ok := b.e.layers.ModelSource(n)
@@ -117,20 +124,25 @@ func (b *chatBackend) ListSettings() []tui.SettingLine {
 		}
 		out = append(out, tui.SettingLine{
 			Key: "models." + n + ".context_window", Value: fmt.Sprintf("%d", w), Source: string(src),
+			Group: settings.GroupModel, Summary: modelWindowSummary,
 		})
 	}
 	return out
 }
 
+func settingLine(k settings.KeySpec, v settings.Value) tui.SettingLine {
+	raw := v.Raw
+	if raw == "" {
+		raw = "(not set)"
+	}
+	return tui.SettingLine{Key: k.Name, Value: raw, Source: string(v.Source), Options: k.Options,
+		Group: k.Group, Summary: k.Summary, Basic: k.Basic}
+}
+
 // GetSetting returns one effective setting (plain key or models.*).
 func (b *chatBackend) GetSetting(key string) (tui.SettingLine, error) {
 	if spec, plain := settings.LookupKey(key); plain {
-		v := settings.Resolve(b.e.flags, os.Getenv, b.e.layers)[key]
-		raw := v.Raw
-		if raw == "" {
-			raw = "(not set)"
-		}
-		return tui.SettingLine{Key: key, Value: raw, Source: string(v.Source), Options: spec.Options}, nil
+		return settingLine(spec, settings.Resolve(b.e.flags, os.Getenv, b.e.layers)[key]), nil
 	}
 	name, ok := modelKeyName(key)
 	if !ok {
@@ -140,7 +152,8 @@ func (b *chatBackend) GetSetting(key string) (tui.SettingLine, error) {
 	if !found {
 		return tui.SettingLine{}, fmt.Errorf("%s is not set", key)
 	}
-	return tui.SettingLine{Key: key, Value: fmt.Sprintf("%d", w), Source: string(src)}, nil
+	return tui.SettingLine{Key: key, Value: fmt.Sprintf("%d", w), Source: string(src),
+		Group: settings.GroupModel, Summary: modelWindowSummary}, nil
 }
 
 func modelKeyName(key string) (string, bool) {

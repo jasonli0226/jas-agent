@@ -275,8 +275,15 @@ func (b *testBackend) ListSettings() []SettingLine {
 	}
 	slices.Sort(keys)
 	out := make([]SettingLine, 0, len(keys))
+	for _, k := range keys { // basic lines first, as the real backend returns them
+		if b.settings[k].Basic {
+			out = append(out, b.settings[k])
+		}
+	}
 	for _, k := range keys {
-		out = append(out, b.settings[k])
+		if !b.settings[k].Basic {
+			out = append(out, b.settings[k])
+		}
 	}
 	return out
 }

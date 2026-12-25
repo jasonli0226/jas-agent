@@ -43,6 +43,18 @@ func TestPicker_FilterAndChoose(t *testing.T) {
 	assert.Eq(t, v, "2")
 }
 
+func TestPicker_FilterOnlyItemsHiddenUntilTyping(t *testing.T) {
+	p := &picker{title: "pick", items: []pickItem{{label: "a", value: "a"}, {label: "b", value: "b", filterOnly: true}}}
+	assert.Eq(t, len(p.visible()), 1)
+	assert.Eq(t, p.visible()[0].value, "a")
+	pickKey(p, "b")
+	assert.Eq(t, len(p.visible()), 1)
+	assert.Eq(t, p.visible()[0].value, "b")
+	pickKey(p, "backspace")
+	assert.Eq(t, len(p.visible()), 1)
+	assert.Eq(t, p.visible()[0].value, "a")
+}
+
 func TestPicker_MoveBackspaceAndCancel(t *testing.T) {
 	p := &picker{title: "pick", items: []pickItem{{label: "a-one", value: "1"}, {label: "b-two", value: "2"}}}
 	pickKey(p, "up") // clamps at the top

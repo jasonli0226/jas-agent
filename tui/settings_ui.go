@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -47,23 +48,69 @@ func (m *Model) cmdSettings(arg string) tea.Cmd {
 	return m.applySetting(scope, rest[0], rest[1])
 }
 
-// openSettingsPicker shows every effective setting; choosing a closed-set key
-// opens a value picker, choosing a free-text key prefills /settings <key>.
+// advancedSettingsValue is the advanced row's value; the NUL byte keeps it
+// from colliding with a setting name.
+const advancedSettingsValue = "\x00advanced"
+
+// openSettingsPicker shows the basic settings and one row that opens the
+// rest; typing filters across every setting. Choosing a closed-set key opens
+// a value picker, choosing a free-text key prefills /settings <key>.
 func (m *Model) openSettingsPicker() {
-	lines := m.b.ListSettings()
-	items := make([]pickItem, len(lines))
-	for i, l := range lines {
-		desc := fmt.Sprintf("%s (%s)", l.Value, l.Source)
-		if len(l.Options) > 0 {
-			desc += " · " + strings.Join(l.Options, "|")
+	var items, advanced []pickItem
+	var groups []string
+	for _, l := range m.b.ListSettings() {
+		it := pickItem{label: l.Key, value: l.Key, desc: settingDesc(l)}
+		if l.Basic {
+			if l.Key == "profile" {
+				it.desc += " (change with /profile)"
+			}
+			items = append(items, it)
+			continue
 		}
-		items[i] = pickItem{label: l.Key, value: l.Key, desc: desc}
+		if !slices.Contains(groups, l.Group) {
+			groups = append(groups, l.Group)
+		}
+		it.filterOnly = true
+		advanced = append(advanced, it)
 	}
-	m.openPicker("settings", items, m.onSettingKey)
+	if len(advanced) > 0 {
+		items = append(items, pickItem{label: "advanced", value: advancedSettingsValue,
+			desc: fmt.Sprintf("%d more: %s", len(advanced), strings.Join(groups, " · "))})
+	}
+	m.openHintPicker("settings", append(items, advanced...), m.onSettingKey)
+}
+
+// openAdvancedSettingsPicker lists every non-basic setting, grouped.
+func (m *Model) openAdvancedSettingsPicker() {
+	var items []pickItem
+	for _, l := range m.b.ListSettings() {
+		if !l.Basic {
+			items = append(items, pickItem{label: l.Key, value: l.Key, desc: l.Group + " · " + settingDesc(l)})
+		}
+	}
+	m.openHintPicker("settings · advanced", items, m.onSettingKey)
+}
+
+func settingDesc(l SettingLine) string {
+	desc := fmt.Sprintf("%s (%s)", l.Value, l.Source)
+	if l.Summary != "" {
+		desc += " · " + l.Summary
+	}
+	if len(l.Options) > 0 {
+		desc += " · " + strings.Join(l.Options, "|")
+	}
+	return desc
 }
 
 // onSettingKey handles a choice from the settings key picker.
 func (m *Model) onSettingKey(key string) tea.Cmd {
+	switch key {
+	case advancedSettingsValue:
+		m.openAdvancedSettingsPicker()
+		return nil
+	case "profile":
+		return m.cmdProfile("")
+	}
 	line := m.settingLine(key)
 	if len(line.Options) == 0 {
 		m.input.SetValue("/settings " + key + " ")

@@ -13,7 +13,10 @@ const pickerRows = 10 // most rows a picker shows at once
 
 // pickItem is one picker entry: label is shown and filtered on, value is
 // what choosing it returns, and desc is an optional dim note after the label.
-type pickItem struct{ label, value, desc string }
+type pickItem struct {
+	label, value, desc string
+	filterOnly         bool // shown only while the filter is non-empty
+}
 
 // picker is a filterable list shown in place of the input box. Typing filters
 // by case-insensitive substring, labels starting with the filter first; Up
@@ -43,6 +46,9 @@ func (p *picker) visible() []pickItem {
 	f := strings.ToLower(p.filter)
 	var prefix, inner []pickItem
 	for _, it := range p.items {
+		if it.filterOnly && f == "" {
+			continue
+		}
 		switch l := strings.ToLower(it.label); {
 		case strings.HasPrefix(l, f):
 			prefix = append(prefix, it)
