@@ -18,6 +18,7 @@ import (
 const configUsage = `usage:
   jas config set [--global|--in-profile|--project|--local] <key> <value>
   jas config get [--global|--in-profile|--project|--local] <key>
+  jas config get --explain <key>
   jas config unset [--global|--in-profile|--project|--local] <key>
   jas config list
   jas config init
@@ -26,7 +27,8 @@ const configUsage = `usage:
 Scopes (Claude-style): global=~/.jas/config.json (default for set/unset),
 in-profile=~/.jas/profiles/<active>/config.json (the active profile comes from
 JAS_PROFILE or the profile key; no endpoint keys), project=<root>/.jas/config.json (shared), local=<root>/.jas/config.local.json
-(personal). get without a scope prints the effective value. list always shows
+(personal). get without a scope prints the effective value; get --explain shows
+every layer's value and which one wins. list always shows
 effective values with sources. doctor reports broken or ignored settings
 (exit 2 when the next session cannot work). auth.json and trust.json stay global-only.`
 
@@ -81,6 +83,13 @@ func configCmd(args []string) error {
 		}
 		return configWrite(home, root, cwd, layers, scope, rest[0], "", true)
 	case "get":
+		if i := slices.Index(rest, "--explain"); i >= 0 {
+			rest = slices.Delete(rest, i, i+1)
+			if scope != "" || len(rest) != 1 {
+				return usageErr("usage: jas config get --explain <key>")
+			}
+			return configExplain(home, root, cwd, layers, rest[0], os.Stdout)
+		}
 		if len(rest) != 1 {
 			return usageErr("usage: jas config get [--global|--in-profile|--project|--local] <key>")
 		}

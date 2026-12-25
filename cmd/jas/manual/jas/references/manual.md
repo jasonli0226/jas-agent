@@ -201,6 +201,7 @@ interrupted, inspect the current state before retrying it."
 ```
 jas config set   [--global|--in-profile|--project|--local] <key> <value>
 jas config get   [--global|--in-profile|--project|--local] <key>
+jas config get   --explain <key>
 jas config unset [--global|--in-profile|--project|--local] <key>
 jas config list  [--all]
 jas config init
@@ -218,6 +219,31 @@ the basic keys and every key not at its built-in default, each with its source, 
 project/local settings need trust: [Settings](#settings). `init` asks for provider, base URL
 (custom only) and model, and writes the global file. Keys:
 [Settings](#settings).
+
+`get --explain <key>` shows the key's value in every layer, most specific
+first, and marks the one a session started here would use:
+
+```
+approve = shell   (project config)
+  ask before shell commands (shell) or also before edits (mutating)
+  flag      --approve               (per run)
+  env       JAS_APPROVE             (not set)
+  local     .jas/config.local.json  (not set)
+  project   .jas/config.json        shell   <- wins
+  profile   default                 (not set)
+  global    ~/.jas/config.json      never
+  default                           never
+  applies: live in the chat
+```
+
+Unlike plain `get`, it uses the project's stored trust decision, so in an
+untrusted project the project and local values show `(ignored: project not
+trusted)`. Values a session drops for other reasons are marked too: an
+endpoint or vendor preset in a project file, or a key a profile may not set.
+The flag line reads `(per run)` because `get` cannot see a run's flags. It
+also takes `models.<name>.context_window` and `providers.<name>.base_url|api`.
+Values are redacted and control characters escaped. An unknown key is exit 2
+with a "did you mean".
 
 `doctor` checks the configuration a session started here would read and
 prints one line per finding, with the file, the key and a fix command when
