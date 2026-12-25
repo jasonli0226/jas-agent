@@ -360,3 +360,13 @@ func TestChat_SwitchToChainedProfile(t *testing.T) {
 		t.Fatal("two different profiles logged the same profile_hash")
 	}
 }
+
+// A profile that changes auto_continue_tasks applies it live: the chat reads
+// it at each task delivery, so it must not be listed as waiting for /new.
+func TestSettingChanges_AutoContinueTasksIsLive(t *testing.T) {
+	before := settings.Effective{"auto_continue_tasks": {Raw: "ask"}, "max_turns": {Raw: "50"}}
+	after := settings.Effective{"auto_continue_tasks": {Raw: "auto"}, "max_turns": {Raw: "80"}}
+	live, deferred := settingChanges(before, after)
+	assert.Eq(t, live["auto_continue_tasks"], "auto")
+	assert.Eq(t, strings.Join(deferred, ","), "max_turns")
+}

@@ -113,9 +113,9 @@ func (m *Model) applySetting(scope, key, value string) tea.Cmd {
 }
 
 // applyLive applies a setting's effective value to the running chat. approve,
-// model and hints change now, and scenario_check is read at each
-// turn end; every other key is read when a session starts, so it waits for
-// /new and the notice says so.
+// model and hints change now, scenario_check is read at each turn end and
+// auto_continue_tasks at each task delivery; every other key is read when a
+// session starts, so it waits for /new and the notice says so.
 func (m *Model) applyLive(key, value string) tea.Cmd {
 	switch key {
 	case "approve":
@@ -133,8 +133,7 @@ func (m *Model) applyLive(key, value string) tea.Cmd {
 		return m.setModel(value)
 	case "hints":
 		m.o.Hints = value == "true"
-	case "scenario_check":
-		// read at every turn end
+	case "scenario_check", "auto_continue_tasks":
 	default:
 		return m.notice(key + " takes effect on /new")
 	}

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -288,6 +289,32 @@ func TestManualSkill_ConfigRecipes(t *testing.T) {
 	}
 }
 
+// TestDocs_LiveKeyListsMatchMetadata fails when a doc's list of settings
+// that apply to the running chat drifts from the keys marked Live.
+func TestDocs_LiveKeyListsMatchMetadata(t *testing.T) {
+	listRE := regexp.MustCompile("`approve`,\\s+`model`(?:,\\s+`\\w+`)*(?:,?\\s+and\\s+`\\w+`)?")
+	nameRE := regexp.MustCompile("`(\\w+)`")
+	want := settings.LiveKeys()
+	slices.Sort(want)
+	n := 0
+	for _, path := range []string{manualPath, filepath.Join("..", "..", "README.md"), filepath.Join("manual", "jas", "SKILL.md")} {
+		for _, list := range listRE.FindAllString(readFile(t, path), -1) {
+			n++
+			var got []string
+			for _, m := range nameRE.FindAllStringSubmatch(list, -1) {
+				got = append(got, m[1])
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s lists live settings %v, want %v", path, got, want)
+			}
+		}
+	}
+	if n < 3 {
+		t.Fatalf("found only %d live-setting lists; update the pattern in this test", n)
+	}
+}
+
 func basicSettingKeys() []string {
 	var out []string
 	for _, k := range settings.Keys {
@@ -378,7 +405,7 @@ func TestManual_SettingsTiers(t *testing.T) {
 	manual := readFile(t, manualPath)
 	for _, g := range settings.Groups {
 		title := settings.GroupTitle(g)
-		if n := len(regexp.MustCompile(`(?m)^#+ ` + regexp.QuoteMeta(title) + `$`).FindAllString(manual, -1)); n != 1 {
+		if n := len(regexp.MustCompile(`(?m)^#+ `+regexp.QuoteMeta(title)+`$`).FindAllString(manual, -1)); n != 1 {
 			t.Errorf("heading %q appears %d times in docs/manual.md; group headings must be unique", title, n)
 		}
 	}

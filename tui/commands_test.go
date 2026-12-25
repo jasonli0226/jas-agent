@@ -735,6 +735,19 @@ func TestChat_SettingsListSetUnset(t *testing.T) {
 	assert.Eq(t, b.setCalls[len(b.setCalls)-1], "unset global model")
 }
 
+// The chat reads auto_continue_tasks at each task delivery, so a change
+// applies at once and must not be announced as waiting for /new.
+func TestChat_SettingsAutoContinueAppliesLive(t *testing.T) {
+	b := newTestBackend(t)
+	b.settings = map[string]SettingLine{
+		"auto_continue_tasks": {Key: "auto_continue_tasks", Value: "ask", Source: "default", Options: []string{"ask", "auto", "never"}},
+	}
+	c := newTestChat(t, b)
+	c.submit("/settings auto_continue_tasks auto")
+	assert.Contains(t, c.printedText(), "auto_continue_tasks=auto")
+	assert.NotContains(t, c.printedText(), "takes effect on /new")
+}
+
 // /settings model switches the live session like /model, not only the
 // config file: the next request goes out on the new model.
 func TestChat_SettingsModelSwitchesLiveSession(t *testing.T) {

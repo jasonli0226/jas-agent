@@ -244,7 +244,7 @@ jas config list                                    # value + source of every key
 In chat, bare `/settings` opens a filterable picker; typed
 `/settings <key> <value>` writes to **local** by default (scope with
 `--local` / `--project` / `--in-profile` / `--global`). `approve`, `model`,
-`hints` and `scenario_check` apply to the current session; other keys take effect
+`hints`, `scenario_check` and `auto_continue_tasks` apply to the current session; other keys take effect
 on `/new`. Add `.jas/config.local.json` to `.gitignore` so personal overrides
 stay local.
 

@@ -735,10 +735,10 @@ in the transcript is the full text the model gets.
 | `/resume` | continue a recent session in this project: clears the screen and the terminal scrollback like `/new`, then reprints the banner and the session's transcript; always grants and level reset |
 | `/compact [focus]` | summarize older messages to free context; `focus` steers the summary |
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session (same trust rules) |
-| `/profile [name]` | switch profile (skills, `AGENTS.md`, settings) in this session; bare `/profile` opens a picker marking the active one. Live settings (`approve`, `model`, `hints`, `scenario_check`) apply now; other changed keys take effect on `/new`. Switching to the active profile just reloads. A switch prints a new `[Profile]` row |
+| `/profile [name]` | switch profile (skills, `AGENTS.md`, settings) in this session; bare `/profile` opens a picker marking the active one. Live settings (`approve`, `model`, `hints`, `scenario_check`, `auto_continue_tasks`) apply now; other changed keys take effect on `/new`. Switching to the active profile just reloads. A switch prints a new `[Profile]` row |
 | `/profile new <name>` | create the named profile's directory under `~/.jas/profiles/<name>/` (0700) and print the path; no switch happens. Fill its `AGENTS.md` / `profile.yaml` / `config.json` / skills with the agent's `write` (each change prompts; see [Tools](#tools)). `jas profile new <name> [--extends <parent>]` is the CLI form |
 | `/settings` | settings picker; closed-set keys get a value picker |
-| `/settings <key> [value]` | show or set a setting (writes **local** unless `--global` / `--in-profile` / `--project` / `--local`; **global** in an untrusted project, where project and local writes are refused). `--in-profile` writes the chat's active profile's `config.json` (refused for `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`). `approve`, `model`, `hints` and `scenario_check` apply to the current session; other keys take effect on `/new` |
+| `/settings <key> [value]` | show or set a setting (writes **local** unless `--global` / `--in-profile` / `--project` / `--local`; **global** in an untrusted project, where project and local writes are refused). `--in-profile` writes the chat's active profile's `config.json` (refused for `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`). `approve`, `model`, `hints`, `scenario_check` and `auto_continue_tasks` apply to the current session; other keys take effect on `/new` |
 | `/settings unset <key>` | remove a setting from local (or `--global` / `--in-profile` / `--project`; global by default in an untrusted project) |
 | `/memory` | show the memory mode, the profile and project memory dirs, index size against the cap and note counts; says why when the dir is ignored. See [Memory](#memory) |
 | `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail); if a turn ran since the check, or the chat is busy, `y` says so and sends nothing (`/check` again). Without a check it prints `no check: add check: to .jas/scenario.yaml`. While a check runs, `/check` again (or Esc) stops it and prints `check stopped`. Logs `check_ran` with `round` 1 |
@@ -2061,7 +2061,7 @@ read at start and on `/profile <name>` (even for the active profile), not on
 
 **In the chat.** `/profile [name]` (bare: a picker marking the active one)
 switches in place: the conversation is kept, the profile's `AGENTS.md` and
-skills reload, live settings (`approve`, `model`, `hints`, `scenario_check`) apply
+skills reload, live settings (`approve`, `model`, `hints`, `scenario_check`, `auto_continue_tasks`) apply
 now and other changed keys wait for `/new`. The switch sticks for the chat
 (not saved); Ctrl+S in the picker also stores it as the default. `/resume`
 reopens a session on the chat's active profile, not the recorded one, and says
