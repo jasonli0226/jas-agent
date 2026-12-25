@@ -67,14 +67,14 @@ func (r wordReader) callFetches(args []*syntax.Word, redirs []*syntax.Redirect) 
 		switch base := path.Base(name); {
 		case fetchCommands[base]:
 			return r.firstURL(rest), true
-		case base == "gh" && len(rest) > 0 && r.readings(rest[0])[0] == "api":
+		case base == "gh" && len(rest) > 0 && r.reads(rest[0], "api"):
 			return "https://api.github.com", true
 		case base == "gh" && r.ghRead(rest):
 			return "https://github.com", true
 		case dumpBrowsers[base] && r.hasArg(rest, "-dump"):
 			return r.firstURL(rest), true
 		case base == "eval":
-			return ShellFetch(r.joined(rest))
+			return r.scriptFetches(append([]string{r.joined(rest)}, r.allReadings(rest)...))
 		case shellsWithC[base]:
 			return r.shellFetches(rest, redirs)
 		}
@@ -84,8 +84,10 @@ func (r wordReader) callFetches(args []*syntax.Word, redirs []*syntax.Redirect) 
 
 // shellFetches classifies a shell's script: the -c string, a heredoc or
 // here-string, or stdin from a pipe, which cannot be read and so counts. A
-// script file is not followed (a non-goal).
+// script file is not followed (a non-goal). -c is looked for anywhere, since
+// options such as --rcfile take a value that would otherwise end the scan.
 func (r wordReader) shellFetches(args []*syntax.Word, redirs []*syntax.Redirect) (string, bool) {
+	script := false
 	for k := 0; k < len(args); k++ {
 		w := r.readings(args[k])[0]
 		switch {
@@ -93,13 +95,15 @@ func (r wordReader) shellFetches(args []*syntax.Word, redirs []*syntax.Redirect)
 			for k++; k < len(args) && r.readings(args[k])[0] == "--"; k++ {
 			}
 			if k < len(args) {
-				return ShellFetch(r.readings(args[k])[0])
+				return r.scriptFetches(r.readings(args[k]))
 			}
 			return "", false
-		case strings.HasPrefix(w, "-") || strings.HasPrefix(w, "+"):
-		default:
-			return "", false
+		case !strings.HasPrefix(w, "-") && !strings.HasPrefix(w, "+"):
+			script = true
 		}
+	}
+	if script {
+		return "", false
 	}
 	for _, rd := range redirs {
 		switch {
@@ -116,11 +120,49 @@ func (r wordReader) ghRead(args []*syntax.Word) bool {
 	if len(args) == 0 {
 		return false
 	}
-	sub := r.readings(args[0])[0]
-	if sub == "search" {
-		return true
+	for _, sub := range r.readings(args[0]) {
+		if sub == "search" {
+			return true
+		}
+		if ghReads[sub] && len(args) > 1 {
+			for _, verb := range r.readings(args[1]) {
+				if ghReadVerbs[verb] {
+					return true
+				}
+			}
+		}
 	}
-	return ghReads[sub] && len(args) > 1 && ghReadVerbs[r.readings(args[1])[0]]
+	return false
+}
+
+// reads reports whether any reading of w is want; a variable's assigned
+// values count, so gh $G with G=api is read as gh api.
+func (r wordReader) reads(w *syntax.Word, want string) bool {
+	for _, s := range r.readings(w) {
+		if s == want {
+			return true
+		}
+	}
+	return false
+}
+
+// scriptFetches classifies each candidate script text (every reading of a
+// -c or eval argument) and reports the first that fetches.
+func (r wordReader) scriptFetches(scripts []string) (string, bool) {
+	for _, sc := range scripts {
+		if o, ok := ShellFetch(sc); ok {
+			return o, true
+		}
+	}
+	return "", false
+}
+
+func (r wordReader) allReadings(args []*syntax.Word) []string {
+	var out []string
+	for _, a := range args {
+		out = append(out, r.readings(a)...)
+	}
+	return out
 }
 
 // knownCommand reports a word that callFetches acts on.
