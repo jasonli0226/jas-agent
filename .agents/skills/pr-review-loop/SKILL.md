@@ -34,11 +34,17 @@ to the repo root.
 
 1. Install `jas` (`make install`, or a release), `gh`, `jq`, `git`, `tar`
    and `make`, and log in with `gh auth login`.
-2. Give jas a key for the reviewer's model, `openrouter/z-ai/glm-5.3`
-   (`reviewer/config.json`): `jas auth add openrouter`. To review with
-   another model, run one review, which writes
-   `~/.jas/profiles/reviewer/config.json`, then change `model` there; later
-   reviews keep it.
+2. Pick the reviewer's model. The repo's default is
+   `openrouter/z-ai/glm-5.3` (`reviewer/config.json`); to use it, run
+   `jas auth add openrouter`. To use another provider or model, before the
+   first review create `~/.jas/profiles/reviewer/config.json` holding only
+   `{"model": "<provider>/<model>"}` (any model `jas run --model` accepts),
+   and set up that provider's key or endpoint as for any jas session
+   (`jas auth add`, `~/.jas/config.json`; see `docs/providers.md`). Every
+   review keeps your `model` and resets the rest of that file from the
+   repo, so put other settings for your model, such as
+   `models.<id>.context_window`, in `~/.jas/config.json`
+   (`jas config set models.<id>.context_window <n>`).
 3. Claude Code only: `make claude-setup` once per clone.
 
 No profile needs creating: the first review installs it.
