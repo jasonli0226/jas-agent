@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"slices"
 	"strings"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -13,10 +12,6 @@ import (
 
 // switchProfileSource is the source of a profile picked with /profile.
 const switchProfileSource = settings.Source("/profile")
-
-// liveSettings are the keys the chat applies to a running session (tui
-// applyLive); every other key waits for /new.
-var liveSettings = []string{"approve", "model", "hints", "scenario_check"}
 
 // MemoryReport is the /memory text, read fresh from the memory files. A
 // failure is the text, so /memory still answers.
@@ -155,7 +150,7 @@ func settingChanges(before, after settings.Effective) (live map[string]string, d
 		if k.Name == "profile" || k.Name == memoryKey || before[k.Name].Raw == after[k.Name].Raw {
 			continue
 		}
-		if slices.Contains(liveSettings, k.Name) {
+		if k.Live {
 			live[k.Name] = after[k.Name].Raw
 		} else {
 			deferred = append(deferred, k.Name)

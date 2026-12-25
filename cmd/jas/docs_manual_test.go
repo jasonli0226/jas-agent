@@ -246,7 +246,7 @@ func TestManualSkill_ConfigRecipes(t *testing.T) {
 	if config == "" {
 		t.Fatal("manual/jas/SKILL.md has no ## Config section")
 	}
-	for _, k := range basicSettingKeys {
+	for _, k := range basicSettingKeys() {
 		if !strings.Contains(config, "`"+k+"`") {
 			t.Errorf("Config is missing basic key `%s`", k)
 		}
@@ -288,12 +288,18 @@ func TestManualSkill_ConfigRecipes(t *testing.T) {
 	}
 }
 
-// basicSettingKeys are the settings a new user needs first; every other key
-// is advanced and documented in one group table.
-var basicSettingKeys = []string{"provider", "model", "approve", "sandbox", "web_tools", "reasoning_effort", "profile"}
+func basicSettingKeys() []string {
+	var out []string
+	for _, k := range settings.Keys {
+		if k.Basic {
+			out = append(out, k.Name)
+		}
+	}
+	return out
+}
 
-// settingGroups are the manual's group headings under "All settings", in order.
-var settingGroups = []string{"Model & provider", "Safety", "Tools & web", "Chat & memory", "Limits", "Context & compaction", "Guard settings"}
+// settingPatternRows are the pattern keys the manual lists in the model group.
+var settingPatternRows = []string{"models.<name>.context_window", "providers.<name>.base_url", "providers.<name>.api"}
 
 var settingRowRE = regexp.MustCompile("(?m)^\\| `([\\w.<>]+)` \\|")
 
@@ -336,7 +342,7 @@ func TestManual_SettingsTiers(t *testing.T) {
 	for _, k := range settingRowKeys(start) {
 		got[k] = true
 	}
-	for _, k := range basicSettingKeys {
+	for _, k := range basicSettingKeys() {
 		if !got[k] {
 			t.Errorf("Start here is missing basic key %q", k)
 		}
@@ -360,7 +366,7 @@ func TestManual_SettingsTiers(t *testing.T) {
 		}
 		delete(counts, k.Name)
 	}
-	for _, p := range []string{"models.<name>.context_window", "providers.<name>.base_url", "providers.<name>.api"} {
+	for _, p := range settingPatternRows {
 		delete(counts, p)
 	}
 	for k := range counts {
@@ -370,22 +376,46 @@ func TestManual_SettingsTiers(t *testing.T) {
 	// A group heading that repeats another heading's text takes its anchor:
 	// "#### Guard" before "## Guard" would move #guard to the settings table.
 	manual := readFile(t, manualPath)
-	for _, g := range settingGroups {
-		if n := len(regexp.MustCompile(`(?m)^#+ ` + regexp.QuoteMeta(g) + `$`).FindAllString(manual, -1)); n != 1 {
-			t.Errorf("heading %q appears %d times in docs/manual.md; group headings must be unique", g, n)
+	for _, g := range settings.Groups {
+		title := settings.GroupTitle(g)
+		if n := len(regexp.MustCompile(`(?m)^#+ ` + regexp.QuoteMeta(title) + `$`).FindAllString(manual, -1)); n != 1 {
+			t.Errorf("heading %q appears %d times in docs/manual.md; group headings must be unique", title, n)
 		}
 	}
 
 	last := -1
-	for _, g := range settingGroups {
-		i := strings.Index(all, "\n#### "+g+"\n")
+	for _, g := range settings.Groups {
+		title := settings.GroupTitle(g)
+		i := strings.Index(all, "\n#### "+title+"\n")
 		if i < 0 {
-			t.Errorf("All settings has no #### %s heading", g)
+			t.Errorf("All settings has no #### %s heading", title)
 			continue
 		}
 		if i < last {
-			t.Errorf("All settings heading #### %s is out of order", g)
+			t.Errorf("All settings heading #### %s is out of order", title)
 		}
 		last = i
+
+		want := map[string]bool{}
+		for _, k := range settings.Keys {
+			if k.Group == g {
+				want[k.Name] = true
+			}
+		}
+		if g == settings.GroupModel {
+			for _, p := range settingPatternRows {
+				want[p] = true
+			}
+		}
+		for _, k := range settingRowKeys(section(all, "#### "+title, "#### ")) {
+			if !want[k] {
+				spec, _ := settings.LookupKey(k)
+				t.Errorf("#### %s lists %q, but its Group is %q", title, k, spec.Group)
+			}
+			delete(want, k)
+		}
+		for k := range want {
+			t.Errorf("#### %s is missing %q", title, k)
+		}
 	}
 }
