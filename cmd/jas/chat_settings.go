@@ -106,16 +106,8 @@ const modelWindowSummary = "context window for a model the catalog does not know
 func (b *chatBackend) ListSettings() []tui.SettingLine {
 	eff := settings.Resolve(b.e.flags, os.Getenv, b.e.layers)
 	var out []tui.SettingLine
-	add := func(keep func(settings.KeySpec) bool) {
-		for _, k := range settings.Keys {
-			if keep(k) {
-				out = append(out, settingLine(k, eff[k.Name]))
-			}
-		}
-	}
-	add(func(k settings.KeySpec) bool { return k.Basic })
-	for _, g := range settings.Groups {
-		add(func(k settings.KeySpec) bool { return !k.Basic && k.Group == g })
+	for _, k := range settings.KeysBasicFirst() {
+		out = append(out, settingLine(k, eff[k.Name]))
 	}
 	for _, n := range b.e.layers.ModelNames() {
 		w, src, ok := b.e.layers.ModelSource(n)

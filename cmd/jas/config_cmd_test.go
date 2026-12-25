@@ -195,6 +195,17 @@ func TestConfig_ListShowsBasicAndChangedKeys(t *testing.T) {
 	assert.Eq(t, lines[len(lines)-1], fmt.Sprintf("… %d more at their defaults: jas config list --all", advanced-2))
 }
 
+// Changed advanced keys follow every basic key, grouped like the manual.
+func TestConfig_ListPutsBasicKeysFirst(t *testing.T) {
+	proj, env := listFixture(t)
+	out, _, code := runJasIn(t, proj, env, "config", "list")
+	assert.Eq(t, code, 0)
+	at := func(key string) int { return strings.Index(out, "\n"+key+"  ") }
+	assert.Eq(t, at("web_tools") < at("max_turns"), true) // basic before advanced
+	assert.Eq(t, at("max_turns") < at("elide_at"), true)  // limits group before context
+	assert.Eq(t, at("reasoning_effort") < at("max_turns"), true)
+}
+
 func TestConfig_ListAllShowsEveryKey(t *testing.T) {
 	proj, env := listFixture(t)
 	out, _, code := runJasIn(t, proj, env, "config", "list", "--all")

@@ -225,12 +225,17 @@ func configGet(layers settings.Layers, scope settings.Scope, key string, scoped 
 	return fmt.Errorf("%s is not set", key)
 }
 
-// configList prints the basic keys and every key whose value comes from
-// somewhere other than the built-in default; all prints every key.
+// configList prints the basic keys, then every other key whose value comes
+// from somewhere other than the built-in default, grouped; all prints every
+// key in Keys order, unchanged from before the tiers.
 func configList(layers settings.Layers, all bool) {
 	eff := settings.Resolve(nil, os.Getenv, layers)
+	keys := settings.Keys
+	if !all {
+		keys = settings.KeysBasicFirst()
+	}
 	hidden := 0
-	for _, k := range settings.Keys {
+	for _, k := range keys {
 		v := eff[k.Name]
 		if !all && !k.Basic && (v.Raw == "" || v.Source == settings.SourceDefault) {
 			hidden++

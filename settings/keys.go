@@ -78,6 +78,25 @@ func GroupTitle(group string) string {
 	return groupTitles[group]
 }
 
+// KeysBasicFirst returns Keys with the basic keys first, then the rest in
+// Groups order (Keys order within each).
+func KeysBasicFirst() []KeySpec {
+	var out []KeySpec
+	for _, k := range Keys {
+		if k.Basic {
+			out = append(out, k)
+		}
+	}
+	for _, g := range Groups {
+		for _, k := range Keys {
+			if !k.Basic && k.Group == g {
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}
+
 // LiveKeys names the keys with Live, in Keys order.
 func LiveKeys() []string {
 	var out []string
