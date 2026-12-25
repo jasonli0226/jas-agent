@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,12 +21,14 @@ const configUsage = `usage:
   jas config unset [--global|--in-profile|--project|--local] <key>
   jas config list
   jas config init
+  jas config doctor [--json]
 
 Scopes (Claude-style): global=~/.jas/config.json (default for set/unset),
 in-profile=~/.jas/profiles/<active>/config.json (the active profile comes from
 JAS_PROFILE or the profile key; no endpoint keys), project=<root>/.jas/config.json (shared), local=<root>/.jas/config.local.json
 (personal). get without a scope prints the effective value. list always shows
-effective values with sources. auth.json and trust.json stay global-only.`
+effective values with sources. doctor reports broken or ignored settings
+(exit 2 when the next session cannot work). auth.json and trust.json stay global-only.`
 
 func configCmd(args []string) error {
 	if len(args) == 0 {
@@ -40,6 +43,14 @@ func configCmd(args []string) error {
 		return err
 	}
 	root := core.FindRoot(cwd)
+	if args[0] == "doctor" {
+		// Before LoadLayers: a malformed file is a finding, not an abort.
+		asJSON := len(args) == 2 && args[1] == "--json"
+		if len(args) > 2 || (len(args) == 2 && !asJSON) {
+			return usageErr("usage: jas config doctor [--json]")
+		}
+		return configDoctor(context.Background(), home, root, cwd, asJSON, os.Stdout)
+	}
 	layers, err := settings.LoadLayers(home, root)
 	if err != nil {
 		return err

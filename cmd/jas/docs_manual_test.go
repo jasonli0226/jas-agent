@@ -272,7 +272,7 @@ func TestManualSkill_ConfigRecipes(t *testing.T) {
 	for _, m := range cmdRE.FindAllStringSubmatch(recipes, -1) {
 		n++
 		ok := false
-		for _, p := range []string{"jas config set", "jas config unset", "jas config get", "jas config list", "jas auth add"} {
+		for _, p := range []string{"jas config set", "jas config unset", "jas config get", "jas config list", "jas config doctor", "jas auth add"} {
 			ok = ok || strings.HasPrefix(m[1], p)
 		}
 		if !ok {

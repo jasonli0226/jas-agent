@@ -158,7 +158,7 @@ More recipes (Docker isolation, PR reviews, agent-to-agent delegation, exit code
 | `jas bootstrap` | Scan the repo and draft `.jas/scenario.yaml` (and optionally `AGENTS.md`) |
 | `jas receipt [verify] <id\|latest\|path>` | Summarize a session's outcome, export Markdown, or verify its event chain |
 | `jas export [--content] <id\|latest\|path>` | Send one session as an OpenTelemetry trace, without message text by default |
-| `jas config set\|get\|unset\|list\|init` | Manage layered settings |
+| `jas config set\|get\|unset\|list\|init\|doctor` | Manage layered settings; `doctor` finds broken or ignored ones |
 | `jas auth add\|list\|rm\|rotate` | Store API keys (`0600`) or `$ENV_VAR` references |
 | `jas profile list\|use\|new\|show` | Named bundles of skills, `AGENTS.md`, and settings (supports `extends`) |
 | `jas skill install\|remove\|list` | Install the `jas-run` delegation skill for other agents, or a skill pack into a profile |

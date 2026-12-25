@@ -99,29 +99,53 @@ func (e Effective) Validate() error {
 	return e.validateGuard()
 }
 
-// validateGuard checks the cross-key guard rules; the Decisions/OpenRouter
-// pairing needs the resolved provider and is checked where the guard is built.
-func (e Effective) validateGuard() error {
-	if e["guard_api"].Source != SourceDefault && strings.TrimSpace(e["guard_model"].Raw) == "" {
-		return fmt.Errorf("guard_api (%s) is set but guard_model is not: set guard_model to enable the guard", e["guard_api"].Source)
+// guardProblem is one broken cross-key guard rule. Rule names keys, never
+// values, so jas config doctor can print it as is.
+type guardProblem struct {
+	Key, Rule string
+}
+
+// guardProblems lists the cross-key guard rules e breaks; the
+// Decisions/OpenRouter pairing needs the resolved provider and is checked
+// where the guard is built.
+func guardProblems(e Effective) []guardProblem {
+	var out []guardProblem
+	noModel := strings.TrimSpace(e["guard_model"].Raw) == ""
+	const needModel = " is set but guard_model is not: set guard_model to enable the guard"
+	if e["guard_api"].Source != SourceDefault && noModel {
+		out = append(out, guardProblem{"guard_api", "guard_api" + needModel})
 	}
-	if strings.TrimSpace(e["guard_fallback_model"].Raw) != "" && strings.TrimSpace(e["guard_model"].Raw) == "" {
-		return fmt.Errorf("guard_fallback_model (%s) is set but guard_model is not: set guard_model to enable the guard", e["guard_fallback_model"].Source)
+	if strings.TrimSpace(e["guard_fallback_model"].Raw) != "" && noModel {
+		out = append(out, guardProblem{"guard_fallback_model", "guard_fallback_model" + needModel})
 	}
 	if e["guard_actions"].Raw == "true" {
-		if strings.TrimSpace(e["guard_model"].Raw) == "" {
-			return fmt.Errorf("guard_actions (%s) is set but guard_model is not: set guard_model to enable the guard", e["guard_actions"].Source)
-		}
-		if e["web_tools"].Raw != "true" {
-			return fmt.Errorf("guard_actions (%s) needs web_tools=true: the guard only runs in sessions with web tools", e["guard_actions"].Source)
+		if noModel {
+			out = append(out, guardProblem{"guard_actions", "guard_actions" + needModel})
+		} else if e["web_tools"].Raw != "true" {
+			out = append(out, guardProblem{"guard_actions", "guard_actions needs web_tools=true: the guard only runs in sessions with web tools"})
 		}
 	}
 	deny, _ := strconv.ParseFloat(e["guard_deny_at"].Raw, 64)
 	allow, _ := strconv.ParseFloat(e["guard_allow_below"].Raw, 64)
 	if deny <= allow {
+		out = append(out, guardProblem{"guard_deny_at", "guard_deny_at must be greater than guard_allow_below"})
+	}
+	return out
+}
+
+// validateGuard formats the first broken guard rule with its source, or for
+// the thresholds with both values.
+func (e Effective) validateGuard() error {
+	ps := guardProblems(e)
+	if len(ps) == 0 {
+		return nil
+	}
+	p := ps[0]
+	if p.Key == "guard_deny_at" {
 		return fmt.Errorf("guard_deny_at (%s) must be greater than guard_allow_below (%s)", e["guard_deny_at"].Raw, e["guard_allow_below"].Raw)
 	}
-	return nil
+	name, rest, _ := strings.Cut(p.Rule, " ")
+	return fmt.Errorf("%s (%s) %s", name, e[p.Key].Source, rest)
 }
 
 func (e Effective) validateKey(k KeySpec) error {
