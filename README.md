@@ -238,7 +238,7 @@ jas config set models.my-local.context_window 32768
 jas config get model                               # effective value
 jas config get --project approve                   # value stored in that layer
 jas config unset --local max_turns
-jas config list                                    # value + source of every key
+jas config list                                    # basic + changed keys, with sources (--all: every key)
 ```
 
 In chat, bare `/settings` opens a filterable picker; typed

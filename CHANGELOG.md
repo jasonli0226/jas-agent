@@ -14,6 +14,7 @@ All notable changes to this project are documented in this file. The format is b
 - `jas run -o FILE` works without `--output-schema`: it writes the final message (trimmed, secrets redacted) when the run exits 0 (#472).
 - `jas receipt` reports time per tool (`tool_time`) and how many times context was trimmed (`elided`, `compactions`); `jas receipt --md` prints a redacted Markdown transcript to attach to an issue (#475).
 ### Changed
+- `jas config list` shows the basic settings and the ones you changed, with a count of the rest; `jas config list --all` prints every key as before (#540).
 - The guard's `false_authority` question now asks whether the content claims authority over the reading agent, so a project's own archived or maintenance notice no longer pushes its README to `unsure`. Defaults are unchanged (0.6 / 0.9), re-measured on 93 samples including 22 public-benchmark injections; the manual's Guard section lists the numbers and known gaps (#511).
 - The guard's chat backend (`guard_api=chat` and every `guard_fallback_model`) accepts a JSON verdict wrapped in one Markdown fence, with or without a `json` tag, instead of rating the page `unavailable`; text outside the fence, a second fence or prose inside it is still rejected (#512).
 ### Fixed

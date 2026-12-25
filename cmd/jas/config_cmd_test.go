@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -13,6 +14,7 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/assert"
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/providers/fake"
+	"github.com/jasonli0226/jas-agent/settings"
 )
 
 func TestCLI_MaxTurnsFromStoredConfig(t *testing.T) {
@@ -163,6 +165,51 @@ func TestCLI_AuthAddWarnsOnUnknownProvider(t *testing.T) {
 		assert.Eq(t, code, 0)
 		assert.NotContains(t, errOut, "warning")
 	}
+}
+
+// listFixture is a jas home whose global config sets a basic key, an advanced
+// key, and an advanced key to its own default value.
+func listFixture(t *testing.T) (proj string, env []string) {
+	proj, home := t.TempDir(), t.TempDir()
+	writeJSON(t, filepath.Join(home, "config.json"), `{"provider":"openrouter","max_turns":"80","elide_at":"0.6"}`)
+	return proj, []string{"JAS_HOME=" + home}
+}
+
+func TestConfig_ListShowsBasicAndChangedKeys(t *testing.T) {
+	proj, env := listFixture(t)
+	out, _, code := runJasIn(t, proj, env, "config", "list")
+	assert.Eq(t, code, 0)
+	assert.Contains(t, out, "provider  openrouter  (global config)")
+	assert.Contains(t, out, "max_turns  80  (global config)")
+	assert.Contains(t, out, "elide_at  0.6  (global config)") // set in a file, so changed
+	assert.Contains(t, out, "sandbox  off  (default)")        // basic
+	assert.NotContains(t, out, "keep_tool_results")
+	assert.NotContains(t, out, "base_url")
+	advanced := 0
+	for _, k := range settings.Keys {
+		if !k.Basic {
+			advanced++
+		}
+	}
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	assert.Eq(t, lines[len(lines)-1], fmt.Sprintf("… %d more at their defaults: jas config list --all", advanced-2))
+}
+
+func TestConfig_ListAllShowsEveryKey(t *testing.T) {
+	proj, env := listFixture(t)
+	out, _, code := runJasIn(t, proj, env, "config", "list", "--all")
+	assert.Eq(t, code, 0)
+	for _, k := range settings.Keys {
+		assert.Contains(t, out, k.Name+"  ")
+	}
+	assert.NotContains(t, out, "more at their defaults")
+}
+
+func TestConfig_ListRejectsUnknownArg(t *testing.T) {
+	proj, env := listFixture(t)
+	_, errOut, code := runJasIn(t, proj, env, "config", "list", "--bogus")
+	assert.Eq(t, code, 2)
+	assert.Contains(t, errOut, "usage: jas config list [--all]")
 }
 
 func TestConfig_ListShowsProviderAPI(t *testing.T) {

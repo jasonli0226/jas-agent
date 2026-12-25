@@ -201,7 +201,7 @@ interrupted, inspect the current state before retrying it."
 jas config set   [--global|--in-profile|--project|--local] <key> <value>
 jas config get   [--global|--in-profile|--project|--local] <key>
 jas config unset [--global|--in-profile|--project|--local] <key>
-jas config list
+jas config list  [--all]
 jas config init
 ```
 
@@ -212,7 +212,7 @@ one `JAS_PROFILE` or the `profile` key names; `JAS_PROFILE=ds jas config set
 --in-profile model x` therefore targets the non-active profile `ds` (`config`
 is a subcommand, so there is no `--profile` flag here). A profile file refuses
 `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`. `list` shows
-every effective value and its source. Endpoint keys are global-only and
+the basic keys and every key not at its built-in default, each with its source, then a count of the rest; `list --all` shows every key. Endpoint keys are global-only and
 project/local settings need trust: [Settings](#settings). `init` asks for provider, base URL
 (custom only) and model, and writes the global file. Keys:
 [Settings](#settings).
