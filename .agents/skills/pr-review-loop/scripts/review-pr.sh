@@ -123,8 +123,10 @@ git worktree add -q --detach "$work/tree" "$head"
 # - the D-Bus session bus is unreachable, so neither gh nor its git
 #   credential helper can read the token from the keyring;
 # - git has no SSH agent, no credential helpers and a dead push URL.
-# This guards against a reviewer that misuses its tools, not hostile code:
-# the shell can still read files the user can read.
+# This guards against a reviewer that misuses its tools, not hostile code.
+# The reviewer's shell also runs in jas's OS sandbox (its config.json sets
+# sandbox: required), so it cannot write outside the worktree, but it can
+# still read most files the user can read. The tests run unsandboxed.
 #
 # The project is not trusted: a trusted project skill named pr-review would
 # replace the profile's, letting the PR under review rewrite its own

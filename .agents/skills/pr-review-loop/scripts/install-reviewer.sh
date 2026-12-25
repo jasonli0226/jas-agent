@@ -5,8 +5,9 @@
 # the reviewer, and a PR that changes the reviewer is still reviewed by the
 # one on its base branch.
 #
-# AGENTS.md, skills/ and config.json are replaced, except that the model in
-# an existing config.json is kept, so a model chosen in the jas home stays.
+# AGENTS.md, skills/ and config.json are replaced, except that the model and
+# sandbox in an existing config.json are kept, so a model or sandbox level
+# chosen in the jas home stays.
 #
 # Usage: bash .agents/skills/pr-review-loop/scripts/install-reviewer.sh <ref>
 # Exit codes: 0 installed, 1 <ref> has no reviewer profile, 2 usage error.
@@ -36,11 +37,9 @@ git archive "$ref:$SRC/skills" | tar -x -C "$stage/skills"
 git show "$ref:$SRC/AGENTS.md" >"$stage/AGENTS.md"
 git show "$ref:$SRC/config.json" >"$stage/config.json"
 if [[ -f $dest/config.json ]]; then
-	model=$(jq -r '.model // empty' "$dest/config.json")
-	if [[ -n $model ]]; then
-		jq --arg model "$model" '.model = $model' "$stage/config.json" >"$stage/config.merged"
-		mv "$stage/config.merged" "$stage/config.json"
-	fi
+	jq -s '.[0] + (.[1] | with_entries(select((.key == "model" or .key == "sandbox") and .value != "" and .value != null)))' \
+		"$stage/config.json" "$dest/config.json" >"$stage/config.merged"
+	mv "$stage/config.merged" "$stage/config.json"
 fi
 
 rm -rf "$dest/skills"
