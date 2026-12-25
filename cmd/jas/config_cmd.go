@@ -18,6 +18,7 @@ import (
 const configUsage = `usage:
   jas config set [--global|--in-profile|--project|--local] <key> <value>
   jas config get [--global|--in-profile|--project|--local] <key>
+  jas config get --explain <key>
   jas config unset [--global|--in-profile|--project|--local] <key>
   jas config list
   jas config init
@@ -26,7 +27,8 @@ const configUsage = `usage:
 Scopes (Claude-style): global=~/.jas/config.json (default for set/unset),
 in-profile=~/.jas/profiles/<active>/config.json (the active profile comes from
 JAS_PROFILE or the profile key; no endpoint keys), project=<root>/.jas/config.json (shared), local=<root>/.jas/config.local.json
-(personal). get without a scope prints the effective value. list always shows
+(personal). get without a scope prints the effective value; get --explain shows
+every layer's value and which one wins. list always shows
 effective values with sources. doctor reports broken or ignored settings
 (exit 2 when the next session cannot work). auth.json and trust.json stay global-only.`
 
@@ -61,8 +63,15 @@ func configCmd(args []string) error {
 		return usageErr("%v", err)
 	}
 	writing := cmd == "set" || cmd == "unset"
+	explain := cmd == "get" && slices.Contains(rest, "--explain")
+	// get and list assume a trusted project; --explain uses the stored
+	// decision, so an untrusted project cannot pick the profile it shows.
+	trusted := true
+	if explain {
+		trusted = root != "" && storedProjectTrust(root, cwd, home)
+	}
 	if scope == settings.ScopeProfile || cmd == "get" || cmd == "list" {
-		if layers, err = withActiveProfile(home, layers, writing); err != nil {
+		if layers, err = withActiveProfile(home, layers, writing, trusted); err != nil {
 			return err
 		}
 	}
@@ -81,6 +90,13 @@ func configCmd(args []string) error {
 		}
 		return configWrite(home, root, cwd, layers, scope, rest[0], "", true)
 	case "get":
+		if explain {
+			rest = slices.DeleteFunc(rest, func(a string) bool { return a == "--explain" })
+			if scope != "" || len(rest) != 1 {
+				return usageErr("usage: jas config get --explain <key>")
+			}
+			return configExplain(home, root, trusted, layers, rest[0], os.Stdout)
+		}
 		if len(rest) != 1 {
 			return usageErr("usage: jas config get [--global|--in-profile|--project|--local] <key>")
 		}
@@ -109,11 +125,11 @@ func configCmd(args []string) error {
 
 // withActiveProfile loads the active profile's config.json into the profile
 // layer. The profile is chosen as a session would (env, then local, project
-// and global config; the project counts as trusted, as for config get/list).
+// and global config, the project files only when trusted).
 // A write refuses a profile that does not exist, even one named by config,
 // rather than fall back to default.
-func withActiveProfile(home string, layers settings.Layers, writing bool) (settings.Layers, error) {
-	eff, _ := layers.ForProject(true)
+func withActiveProfile(home string, layers settings.Layers, writing, trusted bool) (settings.Layers, error) {
+	eff, _ := layers.ForProject(trusted)
 	name, src := settings.ResolveProfile(nil, os.Getenv, eff)
 	if writing && name != settings.DefaultProfile && !profileExists(home, name) {
 		return layers, usageErr("profile %q (from %s) not found; create it with jas profile new %s", name, src, name)

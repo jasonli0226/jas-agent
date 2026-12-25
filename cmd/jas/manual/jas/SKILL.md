@@ -22,7 +22,7 @@ flags, keys, defaults, exit codes and event fields, read
 | `jas sessions` | list this repo's sessions, across worktrees |
 | `jas receipt [verify] [--json\|--md] <id\|latest\|path>` | one outcome summary of a session log, or a Markdown transcript (`--md`); `verify` checks its `parent_id` chain and prints its SHA-256 |
 | `jas export [--content] <id\|latest\|path>` | send one session as an OpenTelemetry trace to `OTEL_EXPORTER_OTLP_ENDPOINT`; no message text unless `--content` |
-| `jas config get/set/unset/list [--all]`, `jas config init`, `jas config doctor [--json]` | settings in `~/.jas/config.json` (`--in-profile`: the active profile's `config.json`) |
+| `jas config get/set/unset/list [--all]`, `jas config get --explain <key>`, `jas config init`, `jas config doctor [--json]` | settings in `~/.jas/config.json` (`--in-profile`: the active profile's `config.json`) |
 | `jas profile list/use/new/show` | profiles: skills, `AGENTS.md`, settings under `~/.jas/profiles/<name>/` |
 | `jas auth add <provider>` | store a key in `~/.jas/auth.json` (0600); any preset or `providers.<name>` name |
 | `jas skill install\|remove\|list` | install the bundled `jas-run` skill (how another agent invokes `jas run`) into other agents' skill dirs, or copy a skill pack (git URL or folder) into a jas profile's `skills/` |
@@ -141,7 +141,7 @@ repository and the global default for personal ones.
 - cap thinking tokens: `jas config set reasoning_effort low`
 - a local model's window: `jas config set models.<id>.context_window <n>`
 - a self-hosted endpoint: `jas config set providers.<name>.base_url <url>`
-- where a value comes from: `jas config get <key>`, `jas config list`
+- where a value comes from: `jas config get --explain <key>` (every layer, the winner marked), `jas config list`
 - is the config broken or ignored: `jas config doctor` (exit 2 on a failure)
 
 ## Approval and safety
