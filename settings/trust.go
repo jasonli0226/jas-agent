@@ -73,13 +73,29 @@ func withoutUserOnly(f File, src Source) (File, []string) {
 	}
 	// A newer preset chosen here would become addressable and could receive
 	// JAS_API_KEY, so a repository may not pick the vendor a key goes to.
-	if v := out.Values["provider"]; v != "" {
-		if p, ok := presets[v]; ok && !p.Legacy {
-			delete(out.Values, "provider")
-			warnings = append(warnings, fmt.Sprintf("ignoring provider %s in %s: only ~/.jas/config.json, flags or env choose a vendor preset (jas config set provider %s)", v, src, v))
-		}
+	if v := out.Values["provider"]; vendorPreset(v) {
+		delete(out.Values, "provider")
+		warnings = append(warnings, fmt.Sprintf("ignoring provider %s in %s: only ~/.jas/config.json, flags or env choose a vendor preset (jas config set provider %s)", v, src, v))
 	}
 	return out, warnings
+}
+
+// vendorPreset reports whether v names a newer, non-legacy preset.
+func vendorPreset(v string) bool {
+	p, ok := presets[v]
+	return ok && !p.Legacy
+}
+
+// projectIgnoreReason is why a session drops key from a project or local
+// file, worded without the value; "" when the key applies.
+func projectIgnoreReason(key, value string) string {
+	switch {
+	case UserOnly(key):
+		return "endpoints come only from ~/.jas/config.json, flags or env"
+	case key == "provider" && vendorPreset(value):
+		return "only ~/.jas/config.json, flags or env choose a vendor preset"
+	}
+	return ""
 }
 
 // CheckWriteScope refuses a user-only key outside the global config, where

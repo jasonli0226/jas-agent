@@ -1,0 +1,224 @@
+package settings
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// FindingLevel grades a jas config doctor finding.
+type FindingLevel string
+
+const (
+	LevelFail FindingLevel = "fail" // the next session cannot work
+	LevelWarn FindingLevel = "warn" // something is ignored
+	LevelInfo FindingLevel = "info"
+)
+
+// Finding is one jas config doctor line. Message never carries a setting's
+// value: a value can be a secret pasted into the wrong key.
+type Finding struct {
+	Level   FindingLevel `json:"level"`
+	Key     string       `json:"key"`
+	File    string       `json:"file"`
+	Message string       `json:"message"`
+	Fix     string       `json:"fix"`
+}
+
+// DoctorFile is one config file as written. Profile names the profile a
+// ScopeProfile file belongs to; Parent marks an ancestor of the active one.
+type DoctorFile struct {
+	Scope   Scope
+	Profile string
+	Parent  bool
+	Path    string
+	File    File
+}
+
+// DoctorInput is what Doctor checks. Files run lowest precedence first;
+// Layers is the same files assembled, for the checks on resolved values.
+type DoctorInput struct {
+	Files      []DoctorFile
+	Trusted    bool
+	HasProject bool
+	Env        func(string) string
+	Auth       map[string]AuthEntry
+	Layers     Layers
+}
+
+// RetiredKeys were settings once; a stored value is ignored.
+var RetiredKeys = []string{"farm_bell"}
+
+const schemaKey = "$schema"
+
+// Doctor reports broken or ignored configuration using the same rules a
+// session applies. It reads nothing and never fails.
+func Doctor(in DoctorInput) []Finding {
+	var out []Finding
+	if !in.Trusted && in.HasProject {
+		out = append(out, Finding{Level: LevelInfo,
+			Message: "project and local config apply only once the project is trusted: the next chat asks; jas run needs --trust-project"})
+	}
+	for _, df := range in.Files {
+		out = append(out, checkFile(df)...)
+	}
+	out = append(out, checkEnv(in.Env)...)
+	return out
+}
+
+func checkFile(df DoctorFile) []Finding {
+	var out []Finding
+	add := func(level FindingLevel, key, msg, fix string) {
+		out = append(out, Finding{Level: level, Key: key, File: df.Path, Message: msg, Fix: fix})
+	}
+	keys := make([]string, 0, len(df.File.Values))
+	for k := range df.File.Values {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, key := range keys {
+		value := df.File.Values[key]
+		spec, known := LookupKey(key)
+		switch {
+		case key == schemaKey:
+		case slices.Contains(RetiredKeys, key):
+			add(LevelInfo, key, "retired setting, ignored", unsetFix(df, key))
+		case !known:
+			msg := "unknown setting, ignored"
+			if s := didYouMean(key); s != "" {
+				msg += fmt.Sprintf(`; did you mean %q?`, s)
+			}
+			add(LevelWarn, key, msg, unsetFix(df, key))
+		case ignoredReason(df, key, value) != "":
+			add(LevelWarn, key, "ignored here: "+ignoredReason(df, key, value), unsetFix(df, key))
+		case value != "" && spec.Validate != nil && spec.Validate(value) != nil:
+			add(LevelFail, key, invalidMessage(key, spec.Validate(value)), unsetFix(df, key))
+		}
+	}
+	for _, name := range df.File.ModelNames() {
+		if df.File.Models[name].ContextWindow <= 0 {
+			key := modelsPrefix + name + contextWindow
+			add(LevelFail, key, "invalid value for "+key+" (want a positive integer)", unsetFix(df, key))
+		}
+	}
+	names := make([]string, 0, len(df.File.Providers))
+	for n := range df.File.Providers {
+		names = append(names, n)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		p := df.File.Providers[name]
+		for _, key := range providerEntryKeys(name, p) {
+			if why := ignoredReason(df, key, ""); why != "" {
+				add(LevelWarn, key, "ignored here: "+why, unsetFix(df, key))
+				continue
+			}
+			if err := checkProviderField(name, key, p); err != nil {
+				add(LevelFail, key, invalidMessage(key, err), unsetFix(df, key))
+			}
+		}
+	}
+	return out
+}
+
+func checkProviderField(name, key string, p ProviderEntry) error {
+	if err := ValidProviderName(name); err != nil {
+		return err
+	}
+	if strings.HasSuffix(key, apiSuffix) {
+		return ValidAPI(p.API)
+	}
+	return validURL(p.BaseURL)
+}
+
+// ignoredReason is why a session drops key from df's file, "" when it applies.
+func ignoredReason(df DoctorFile, key, value string) string {
+	switch df.Scope {
+	case ScopeProject, ScopeLocal:
+		return projectIgnoreReason(key, value)
+	case ScopeProfile:
+		if UserOnly(key) || slices.Contains(profileForbiddenKeys, key) {
+			return "a profile cannot set endpoints, the provider or the profile"
+		}
+	}
+	return ""
+}
+
+func checkEnv(env func(string) string) []Finding {
+	var out []Finding
+	for _, k := range Keys {
+		name := k.EnvName()
+		v := env(name)
+		if v == "" || k.Validate == nil {
+			continue
+		}
+		if err := k.Validate(v); err != nil {
+			out = append(out, Finding{Level: LevelFail, Key: k.Name, File: string(envSource(name)),
+				Message: invalidMessage(k.Name, err), Fix: "unset " + name})
+		}
+	}
+	return out
+}
+
+// invalidMessage names key and, when the validator says it, what is wanted.
+// The text after "want" lists options or a shape, never the value.
+func invalidMessage(key string, err error) string {
+	msg := "invalid value for " + key
+	if _, want, ok := strings.Cut(err.Error(), ": want "); ok {
+		msg += " (want " + want + ")"
+	}
+	return msg
+}
+
+// unsetFix is the command that removes key from df's file.
+func unsetFix(df DoctorFile, key string) string {
+	switch df.Scope {
+	case ScopeProfile:
+		if df.Parent {
+			return fmt.Sprintf("JAS_PROFILE=%s jas config unset --in-profile %s", df.Profile, key)
+		}
+		return "jas config unset --in-profile " + key
+	case ScopeProject, ScopeLocal:
+		return fmt.Sprintf("jas config unset --%s %s", df.Scope, key)
+	}
+	return "jas config unset " + key
+}
+
+const (
+	suggestMaxDistance = 2
+	suggestMinLen      = 4
+)
+
+// didYouMean is the setting nearest to key, or "" when none is close.
+func didYouMean(key string) string {
+	if len(key) < suggestMinLen {
+		return ""
+	}
+	best, bestD := "", suggestMaxDistance+1
+	for _, k := range Keys {
+		if d := levenshtein(key, k.Name); d < bestD {
+			best, bestD = k.Name, d
+		}
+	}
+	return best
+}
+
+func levenshtein(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
+}
