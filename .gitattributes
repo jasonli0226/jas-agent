@@ -2,3 +2,4 @@
 # rewriting their line endings.
 scenario/testdata/** -text
 guard/testdata/** -text
+receipt/testdata/** -text

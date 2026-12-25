@@ -157,6 +157,7 @@ More recipes (Docker isolation, PR reviews, agent-to-agent delegation, exit code
 | `jas run "task"` | One-shot task for scripts, CI, and other agents (`--json`, `--output-schema`, exit codes) |
 | `jas bootstrap` | Scan the repo and draft `.jas/scenario.yaml` (and optionally `AGENTS.md`) |
 | `jas receipt [verify] <id\|latest\|path>` | Summarize a session's outcome, export Markdown, or verify its event chain |
+| `jas export [--content] <id\|latest\|path>` | Send one session as an OpenTelemetry trace, without message text by default |
 | `jas config set\|get\|unset\|list\|init\|doctor` | Manage layered settings; `doctor` finds broken or ignored ones |
 | `jas auth add\|list\|rm\|rotate` | Store API keys (`0600`) or `$ENV_VAR` references |
 | `jas profile list\|use\|new\|show` | Named bundles of skills, `AGENTS.md`, and settings (supports `extends`) |
@@ -211,6 +212,14 @@ Sandboxed commands get a read-only filesystem outside the project, a private tem
 | **[Event Log Contract](docs/event-log.md)** | Versioned v1 JSONL schema behind `--json`, resume, and `jas receipt` |
 | **[Design](docs/design.md)** | Architecture (6 core interfaces), trade-offs, and roadmap |
 | **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)** · **[Security](SECURITY.md)** | Releases, development setup, and vulnerability reporting |
+
+## Contributing
+
+Pull requests are welcome, from one-line fixes to new features. Pick an issue labelled [`good first issue`](https://github.com/jasonli0226/jas-agent/labels/good%20first%20issue) or [`help wanted`](https://github.com/jasonli0226/jas-agent/labels/help%20wanted), or open one to discuss a larger change first. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and what a mergeable PR needs.
+
+Thanks to everyone who has contributed:
+
+<a href="https://github.com/jasonli0226/jas-agent/graphs/contributors"><img src="https://contrib.rocks/image?repo=jasonli0226/jas-agent" alt="Contributors" /></a>
 
 ## License
 
