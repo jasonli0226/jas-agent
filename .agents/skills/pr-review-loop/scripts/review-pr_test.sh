@@ -9,7 +9,8 @@
 # only .md files runs it too. The prompt lists the packages importing a
 # changed Go package, from code and tests, and leaves out a diff that would
 # pass the argument limit. A base whose
-# installer fails stops the review instead of running a stale profile.
+# installer fails stops the review instead of running a stale profile. The
+# reviewer's sandbox cache, read-only files included, is removed afterwards.
 #
 # Usage: bash .agents/skills/pr-review-loop/scripts/review-pr_test.sh
 set -uo pipefail
@@ -22,7 +23,7 @@ fail() {
 }
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+trap 'chmod -R u+w "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
 gitc() { git -C "$1" -c user.name=t -c user.email=t@t "${@:2}"; }
 
 # origin's main has the reviewer as committed today; branch pr edits the
@@ -69,6 +70,10 @@ EOF
 cat >"$bin/jas" <<EOF
 #!/usr/bin/env bash
 [[ \$1 == profile ]] && exit 0
+[[ \$1 == sandbox ]] && { printf '{"cache_dir":"%s"}\n' "$tmp/cache/jas/sandbox-cache/abc"; exit 0; }
+mkdir -p "$tmp/cache/jas/sandbox-cache/abc/go-mod"
+: >"$tmp/cache/jas/sandbox-cache/abc/go-mod/m"
+chmod -R a-w "$tmp/cache/jas/sandbox-cache/abc/go-mod"
 printf '%s\n' "\$@" >>"$tmp/jas-calls"
 if [[ "\$*" == *"Rewrite this code review"* ]]; then
 	printf '%s\n' "\$@" >"$tmp/jas-reformat-args"
@@ -100,6 +105,7 @@ code=$?
 	fail "reviewer ran with AGENTS.md '$(cat "$tmp/jas-agents" 2>/dev/null)', want the base's"
 grep -qx -- '--profile' "$tmp/jas-args" 2>/dev/null || fail "jas did not run the reviewer profile"
 ! grep -qx -- '--trust-project' "$tmp/jas-args" 2>/dev/null || fail "the reviewer trusted the project"
+[[ -e $tmp/jas-args && ! -e $tmp/cache/jas/sandbox-cache/abc ]] || fail "the reviewer's sandbox cache was left behind"
 
 # review runs review-pr.sh --dry-run on a new branch $1 off main, made by
 # the commands in $2, and sets out and code.

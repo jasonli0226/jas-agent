@@ -110,12 +110,24 @@ issue_context() {
 
 work=$(mktemp -d)
 gh_empty=$(mktemp -d)
+sbx_cache=
 cleanup() {
 	git worktree remove --force "$work/tree" 2>/dev/null || true
 	rm -rf "$work" "$gh_empty"
+	# Go leaves its module cache read-only.
+	if [[ -n $sbx_cache ]]; then
+		chmod -R u+w "$sbx_cache" 2>/dev/null || true
+		rm -rf "$sbx_cache"
+	fi
 }
 trap cleanup EXIT
 git worktree add -q --detach "$work/tree" "$head"
+# The reviewer's sandbox keys its build cache (Go toolchain, modules, build
+# cache: hundreds of MB) to the worktree's path, which is new every review,
+# so the cache is removed with the worktree. It is not shared across
+# reviews: one PR's code could poison it for the next.
+sbx_cache=$(cd "$work/tree" && jas sandbox check --json 2>/dev/null | jq -r '.cache_dir // empty') || sbx_cache=
+[[ $sbx_cache == /*/jas/sandbox-cache/* ]] || sbx_cache=
 
 # The tests and the reviewer run in the throwaway worktree logged out of
 # GitHub, so they can run code but cannot comment, push or merge:
