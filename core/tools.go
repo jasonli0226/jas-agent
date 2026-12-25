@@ -28,7 +28,14 @@ type Result struct {
 	// Origin is the final URL an untrusted tool read ("" otherwise). It is
 	// never logged or sent to the model; the executor uses it for review.
 	Origin string
+	// Untrusted names the source of remote text in this one result, for a
+	// tool whose output is only sometimes untrusted (shell running curl).
+	// Like Origin it is never logged or sent to the model.
+	Untrusted string
 }
+
+// ShellWebSource labels shell output that carries fetched web content.
+const ShellWebSource = "web content via shell"
 
 // UntrustedOutput is implemented by tools whose output carries remote text
 // the model must treat as data. UntrustedSource names it for the label:

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -273,4 +274,18 @@ func TestShell_DescriptionWarnsAgainstPipingExitStatusAway(t *testing.T) {
 	d := Shell{}.Description()
 	assert.Contains(t, d, "tail")
 	assert.Contains(t, d, "exit status")
+}
+
+func TestShell_FlagsFetch(t *testing.T) {
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("curl not on PATH")
+	}
+	r := call(t, Shell{}, policy(t), `{"command":"curl -s --max-time 1 http://127.0.0.1:9/ ; echo done"}`)
+	assert.Eq(t, r.Untrusted, core.ShellWebSource)
+	assert.Eq(t, r.Origin, "http://127.0.0.1:9/")
+	assert.Contains(t, r.Output, "done")
+
+	r = call(t, Shell{}, policy(t), `{"command":"echo hi"}`)
+	assert.Eq(t, r.Untrusted, "")
+	assert.Eq(t, r.Origin, "")
 }

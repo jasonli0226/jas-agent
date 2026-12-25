@@ -192,6 +192,9 @@ func (Shell) Call(ctx context.Context, p core.ExecPolicy, args json.RawMessage) 
 	if err != nil {
 		return r, fmt.Errorf("shell: %w", err)
 	}
+	if origin, fetch := ShellFetch(a.Command); fetch {
+		r.Untrusted, r.Origin = core.ShellWebSource, origin
+	}
 	return r, nil
 }
 
