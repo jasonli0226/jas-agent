@@ -1341,6 +1341,23 @@ every fetch even from a granted host, since it decides whether to ask, so each
 fetch still costs one guard call (two with a fallback). The terminal
 `jas run` review has no editor and no `always`.
 
+With a guard, `shell` output from the web gets the same treatment. A `shell`
+call that runs `curl`, `wget`, `http`/`https`, `xh`, `gh api`, or
+`lynx`/`w3m`/`links -dump` (in command position, also inside pipes and
+lists, `$(…)`, function bodies, `eval`, `sh -c`/`bash -c`, and after
+wrappers such as `env`, `sudo`, `timeout` or `nohup`) has its output scored,
+reviewed and labeled `web content via shell`, and it taints the session for
+[guard actions](#guard-actions). A timed-out fetch's partial output is
+reviewed too. The chat's prompt shows the host and the command and offers no
+`always`: one command line can reach other hosts than the one shown. A
+background `task_shell` job that fetches is delivered tainted, like a
+research report, without a review of its output. Not caught: files written
+by one command and read later (`curl -o f` then `read f`, `git clone`,
+package installs),
+fetches inside scripts or interpreters (`./fetch.sh`, `python -c …`), and
+other tools that print remote text (`git ls-remote`, `npm view`, `nc`).
+Without a guard, `shell` is unchanged.
+
 With no guard, a terminal `jas run` at approve `shell` or above asks y/N before
 the model reads every fetched page. With no guard and no terminal, or with
 `--approve never`, nothing changes: the label only, no prompt, no event. A

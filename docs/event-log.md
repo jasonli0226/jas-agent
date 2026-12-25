@@ -347,7 +347,10 @@ events or `--max-tokens`.
 `unchanged` (true: a repeated `read` whose output was replaced by a note,
 which `output` holds).
 `status`: `ok`, `error`, `denied`, `cancelled`, `interrupted`, `not_run`. The
-last two are written only on resume (below).
+last two are written only on resume (below). An `output` that starts with the
+untrusted label (`[untrusted …`) taints the session on resume, whatever its
+`status` except `denied` and `cancelled`: a timed-out `shell` fetch is
+`error` yet carried page text.
 
 ### Context management
 
@@ -396,13 +399,15 @@ state carries success/failure), `duration_ms`, `result` (the text handed
 to the agent); optional `reason` (why a researcher failed: its session's
 free-text stop reason, e.g. `tokens`), `in_tokens` and `out_tokens` (a researcher's prompt and
 completion tokens), `tainted` (true when a researcher read untrusted
-content, so its report stays untrusted after a resume). Chat only. A researcher's own events are in
+content, or a shell task's command fetched from the network in a session
+with a guard, so its result stays untrusted after a resume). Chat only. A researcher's own events are in
 `tasks/<n>.events.jsonl` next to the session's file, in this same format;
 they never appear in the session's log.
 
 **`task_delivered`** — a finished task's result reached the agent. `task_id`,
-`via` (`inject` or `message`); optional `tainted` (true when the task was a
-researcher whose report counts as untrusted content for `guard_actions`).
+`via` (`inject` or `message`); optional `tainted` (true when the task's
+`task_finished` was tainted: its result counts as untrusted content for
+`guard_actions`).
 Chat only.
 
 **`budget_stop`** — `reason` (`tokens` or `timeout`). For `tokens`, also
