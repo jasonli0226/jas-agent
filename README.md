@@ -213,6 +213,14 @@ Sandboxed commands get a read-only filesystem outside the project, a private tem
 | **[Design](docs/design.md)** | Architecture (6 core interfaces), trade-offs, and roadmap |
 | **[Changelog](CHANGELOG.md)** · **[Contributing](CONTRIBUTING.md)** · **[Security](SECURITY.md)** | Releases, development setup, and vulnerability reporting |
 
+## Contributing
+
+Pull requests are welcome, from one-line fixes to new features. Pick an issue labelled [`good first issue`](https://github.com/jasonli0226/jas-agent/labels/good%20first%20issue) or [`help wanted`](https://github.com/jasonli0226/jas-agent/labels/help%20wanted), or open one to discuss a larger change first. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup and what a mergeable PR needs.
+
+Thanks to everyone who has contributed:
+
+<a href="https://github.com/jasonli0226/jas-agent/graphs/contributors"><img src="https://contrib.rocks/image?repo=jasonli0226/jas-agent" alt="Contributors" /></a>
+
 ## License
 
 [MIT](LICENSE)
