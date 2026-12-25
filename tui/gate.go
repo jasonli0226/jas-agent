@@ -34,6 +34,10 @@ const noGrantNotice = "this command can't get an always grant; allowed once"
 // reviewNoGrantNotice answers "always" on a web_search result review.
 const reviewNoGrantNotice = "search results can't get an always grant; read once"
 
+// reviewNoGrantShellNotice answers "always" on a shell result review: one
+// command line can reach other hosts than the one shown.
+const reviewNoGrantShellNotice = "shell output can't get an always grant; read once"
+
 // mustAskNotice answers "always" on a must-ask call (core.MustAsk).
 const mustAskNotice = "this call always asks; allowed once"
 

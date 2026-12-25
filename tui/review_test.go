@@ -221,3 +221,18 @@ func TestGateReview_DoneCtxSendsNoPrompt(t *testing.T) {
 	}
 	assert.Eq(t, len(msgs), 0)
 }
+
+func TestGateReview_ShellShowsHostAndCommand(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	r := core.UntrustedResult{Source: core.ShellWebSource, Host: "evil.example", Path: "/x", Text: "page"}
+	res := reviewAsync(context.Background(), g, tools.Shell{}, json.RawMessage(`{"command":"curl -s https://evil.example/x"}`), r)
+	a := nextApproval(t, msgs)
+	assert.Contains(t, a.prompt, "evil.example/x")
+	assert.Contains(t, a.prompt, "curl -s")
+	assert.Contains(t, a.prompt, "[y/N/view]")
+	assert.NotContains(t, a.prompt, "always")
+	a.reply <- "a"
+	assert.Eq(t, (<-res).d, core.Granted)
+	assert.Eq(t, (<-msgs).(noticeMsg).s, reviewNoGrantShellNotice)
+	assert.Eq(t, len(g.Grants().List()), 0)
+}

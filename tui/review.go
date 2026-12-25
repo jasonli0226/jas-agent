@@ -121,6 +121,8 @@ func (g *Gate) decideReview(t core.Tool, r core.UntrustedResult, text string) co
 		if canTrustHost(t, r) {
 			grant := g.Grants().AddHost(r.Host)
 			g.send(noticeMsg{g.redact("always: " + core.Sanitize(grant) + " (pages from this host until jas quits)")})
+		} else if t.Name() == "shell" {
+			g.send(noticeMsg{g.redact(reviewNoGrantShellNotice)})
 		} else {
 			g.send(noticeMsg{g.redact(reviewNoGrantNotice)})
 		}
@@ -154,10 +156,21 @@ func (g *Gate) reviewPrompt(t core.Tool, args json.RawMessage, r core.UntrustedR
 	return approvalMsg{prompt: b.String(), always: always, review: &r}
 }
 
-// reviewTarget names what was fetched: "<from → >host<path>" for a page, the
-// query for a search.
+// reviewTarget names what was fetched: "<from → >host<path>" for a page,
+// "host<path> · command" for shell output, the query for a search.
 func (g *Gate) reviewTarget(t core.Tool, args json.RawMessage, r core.UntrustedResult) string {
 	clean := func(s string) string { return core.Sanitize(g.redact(s)) }
+	if t.Name() == "shell" {
+		var a struct {
+			Command string `json:"command"`
+		}
+		_ = json.Unmarshal(args, &a)
+		s := a.Command
+		if r.Host != "" {
+			s = r.Host + r.Path + " · " + s
+		}
+		return clean(core.CutRunes(s, core.ReviewPreviewCols))
+	}
 	if t.Name() != "web_fetch" {
 		var a struct {
 			Query string `json:"query"`
