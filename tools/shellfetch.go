@@ -2,6 +2,7 @@ package tools
 
 import (
 	"path"
+	"regexp"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -15,6 +16,9 @@ var dumpBrowsers = map[string]bool{"lynx": true, "w3m": true, "links": true}
 
 var shellsWithC = map[string]bool{"sh": true, "bash": true, "zsh": true, "dash": true}
 
+// cOption is a short-option cluster that includes -c (bash -lc, sh -ec).
+var cOption = regexp.MustCompile(`^-[a-zA-Z]*c[a-zA-Z]*$`)
+
 // ShellFetch reports whether cmd runs a command that prints content fetched
 // from the network, and the first http(s) URL such a command is given.
 // Commands are matched in command position, after wrappers, and inside the
@@ -27,11 +31,15 @@ func ShellFetch(cmd string) (origin string, fetch bool) {
 	}
 	r := wordReader{vars: assignedValues(f, "")}
 	syntax.Walk(f, func(n syntax.Node) bool {
-		c, ok := n.(*syntax.CallExpr)
+		st, ok := n.(*syntax.Stmt)
 		if !ok {
 			return true
 		}
-		o, hit := r.callFetches(c.Args)
+		c, ok := st.Cmd.(*syntax.CallExpr)
+		if !ok {
+			return true
+		}
+		o, hit := r.callFetches(c.Args, st.Redirs)
 		fetch = fetch || hit
 		if origin == "" {
 			origin = o
@@ -41,8 +49,9 @@ func ShellFetch(cmd string) (origin string, fetch bool) {
 	return origin, fetch
 }
 
-// callFetches classifies one call; args[0] may be a wrapper.
-func (r wordReader) callFetches(args []*syntax.Word) (string, bool) {
+// callFetches classifies one call; args[0] may be a wrapper. redirs are the
+// statement's, for a shell that reads its script from a heredoc.
+func (r wordReader) callFetches(args []*syntax.Word, redirs []*syntax.Redirect) (string, bool) {
 	i := r.commandIndex(args)
 	if i < 0 {
 		return "", false
@@ -59,31 +68,78 @@ func (r wordReader) callFetches(args []*syntax.Word) (string, bool) {
 		case base == "eval":
 			return ShellFetch(r.joined(rest))
 		case shellsWithC[base]:
-			for k, a := range rest {
-				if r.readings(a)[0] == "-c" && k+1 < len(rest) {
-					return ShellFetch(r.readings(rest[k+1])[0])
-				}
-			}
+			return r.shellFetches(rest, redirs)
 		}
 	}
 	return "", false
 }
 
-// commandIndex skips the wrappers callsEnv knows, plus env and its VAR=value
-// assignments, and returns the index of the command they run, or -1.
+// shellFetches classifies a shell's script: the -c string, a heredoc or
+// here-string, or stdin from a pipe, which cannot be read and so counts. A
+// script file is not followed (a non-goal).
+func (r wordReader) shellFetches(args []*syntax.Word, redirs []*syntax.Redirect) (string, bool) {
+	for k := 0; k < len(args); k++ {
+		w := r.readings(args[k])[0]
+		switch {
+		case cOption.MatchString(w):
+			for k++; k < len(args) && r.readings(args[k])[0] == "--"; k++ {
+			}
+			if k < len(args) {
+				return ShellFetch(r.readings(args[k])[0])
+			}
+			return "", false
+		case strings.HasPrefix(w, "-") || strings.HasPrefix(w, "+"):
+		default:
+			return "", false
+		}
+	}
+	for _, rd := range redirs {
+		switch {
+		case (rd.Op == syntax.Hdoc || rd.Op == syntax.DashHdoc) && rd.Hdoc != nil:
+			return ShellFetch(r.readings(rd.Hdoc)[0])
+		case rd.Op == syntax.WordHdoc && rd.Word != nil:
+			return ShellFetch(r.readings(rd.Word)[0])
+		}
+	}
+	return "", true
+}
+
+// knownCommand reports a word that callFetches acts on.
+func (r wordReader) knownCommand(w *syntax.Word) bool {
+	for _, name := range r.readings(w) {
+		b := path.Base(name)
+		if fetchCommands[b] || dumpBrowsers[b] || shellsWithC[b] || b == "gh" || b == "eval" {
+			return true
+		}
+	}
+	return false
+}
+
+// commandIndex skips the wrappers callsEnv knows, plus env, and returns the
+// index of the command they run, or -1. After a wrapper, which of its
+// options take a value is not known, so a known command name further on wins
+// over a word that may only be an option's value (sudo -u x curl, xargs -0
+// curl): guessing wrong there would let a fetch through untainted.
 func (r wordReader) commandIndex(args []*syntax.Word) int {
-	wrapped, skipNext := false, false
+	wrapped := false
 	for i, a := range args {
 		name := r.readings(a)[0]
+		isWrapper := envWrappers[path.Base(name)] || path.Base(name) == "env"
 		switch {
-		case skipNext:
-			skipNext = false
-		case envWrappers[path.Base(name)] || path.Base(name) == "env":
+		case !wrapped && isWrapper:
 			wrapped = true
-		case wrapped && strings.HasPrefix(name, "-"):
-			skipNext = len(name) == 2
-		case wrapped && (numericArg.MatchString(name) || strings.Contains(name, "=")):
+		case !wrapped:
+			return i
+		case r.knownCommand(a):
+			return i
+		case isWrapper || strings.HasPrefix(name, "-") ||
+			numericArg.MatchString(name) || strings.Contains(name, "="):
 		default:
+			for k := i + 1; k < len(args); k++ {
+				if r.knownCommand(args[k]) {
+					return k
+				}
+			}
 			return i
 		}
 	}

@@ -202,3 +202,12 @@ func TestApprover_ReviewHostileStrings(t *testing.T) {
 	}
 	assert.Eq(t, asks, 1)
 }
+
+func TestApprover_ReviewShellShowsHostAndCommand(t *testing.T) {
+	var out bytes.Buffer
+	a := &Approver{Level: ShellOnly, In: strings.NewReader("n\n"), Out: &out, Interactive: true}
+	r := UntrustedResult{Source: ShellWebSource, Host: "evil.example", Path: "/x", Text: "page\n", Verdict: verdict(VerdictUnsure)}
+	_, err := a.Review(context.Background(), newFlagged(false), json.RawMessage(`{"command":"curl -s https://evil.example/x"}`), r)
+	assert.NoErr(t, err)
+	assert.Contains(t, out.String(), "review shell: evil.example/x · curl -s https://evil.example/x")
+}

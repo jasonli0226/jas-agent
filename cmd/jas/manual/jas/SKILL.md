@@ -145,7 +145,8 @@ replacing the parent's; see `jas profile show --resolved`).
   with no terminal. Logged as
   `guard_checked`; not a sandbox. With a guard, `shell` output of `curl`,
   `wget`, `gh api` and similar fetches gets the same review and label
-  (`web content via shell`) and taints the session.
+  (`web content via shell`) and taints the session; `gh issue view` and
+  other `gh` subcommands are not caught.
 - Guard actions: `guard_actions=true` (needs `guard_model` and
   `web_tools=true`) also scores `shell`, `task_shell`, `project`, `write`,
   `edit`, `web_fetch`, `web_search` and `task_research` calls that would run

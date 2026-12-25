@@ -290,6 +290,16 @@ func TestUntrusted_ShellFlagUncleanDeniedUnattended(t *testing.T) {
 	res, err := e.Run(context.Background(), []providers.ContentBlock{curlCall()})
 	assert.NoErr(t, err)
 	assert.Contains(t, res[0].Text, "web content via shell")
+	assert.Contains(t, res[0].Text, "the command ran")
 	assert.NotContains(t, res[0].Text, "PAGE")
 	assert.Eq(t, e.Tainted(), false)
+}
+
+func TestUntrusted_ShellFlagHumanDenialSaysCommandRan(t *testing.T) {
+	e := untrustedExec(&fakeLog{}, &reviewGate{fn: decide(Denied)}, newFlagged(false))
+	e.Guard = &fakeGuard{v: Verdict{Class: VerdictUnsure}}
+	res, err := e.Run(context.Background(), []providers.ContentBlock{curlCall()})
+	assert.NoErr(t, err)
+	assert.Contains(t, res[0].Text, "the command ran")
+	assert.Contains(t, res[0].Text, "do not re-run it")
 }

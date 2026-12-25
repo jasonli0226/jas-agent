@@ -314,11 +314,20 @@ func (a *Approver) reviewPrompt(t Tool, args json.RawMessage, r UntrustedResult)
 	return b.String()
 }
 
-// reviewTarget names what was fetched: "<from → >host<path>" for a page, the
-// query for a search.
+// reviewTarget names what was fetched: "<from → >host<path>" for a page,
+// "host<path> · command" for shell output, the query for a search.
 func (a *Approver) reviewTarget(t Tool, args json.RawMessage, r UntrustedResult) string {
 	var s string
-	if t.Name() == "web_fetch" {
+	if t.Name() == "shell" {
+		var c struct {
+			Command string `json:"command"`
+		}
+		_ = json.Unmarshal(args, &c)
+		s = c.Command
+		if r.Host != "" {
+			s = r.Host + r.Path + " · " + s
+		}
+	} else if t.Name() == "web_fetch" {
 		s = r.Host + r.Path
 		if r.From != "" {
 			s = r.From + " → " + s

@@ -133,6 +133,11 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 		r.logApproval(s, stageResult, d, "", "")
 	}
 	if denied {
+		if s.res.Untrusted != "" {
+			// The command already ran; only its output was withheld, and a
+			// rerun would repeat its side effects.
+			deniedMsg += "; the command ran, but its output was withheld: do not re-run it to see the output"
+		}
 		s.settle(Result{Output: deniedMsg, IsError: true}, statusDenied)
 		return
 	}
