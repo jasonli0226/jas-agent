@@ -121,6 +121,12 @@ func printSummary(w io.Writer, s receipt.Summary) {
 	fmt.Fprintf(w, "opens: %d, turns: %d, duration: %dms\n", s.Opens, s.Turns, s.DurationMS)
 	fmt.Fprintf(w, "tokens: prompt %d, completion %d, cached %d\n", s.PromptTokens, s.CompletionTokens, s.CachedTokens)
 	fmt.Fprintf(w, "tool calls: %d%s\n", s.ToolCalls, statusCounts(s.ToolResults))
+	if tt := receipt.ToolTimeText(s.ToolTime); tt != "" {
+		fmt.Fprintf(w, "tool time: %s\n", tt)
+	}
+	if s.Elided > 0 || s.Compactions > 0 {
+		fmt.Fprintf(w, "context: elided %d, compacted %d\n", s.Elided, s.Compactions)
+	}
 	fmt.Fprintf(w, "approvals: granted %d, denied %d, unavailable %d; protect denied: %d\n",
 		s.Approvals.Granted, s.Approvals.Denied, s.Approvals.Unavailable, s.ProtectDenied)
 	for _, c := range s.Checks {

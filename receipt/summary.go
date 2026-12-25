@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
@@ -302,6 +304,27 @@ func FormatMS(ms int64) string {
 		return fmt.Sprintf("%.1fs", float64(ms)/1000)
 	}
 	return (time.Duration(ms) * time.Millisecond).Round(time.Second).String()
+}
+
+// ToolTimeText lists tools by time spent, longest first:
+// "shell 9m12s (14), read 0.4s (30)". Empty when no call was timed.
+func ToolTimeText(tt map[string]ToolTime) string {
+	names := make([]string, 0, len(tt))
+	for n := range tt {
+		names = append(names, n)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		a, b := tt[names[i]], tt[names[j]]
+		if a.MS != b.MS {
+			return a.MS > b.MS
+		}
+		return names[i] < names[j]
+	})
+	parts := make([]string, len(names))
+	for i, n := range names {
+		parts[i] = fmt.Sprintf("%s %s (%d)", n, FormatMS(tt[n].MS), tt[n].Calls)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // untimed statuses are results whose start, if any, does not bound the

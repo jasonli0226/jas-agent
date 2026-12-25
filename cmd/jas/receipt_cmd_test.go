@@ -167,3 +167,20 @@ func TestPrintSummary_EscapesControlRunes(t *testing.T) {
 	}
 	assert.Contains(t, out, "final message:\nline1\nred ")
 }
+
+func TestPrintSummary_ToolTimeAndContext(t *testing.T) {
+	var b strings.Builder
+	printSummary(&b, receipt.Summary{
+		ToolTime:    map[string]receipt.ToolTime{"shell": {Calls: 14, MS: 552000}, "read": {Calls: 30, MS: 400}, "ls": {Calls: 1, MS: 400}},
+		Elided:      2,
+		Compactions: 1,
+		ToolResults: map[string]int{},
+	})
+	assert.Contains(t, b.String(), "tool time: shell 9m12s (14), ls 0.4s (1), read 0.4s (30)\n")
+	assert.Contains(t, b.String(), "context: elided 2, compacted 1\n")
+
+	b.Reset()
+	printSummary(&b, receipt.Summary{ToolResults: map[string]int{}})
+	assert.NotContains(t, b.String(), "tool time:")
+	assert.NotContains(t, b.String(), "context:")
+}
