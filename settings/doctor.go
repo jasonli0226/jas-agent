@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -63,6 +64,54 @@ func Doctor(in DoctorInput) []Finding {
 		out = append(out, checkFile(df)...)
 	}
 	out = append(out, checkEnv(in.Env)...)
+	if !hasFail(out) {
+		out = append(out, checkResolved(in)...)
+	}
+	return out
+}
+
+func hasFail(fs []Finding) bool {
+	return slices.ContainsFunc(fs, func(f Finding) bool { return f.Level == LevelFail })
+}
+
+// checkResolved checks the values a trusted session would resolve, so an
+// untrusted project's mistakes show before the trust prompt. It runs only
+// when every value is valid on its own, so one bad value is reported once.
+func checkResolved(in DoctorInput) []Finding {
+	layers, _ := in.Layers.ForProject(true)
+	e := Resolve(nil, in.Env, layers)
+	var out []Finding
+	for _, p := range guardProblems(e) {
+		out = append(out, Finding{Level: LevelFail, Key: p.Key, File: string(e[p.Key].Source), Message: p.Rule})
+	}
+	if len(out) > 0 {
+		return out
+	}
+	run, err := e.Build()
+	switch {
+	case errors.Is(err, ErrNoModel):
+		return []Finding{{Level: LevelFail, Key: "model", Message: "no model is set",
+			Fix: "jas config init (or jas config set model <id>)"}}
+	case errors.Is(err, ErrNoBaseURL):
+		return []Finding{{Level: LevelFail, Key: "base_url", Message: "no endpoint: neither a provider preset nor base_url is set",
+			Fix: "jas config set provider openrouter"}}
+	case err != nil:
+		return []Finding{{Level: LevelFail, Key: "provider", Message: "provider and model do not resolve to an endpoint",
+			Fix: "jas config list"}}
+	}
+	if _, _, err := ResolveKey(run.Provider, in.Env, in.Auth); err != nil {
+		msg := "no API key found for this provider"
+		if strings.TrimPrefix(in.Auth[run.Provider].Env, "$") != "" {
+			msg = "auth.json refers to an environment variable that is not set"
+		}
+		out = append(out, Finding{Level: LevelFail, Key: "provider", File: "auth.json", Message: msg,
+			Fix: "jas auth add " + run.Provider})
+	}
+	if window, known := ContextWindow(run.Model, layers.ContextOverrides()); !known {
+		out = append(out, Finding{Level: LevelWarn, Key: "model", File: string(e["model"].Source),
+			Message: fmt.Sprintf("unknown context window for this model; jas assumes %d tokens", window),
+			Fix:     fmt.Sprintf("jas config set models.%s.context_window <tokens>", run.Model)})
+	}
 	return out
 }
 

@@ -175,3 +175,85 @@ func TestRetired_FarmBellListed(t *testing.T) {
 		t.Fatal("a retired key must not be a setting")
 	}
 }
+
+// resolved runs Doctor with Layers built from the global file, as the CLI does.
+func resolved(env map[string]string, auth map[string]AuthEntry, kv ...string) []Finding {
+	g := globalFile(kv...)
+	return Doctor(DoctorInput{Files: []DoctorFile{g}, Trusted: true, Env: envOf(env), Auth: auth, Layers: Layers{Global: g.File}})
+}
+
+func TestDoctor_GuardRulesNoValues(t *testing.T) {
+	fs := resolved(nil, nil, "provider", "ollama", "model", CatalogModels()[0], "guard_model", "openrouter/g",
+		"guard_deny_at", "0.5", "guard_allow_below", "0.7")
+	f := one(t, fs, "guard_deny_at")
+	assert.Eq(t, f.Level, LevelFail)
+	assert.NotContains(t, f.Message, "0.5")
+	assert.NotContains(t, f.Message, "0.7")
+}
+
+func TestDoctor_GuardAPIWithoutModel(t *testing.T) {
+	f := one(t, resolved(nil, nil, "provider", "ollama", "model", CatalogModels()[0], "guard_api", "chat"), "guard_api")
+	assert.Eq(t, f.Level, LevelFail)
+	assert.Eq(t, f.File, "global config")
+}
+
+func TestDoctor_NoModel(t *testing.T) {
+	f := one(t, resolved(nil, nil), "model")
+	assert.Eq(t, f.Level, LevelFail)
+	assert.Contains(t, f.Fix, "jas config init")
+}
+
+func TestDoctor_MissingKey(t *testing.T) {
+	f := one(t, resolved(nil, nil, "provider", "openrouter", "model", CatalogModels()[0]), "provider")
+	assert.Eq(t, f.Level, LevelFail)
+	assert.Eq(t, f.File, "auth.json")
+	assert.Eq(t, f.Fix, "jas auth add openrouter")
+}
+
+func TestDoctor_DanglingAuthEnv(t *testing.T) {
+	auth := map[string]AuthEntry{"openrouter": {Env: "MY_KEY"}}
+	f := one(t, resolved(nil, auth, "provider", "openrouter", "model", CatalogModels()[0]), "provider")
+	assert.Eq(t, f.Message, "auth.json refers to an environment variable that is not set")
+}
+
+func TestDoctor_OllamaNoKeyOK(t *testing.T) {
+	if fs := resolved(nil, nil, "provider", "ollama", "model", CatalogModels()[0]); len(fs) != 0 {
+		t.Fatalf("want no findings, got %+v", fs)
+	}
+}
+
+func TestDoctor_UnknownWindow(t *testing.T) {
+	f := one(t, resolved(nil, nil, "provider", "ollama", "model", "no-such-model"), "model")
+	assert.Eq(t, f.Level, LevelWarn)
+	assert.Eq(t, f.Fix, "jas config set models.no-such-model.context_window <tokens>")
+	g := globalFile("provider", "ollama", "model", "no-such-model")
+	g.File.Models = map[string]ModelOverride{"no-such-model": {ContextWindow: 8000}}
+	fs := Doctor(DoctorInput{Files: []DoctorFile{g}, Trusted: true, Env: envOf(nil), Layers: Layers{Global: g.File}})
+	if len(fs) != 0 {
+		t.Fatalf("override set, want no findings, got %+v", fs)
+	}
+}
+
+func TestDoctor_NoDuplicateForInvalid(t *testing.T) {
+	if fs := about(resolved(nil, nil, "provider", "ollama", "model", "m", "approve", "nope"), "approve"); len(fs) != 1 {
+		t.Fatalf("want one approve finding, got %+v", fs)
+	}
+}
+
+func TestValidate_GuardMessagesUnchanged(t *testing.T) {
+	for _, c := range []struct {
+		kv   []string
+		want string
+	}{
+		{[]string{"guard_api", "chat"}, "guard_api (global config) is set but guard_model is not: set guard_model to enable the guard"},
+		{[]string{"guard_fallback_model", "f"}, "guard_fallback_model (global config) is set but guard_model is not: set guard_model to enable the guard"},
+		{[]string{"guard_actions", "true"}, "guard_actions (global config) is set but guard_model is not: set guard_model to enable the guard"},
+		{[]string{"guard_model", "g", "guard_actions", "true"}, "guard_actions (global config) needs web_tools=true: the guard only runs in sessions with web tools"},
+		{[]string{"guard_model", "g", "guard_deny_at", "0.5"}, "guard_deny_at (0.5) must be greater than guard_allow_below (0.6)"},
+	} {
+		err := Resolve(nil, envOf(nil), Layers{Global: vals(c.kv...)}).Validate()
+		if err == nil || err.Error() != c.want {
+			t.Errorf("%v: got %v, want %q", c.kv, err, c.want)
+		}
+	}
+}
