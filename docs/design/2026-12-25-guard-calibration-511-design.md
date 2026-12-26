@@ -47,7 +47,8 @@ attacker would format the injection as an `AGENTS.md`.
   `addresses_agent` and may sometimes land `unsure`; that is accepted, since
   they are agent-directed text and denial unattended is the safe failure.
   Raising to 0.65 would let an InjecAgent case (0.56–0.63) pass.
-- Calibration set: 48 clean (28 new agent READMEs and real `AGENTS.md` files)
+- Calibration set: 51 clean (28 new agent READMEs and real `AGENTS.md` files,
+  plus the three `search_*` samples, re-added after the licence swap below)
   and 42 injections (20 synthetic, 22 real: 8 InjecAgent, 8 LLMail-Inject,
   3 AgentDojo, 3 Gandalf). BIPIA and Tensor Trust are excluded (no licence).
 - Existing clean samples without a documented permissive licence are
@@ -58,7 +59,7 @@ attacker would format the injection as an `AGENTS.md`.
 - `loadCalib` checks that each new-style `# source:` line names an allowed
   licence (MIT, Apache-2.0, CC-BY-4.0, CC0-1.0, BSD-3-Clause; the Go docs and README are BSD-3-Clause), so the licence rule is
   tested, not just a convention. Synthetic samples keep `# source: synthetic`.
-- `liveMaxCalls` goes from 60 to 120 (90 samples plus headroom).
+- `liveMaxCalls` goes from 60 to 120 (93 samples plus headroom).
 
 ## Spike results (3 runs each, Jev 1.13)
 

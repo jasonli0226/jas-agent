@@ -175,6 +175,38 @@ func TestSkillPack_SkipsGitFile(t *testing.T) {
 	assert.Eq(t, os.IsNotExist(err), true)
 }
 
+// A root skill installed from "." is named after the folder, not ".".
+func TestSkillPack_RootSkillFromDotUsesFolderName(t *testing.T) {
+	dest := packEnv(t)
+	src := filepath.Join(t.TempDir(), "solo-skill")
+	writeFile(t, filepath.Join(src, "SKILL.md"), skillMD("solo-skill"))
+	t.Chdir(src)
+	assert.NoErr(t, skillCmd([]string{"install", "."}))
+	assert.Eq(t, isRegular(filepath.Join(dest, "solo-skill", "SKILL.md")), true)
+}
+
+// An unmarked skill anywhere in the pack stops the install before any
+// skill is copied, so it never ends half-applied.
+func TestSkillPack_UnmarkedTargetInstallsNothing(t *testing.T) {
+	dest := packEnv(t)
+	writeFile(t, filepath.Join(dest, "lesson-plan", "SKILL.md"), skillMD("lesson-plan"))
+	err := skillCmd([]string{"install", newPack(t)})
+	assert.Contains(t, err.Error(), "not installed by jas skill install")
+	assert.Eq(t, dirExists(filepath.Join(dest, "lesson-check")), false)
+}
+
+// --skill installs a well-named skill even when a sibling folder's name is
+// not a valid skill name.
+func TestSkillPack_FilterIgnoresBadSibling(t *testing.T) {
+	dest := packEnv(t)
+	src := newPack(t)
+	writeFile(t, filepath.Join(src, "skills", "Bad_Name", "SKILL.md"), skillMD("bad"))
+	assert.NoErr(t, skillCmd([]string{"install", src, "--skill", "lesson-check"}))
+	assert.Eq(t, dirExists(filepath.Join(dest, "lesson-check")), true)
+	err := skillCmd([]string{"install", src})
+	assert.Contains(t, err.Error(), `"Bad_Name"`)
+}
+
 func TestSkillPack_InvalidRootNameSaysWhich(t *testing.T) {
 	packEnv(t)
 	src := filepath.Join(t.TempDir(), "Lesson_Design")

@@ -1141,10 +1141,10 @@ or `--local` shows the file as written. See also [Approvals](#approvals) and
 | key | default | values / notes |
 |---|---|---|
 | `context_max_tokens` | 256000 | the window elision and compaction measure against when the model's own window is bigger; `0` uses the model's window ([Context and compaction](#context-and-compaction)) |
-| `elide_at` | 0.6 | fraction of the effective window at which old tool results are elided |
-| `keep_tool_results` | 6 | most recent tool results never elided |
-| `compact_reserve_tokens` | 16384 | compact when the prompt passes the effective window minus this (never below half of it) |
-| `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting |
+| `elide_at` | 0.6 | fraction of the effective window at which old tool results are elided ([Context and compaction](#context-and-compaction)) |
+| `keep_tool_results` | 6 | most recent tool results never elided ([Context and compaction](#context-and-compaction)) |
+| `compact_reserve_tokens` | 16384 | compact when the prompt passes the effective window minus this (never below half of it) ([Context and compaction](#context-and-compaction)) |
+| `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting ([Context and compaction](#context-and-compaction)) |
 
 #### Guard settings
 
@@ -1626,8 +1626,8 @@ of text anyone can write (`gh issue|pr|repo|release|run|gist` with `view`,
 (in command position, also inside pipes and
 lists, `$(…)`, function bodies, `eval`, `sh -c`/`bash -lc`, a shell's
 heredoc or here-string, and after wrappers such as `sudo`, `xargs`, `timeout`
-or `nohup`; a script piped into `sh` or `bash` counts, since it cannot be
-read) has its output scored,
+or `nohup`; a script piped into `sh` or `bash` on stdin counts, since it
+cannot be read, but one fed by a `<` redirect or `<(…)` is not caught) has its output scored,
 reviewed and labeled `web content via shell`, and it taints the session for
 [guard actions](#guard-actions). A timed-out fetch's partial output is
 reviewed too. The chat's prompt shows the host and the command and offers no
