@@ -138,6 +138,7 @@ pre {
   font-weight: 700;
   font-size: 16px;
   letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .brand:hover {
@@ -161,6 +162,7 @@ pre {
   align-items: center;
   gap: 18px;
   overflow-x: auto;
+  min-width: 0;
 }
 
 .top-nav a {
@@ -296,11 +298,12 @@ pre {
   border: 1px solid var(--border);
   font-family: var(--font-mono);
   font-size: 13.5px;
-  overflow-x: auto;
 }
 
 .install-bar code {
   white-space: nowrap;
+  overflow-x: auto;
+  min-width: 0;
 }
 
 .prompt-sigil {
@@ -424,24 +427,24 @@ pre {
   height: auto;
 }
 
-.arch-dark {
+.arch-figure .arch-dark {
   display: none;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .arch-light {
+  :root:not([data-theme="light"]) .arch-figure .arch-light {
     display: none;
   }
-  :root:not([data-theme="light"]) .arch-dark {
+  :root:not([data-theme="light"]) .arch-figure .arch-dark {
     display: block;
   }
 }
 
-:root[data-theme="dark"] .arch-light {
+:root[data-theme="dark"] .arch-figure .arch-light {
   display: none;
 }
 
-:root[data-theme="dark"] .arch-dark {
+:root[data-theme="dark"] .arch-figure .arch-dark {
   display: block;
 }
 
@@ -837,5 +840,11 @@ pre {
   }
   .top-nav {
     gap: 12px;
+  }
+}
+
+@media (max-width: 640px) {
+  .brand-badge {
+    display: none;
   }
 }

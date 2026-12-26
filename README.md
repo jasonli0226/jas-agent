@@ -7,7 +7,7 @@
 
 > A single-binary coding agent in Go — inline terminal chat for pair programming and scriptable `jas run` for CI, scripts, and other agents. Every run leaves a verifiable JSONL receipt.
 
-English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
+English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) · [Docs site](https://jasonli0226.github.io/jas-agent/)
 
 *The repository is `jas-agent`; the CLI command it installs is `jas`.*
 
