@@ -368,6 +368,20 @@ pre {
   margin-bottom: 24px;
 }
 
+/* The figure and the door cards say the same thing; the figure is
+   unreadable at phone width, so each width shows one of them. */
+@media (min-width: 721px) {
+  .doors-grid {
+    display: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .arch-figure {
+    display: none;
+  }
+}
+
 .door-card {
   padding: 22px 24px;
   border-radius: 12px;
