@@ -85,7 +85,7 @@
         </article>
         <article class="card">
           <h3>Model-agnostic &amp; extensible</h3>
-          <p>Works with OpenRouter, OpenAI, Ollama, vLLM, DeepSeek, Groq, Microsoft Foundry, and native Anthropic Messages. Compatible with Agent Skills (<code>SKILL.md</code>) and named profiles.</p>
+          <p>Works with OpenRouter, OpenAI, Ollama, vLLM, DeepSeek, Groq, Microsoft Foundry, and native Anthropic Messages (experimental). Compatible with Agent Skills (<code>SKILL.md</code>) and named profiles.</p>
         </article>
       </div>
     </div>
@@ -98,7 +98,26 @@
       <div class="two-col">
         <div class="terminal-card">
           <div class="terminal-head">
-            <span>Run a bounded job &amp; inspect its receipt</span>
+            <span>1. Configure OpenRouter or local Ollama</span>
+            <button class="copy-btn" type="button" data-copy="jas auth add openrouter
+jas config set provider openrouter
+jas config set model z-ai/glm-5.3
+jas">Copy</button>
+          </div>
+          <pre><code># Cloud provider (OpenRouter)
+$ jas auth add openrouter
+$ jas config set provider openrouter
+$ jas config set model z-ai/glm-5.3
+$ jas
+
+# Or local models with Ollama (no API key)
+$ jas config set provider ollama
+$ jas config set model qwen2.5-coder
+$ jas</code></pre>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-head">
+            <span>2. Run a bounded job &amp; inspect its receipt</span>
             <button class="copy-btn" type="button" data-copy="jas run --trust-project --max-tokens 200000 &quot;fix the retry backoff test in pkg/client&quot;
 jas receipt latest">Copy</button>
           </div>
@@ -115,25 +134,6 @@ opens: 1, turns: 4, duration: 18420ms
 tokens: prompt 14200, completion 1180, cached 9600
 tool calls: 5 (ok 5)
 check round 1: go test ./... → exit 0</code></pre>
-        </div>
-        <div class="terminal-card">
-          <div class="terminal-head">
-            <span>Configure OpenRouter or local Ollama</span>
-            <button class="copy-btn" type="button" data-copy="jas auth add openrouter
-jas config set provider openrouter
-jas config set model z-ai/glm-5.3
-jas">Copy</button>
-          </div>
-          <pre><code># Cloud provider (OpenRouter)
-$ jas auth add openrouter
-$ jas config set provider openrouter
-$ jas config set model z-ai/glm-5.3
-$ jas
-
-# Or local models with Ollama (no API key)
-$ jas config set provider ollama
-$ jas config set model qwen2.5-coder
-$ jas</code></pre>
         </div>
       </div>
     </div>
