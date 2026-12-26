@@ -7,7 +7,7 @@
 
 > 单一静态二进制的 Go 编程代理 —— 终端内联聊天用于结对编程，`jas run` 用于脚本、CI 与其他代理调用。每次运行都会留下可验证的 JSONL 回执（receipt）。
 
-[English](README.md) | 简体中文 | [繁體中文](README.zh-TW.md)
+[English](README.md) | 简体中文 | [繁體中文](README.zh-TW.md) · [文档站点](https://jasonli0226.github.io/jas-agent/)
 
 > 本文是英文版的摘要翻译，以[英文版](README.md)为准（基于 `2b81585`）。
 
