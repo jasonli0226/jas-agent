@@ -1,11 +1,12 @@
 # jas-agent
 
 [![CI](https://github.com/jasonli0226/jas-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/jasonli0226/jas-agent/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/Docs-GitHub%20Pages-0969da?logo=githubpages&logoColor=white)](https://jasonli0226.github.io/jas-agent/)
 [![Release](https://img.shields.io/github/v/release/jasonli0226/jas-agent)](https://github.com/jasonli0226/jas-agent/releases)
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](go.mod)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> A single-binary coding agent in Go — inline terminal chat for pair programming and scriptable `jas run` for CI, scripts, and other agents. Every run leaves a verifiable JSONL receipt.
+> **jas-agent** (`jas`) is a single-binary coding agent in Go — inline terminal chat for pair programming and scriptable `jas run` for CI, scripts, and other agents. Every run leaves a verifiable JSONL receipt.
 
 English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) · [Docs site](https://jasonli0226.github.io/jas-agent/)
 
@@ -15,7 +16,7 @@ English | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) · [
 
 ## One harness, two doors
 
-Most coding agents optimize for either interactive terminal UI or ad-hoc scripting. `jas` puts both on the same small Go binary—sharing one toolset, approval ladder, secret redaction layer, and versioned JSONL event log:
+Most coding agents optimize for either interactive terminal UI or ad-hoc scripting. `jas-agent` (`jas`) puts both on the same small Go binary—sharing one toolset, approval ladder, secret redaction layer, and versioned JSONL event log:
 
 - **Inline chat (`jas`)** when **you** are driving — replies and diffs stream directly into your terminal's own scrollback (no fullscreen TUI takeover, so native scroll, copy/paste, and tmux keep working).
 - **One-shot jobs (`jas run`)** when a **script, CI pipeline, or another agent** is driving — deterministic exit codes, streaming `--json` events, `--output-schema` validation, and an auditable receipt at the end.
@@ -43,7 +44,7 @@ approvals: granted 1, denied 0, unavailable 0; protect denied: 0
 check round 1: go test ./... → exit 0
 ```
 
-## Why jas?
+## Why jas-agent?
 
 | | |
 |---|---|
@@ -202,6 +203,8 @@ For unattended or tighter runs, opt in to the built-in OS sandbox (`--sandbox=au
 Sandboxed commands get a read-only filesystem outside the project, a private temp dir, and hidden home credential directories (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.jas`, etc.), while keeping network access open. Run `jas sandbox check` to see what your machine supports. For full network and `$HOME` isolation, run `jas` inside Docker or `bubblewrap`—see [manual → Shell sandbox](docs/manual.md#shell-sandbox) and [docs/use-cases.md](docs/use-cases.md#10-unattended-runs-with-a-shell-sandbox---sandbox) for recipes.
 
 ## Documentation
+
+Browse the rendered docs at **[jasonli0226.github.io/jas-agent](https://jasonli0226.github.io/jas-agent/)**, or read the source Markdown directly:
 
 | Guide | What's inside |
 |---|---|
