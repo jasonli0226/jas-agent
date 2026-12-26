@@ -26,7 +26,7 @@ type TokenPool struct {
 	writeWeight float64 // charge per cache-write prompt token; 0 = unset (1). Read on the root only
 }
 
-// MaxCacheWriteWeight is the highest cache_write_weight a pool honours.
+// MaxCacheWriteWeight is the highest cache-write weight a pool honours.
 const MaxCacheWriteWeight = 10
 
 // NewTokenPool returns a pool named name with the given limit (<= 0 means
@@ -36,8 +36,8 @@ func NewTokenPool(name string, limit int, parent *TokenPool) *TokenPool {
 }
 
 // SetCachedWeight sets the share of a cached prompt token that settling
-// charges (cached_token_weight). Every pool in a chain uses its root's
-// weight; unset charges in full.
+// charges. Every pool in a chain uses its root's weight; unset charges in
+// full.
 func (p *TokenPool) SetCachedWeight(w float64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -45,8 +45,8 @@ func (p *TokenPool) SetCachedWeight(w float64) {
 }
 
 // SetCacheWriteWeight sets what settling charges per prompt token written
-// to the provider's cache (cache_write_weight). Every pool in a chain uses
-// its root's weight; unset charges 1.
+// to the provider's cache. Every pool in a chain uses its root's weight;
+// unset charges 1.
 func (p *TokenPool) SetCacheWriteWeight(w float64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()

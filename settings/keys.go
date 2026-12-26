@@ -9,17 +9,15 @@ import (
 
 // Defaults (design §3 "Tool execution policy").
 const (
-	DefaultMaxTurns          = 50
-	DefaultMaxToolOutput     = 32768
-	DefaultElideAt           = "0.6"
-	DefaultCachedTokenWeight = "0.1"  // share of a cached prompt token charged against token budgets
-	DefaultCacheWriteWeight  = "1.25" // charge per cache-write prompt token (Anthropic's write premium)
-	DefaultKeepToolResults   = 6
-	DefaultApprove           = "never"
-	DefaultCompactReserve    = 16384 // matches core.DefaultCompactReserve
-	DefaultCompactKeep       = 20000 // matches core.DefaultCompactKeep
-	DefaultMaxOutputTokens   = 16000
-	DefaultContextMaxTokens  = 256000 // the window elision and compaction see on bigger models (#333)
+	DefaultMaxTurns         = 50
+	DefaultMaxToolOutput    = 32768
+	DefaultElideAt          = "0.6"
+	DefaultKeepToolResults  = 6
+	DefaultApprove          = "never"
+	DefaultCompactReserve   = 16384 // matches core.DefaultCompactReserve
+	DefaultCompactKeep      = 20000 // matches core.DefaultCompactKeep
+	DefaultMaxOutputTokens  = 16000
+	DefaultContextMaxTokens = 256000 // the window elision and compaction see on bigger models (#333)
 
 	homeDirName = ".jas"
 )
@@ -138,10 +136,6 @@ var Keys = []KeySpec{
 		Summary: "fraction of the window at which old tool results are elided"},
 	{Name: "context_max_tokens", Default: strconv.Itoa(DefaultContextMaxTokens), Validate: nonNegativeInt, Group: GroupContext,
 		Summary: "window cap for elision and compaction on big models; 0 = the model's window"},
-	{Name: "cached_token_weight", Default: DefaultCachedTokenWeight, Validate: fractionOpen, Group: GroupLimits,
-		Summary: "share of a cached prompt token charged against token caps"},
-	{Name: "cache_write_weight", Default: DefaultCacheWriteWeight, Validate: cacheWriteWeight, Group: GroupLimits,
-		Summary: "charge per cache-write prompt token against token caps"},
 	{Name: "keep_tool_results", Default: strconv.Itoa(DefaultKeepToolResults), Validate: nonNegativeInt, Group: GroupContext,
 		Summary: "most recent tool results never elided"},
 	{Name: "redact_skip_paths", Validate: anyValue, Group: GroupSafety,

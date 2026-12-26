@@ -232,16 +232,22 @@ func (ra runArgs) tokenPool(cfg settings.Run) *core.TokenPool {
 	if ra.maxTokens <= 0 {
 		return nil
 	}
-	return rootPool("run", ra.maxTokens, cfg)
+	return rootPool("run", ra.maxTokens)
 }
 
+// Token caps charge a cached prompt token at a tenth (its usual price) and a
+// cache-write prompt token at Anthropic's 1.25 write premium.
+const (
+	cachedTokenWeight = 0.1
+	cacheWriteWeight  = 1.25
+)
+
 // rootPool is a token pool with no parent that charges cached prompt
-// tokens at cfg's cached_token_weight and cache writes at its
-// cache_write_weight.
-func rootPool(name string, limit int, cfg settings.Run) *core.TokenPool {
+// tokens at cachedTokenWeight and cache writes at cacheWriteWeight.
+func rootPool(name string, limit int) *core.TokenPool {
 	p := core.NewTokenPool(name, limit, nil)
-	p.SetCachedWeight(cfg.CachedTokenWeight)
-	p.SetCacheWriteWeight(cfg.CacheWriteWeight)
+	p.SetCachedWeight(cachedTokenWeight)
+	p.SetCacheWriteWeight(cacheWriteWeight)
 	return p
 }
 
