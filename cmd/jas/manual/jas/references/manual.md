@@ -1146,7 +1146,7 @@ The guard checks fetched pages for prompt injection; see [Guard](#guard).
 | key | default | values / notes |
 |---|---|---|
 | `guard_model` | _(unset, guard off)_ | `<provider>/<model>` of the untrusted-content classifier, e.g. `openrouter/typesafe/jev-1.13`; uses that provider's existing auth. Applies only when `web_tools` is on |
-| `guard_api` | decisions | `decisions` (OpenRouter Decisions API) or `chat` (any chat model, JSON verdict). Setting it without `guard_model` is an error |
+| `guard_api` | auto | `auto` uses `decisions` (OpenRouter Decisions API) when `guard_model` is on OpenRouter at its preset URL, else `chat` (any chat model, JSON verdict); set `decisions` or `chat` to force one. Setting `decisions` or `chat` without `guard_model` is an error |
 | `guard_fallback_model` | _(unset)_ | optional second classifier, always the `chat` API; consulted on `unsure` and when the primary fails |
 | `guard_deny_at` | 0.9 | calibration: change only with data. Any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Calibrated on 93 samples (2026-12-25) |
 | `guard_allow_below` | 0.6 | calibration: change only with data. Every score below this is `clean`. Calibrated on 93 samples (2026-12-25) |
@@ -1560,7 +1560,9 @@ jas config set --local guard_model openrouter/typesafe/jev-1.13
 ```
 
 `guard_model` uses that provider's existing auth; a missing key fails startup.
-The default `guard_api=decisions` needs the OpenRouter provider or base URL;
+By default (`guard_api=auto`) a `guard_model` on OpenRouter at its preset URL
+uses the Decisions API and any other uses `chat`. An explicit
+`guard_api=decisions` needs the OpenRouter provider or base URL;
 `guard_api=chat` works with any chat model that returns a JSON verdict, bare
 or as the only content of one ```` ```json ```` (or plain ```` ``` ````) fence. All
 six keys (`guard_model`, `guard_api`, `guard_fallback_model`, `guard_deny_at`,

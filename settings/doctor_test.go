@@ -90,6 +90,12 @@ func TestDoctor_RetiredWeights(t *testing.T) {
 	}
 }
 
+func TestDoctor_GuardAPIAutoAlone(t *testing.T) {
+	if got := about(resolved(nil, nil, "provider", "ollama", "model", CatalogModels()[0], "guard_api", "auto"), "guard_api"); len(got) != 0 {
+		t.Fatalf("guard_api=auto reported: %+v", got)
+	}
+}
+
 func TestDoctor_UserOnlyInProject(t *testing.T) {
 	p := projectFile("base_url", "https://h/v1")
 	p.File.Providers = map[string]ProviderEntry{"x": {BaseURL: "https://x/v1"}}

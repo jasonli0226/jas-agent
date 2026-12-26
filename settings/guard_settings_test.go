@@ -21,7 +21,7 @@ func TestGuardSettings(t *testing.T) {
 		r, err := buildGuard(nil, nil)
 		assert.NoErr(t, err)
 		assert.Eq(t, r.GuardModel, "")
-		assert.Eq(t, r.GuardAPI, "decisions")
+		assert.Eq(t, r.GuardAPI, "auto")
 		assert.Eq(t, r.GuardFallbackModel, "")
 		assert.Eq(t, r.GuardDenyAt, 0.9)
 		assert.Eq(t, r.GuardAllowBelow, 0.6)
@@ -57,6 +57,21 @@ func TestGuardSettings(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "guard_model") {
 				t.Fatalf("err = %v", err)
 			}
+		}
+	})
+	t.Run("guard_api auto without model is inert", func(t *testing.T) {
+		for _, c := range []struct{ env, local map[string]string }{
+			{local: map[string]string{"guard_api": "auto"}},
+			{env: map[string]string{"JAS_GUARD_API": "auto"}},
+		} {
+			_, err := buildGuard(c.env, c.local)
+			assert.NoErr(t, err)
+		}
+	})
+	t.Run("guard_api rejects other values", func(t *testing.T) {
+		_, err := buildGuard(nil, map[string]string{"guard_api": "x", "guard_model": "openrouter/x/y"})
+		if err == nil || !strings.Contains(err.Error(), "guard_api") {
+			t.Fatalf("err = %v", err)
 		}
 	})
 	t.Run("guard_api with model ok", func(t *testing.T) {

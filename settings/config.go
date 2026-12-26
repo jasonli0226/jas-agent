@@ -112,7 +112,7 @@ func guardProblems(e Effective) []guardProblem {
 	var out []guardProblem
 	noModel := strings.TrimSpace(e["guard_model"].Raw) == ""
 	const needModel = " is set but guard_model is not: set guard_model to enable the guard"
-	if e["guard_api"].Source != SourceDefault && noModel {
+	if e["guard_api"].Source != SourceDefault && strings.TrimSpace(e["guard_api"].Raw) != GuardAPIAuto && noModel {
 		out = append(out, guardProblem{"guard_api", "guard_api" + needModel})
 	}
 	if strings.TrimSpace(e["guard_fallback_model"].Raw) != "" && noModel {

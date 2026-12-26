@@ -36,7 +36,7 @@ type Run struct {
 	CompactModel       string // "" = the session's model
 	MaxOutputTokens    int    // sent as max_tokens on every model request
 	GuardModel         string // "" = off; raw ref, e.g. openrouter/typesafe/jev-1.13
-	GuardAPI           string // decisions|chat
+	GuardAPI           string // auto|decisions|chat; buildGuard resolves auto
 	GuardFallbackModel string // "" = none
 	GuardDenyAt        float64
 	GuardAllowBelow    float64

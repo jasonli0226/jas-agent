@@ -11,7 +11,10 @@ import (
 	"github.com/jasonli0226/jas-agent/settings"
 )
 
-const guardAPIDecisions = "decisions"
+const (
+	guardAPIDecisions = "decisions"
+	guardAPIChat      = "chat"
+)
 
 // buildGuard is the untrusted-result guard cfg asks for: nil when guard_model
 // is unset. Its keys resolve like a session's, per the provider the model
@@ -25,7 +28,7 @@ func buildGuard(home string, cfg settings.Run, pf settings.File, auth map[string
 		Timeout: cfg.GuardTimeout,
 	}
 	var err error
-	if cfg.GuardAPI == guardAPIDecisions {
+	if guardAPI(cfg, pf) == guardAPIDecisions {
 		chain.Primary, err = decisionsBackend(cfg, pf, auth, red)
 	} else {
 		chain.Primary, err = guardChat("guard_model", cfg.GuardModel, home, cfg, pf, auth, red)
@@ -41,6 +44,27 @@ func buildGuard(home string, cfg settings.Run, pf settings.File, auth map[string
 	return chain, nil
 }
 
+// guardAPI is the backend cfg's guard uses: an explicit decisions or chat,
+// else decisions when guard_model resolves to the OpenRouter preset, else
+// chat. A ref that does not resolve gets chat, whose builder reports it.
+func guardAPI(cfg settings.Run, pf settings.File) string {
+	if cfg.GuardAPI != "" && cfg.GuardAPI != settings.GuardAPIAuto {
+		return cfg.GuardAPI
+	}
+	prov, baseURL, _, err := pf.ResolveModel(cfg.GuardModel, cfg.Provider, cfg.BaseURL)
+	if err == nil && openRouterPreset(prov, baseURL) {
+		return guardAPIDecisions
+	}
+	return guardAPIChat
+}
+
+// openRouterPreset reports whether prov at baseURL is OpenRouter's own
+// endpoint, the only one serving the Decisions API.
+func openRouterPreset(prov, baseURL string) bool {
+	preset, _ := settings.LookupPreset(settings.ProviderOpenRouter)
+	return prov == settings.ProviderOpenRouter && strings.TrimRight(baseURL, "/") == strings.TrimRight(preset.BaseURL, "/")
+}
+
 func guardKey(setting, provider string, auth map[string]settings.AuthEntry) (string, error) {
 	key, _, err := settings.ResolveKey(provider, os.Getenv, auth)
 	if err != nil {
@@ -54,8 +78,7 @@ func decisionsBackend(cfg settings.Run, pf settings.File, auth map[string]settin
 	if err != nil {
 		return nil, usageErr("guard_model: %v", err)
 	}
-	preset, _ := settings.LookupPreset(settings.ProviderOpenRouter)
-	if prov != settings.ProviderOpenRouter || strings.TrimRight(baseURL, "/") != strings.TrimRight(preset.BaseURL, "/") {
+	if !openRouterPreset(prov, baseURL) {
 		return nil, usageErr("guard_api=decisions needs guard_model on OpenRouter (openrouter/<model>); %q resolves to provider %q at %s: use guard_api=chat for other providers", cfg.GuardModel, prov, baseURL)
 	}
 	key, err := guardKey("guard_model", prov, auth)

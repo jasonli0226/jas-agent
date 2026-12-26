@@ -8,6 +8,9 @@ import (
 )
 
 // Defaults (design §3 "Tool execution policy").
+// GuardAPIAuto lets the guard pick its API from where guard_model points.
+const GuardAPIAuto = "auto"
+
 const (
 	DefaultMaxTurns         = 50
 	DefaultMaxToolOutput    = 32768
@@ -160,8 +163,8 @@ var Keys = []KeySpec{
 		Summary: "SearXNG root for web_search; otherwise DuckDuckGo lite"},
 	{Name: "guard_model", Validate: anyValue, Group: GroupGuard,
 		Summary: "provider/model of the prompt-injection classifier; unset = guard off"},
-	{Name: "guard_api", Default: "decisions", Options: []string{"decisions", "chat"}, Validate: oneOf("decisions", "chat"), Group: GroupGuard,
-		Summary: "classifier API: decisions (OpenRouter) or chat (any chat model)"},
+	{Name: "guard_api", Default: GuardAPIAuto, Options: []string{GuardAPIAuto, "decisions", "chat"}, Validate: oneOf(GuardAPIAuto, "decisions", "chat"), Group: GroupGuard,
+		Summary: "classifier API: auto, decisions (OpenRouter) or chat (any chat model)"},
 	{Name: "guard_fallback_model", Validate: anyValue, Group: GroupGuard,
 		Summary: "second classifier, consulted on unsure or when the first fails"},
 	{Name: "guard_deny_at", Default: "0.9", Validate: fractionOpen, Group: GroupGuard,
