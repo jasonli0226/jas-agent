@@ -73,7 +73,7 @@ type Backend interface {
 	// SettingNote is what the confirmation of a write of key=value (or, with
 	// unset, an unset of key) to scope adds, e.g. " (overrides profile base)"
 	// when a --in-profile write overrides a parent profile's value, or the
-	// narrower layer that still wins over a set; "" for none.
+	// narrower layer that still wins over the change; "" for none.
 	SettingNote(scope, key, value string, unset bool) string
 	// Reload rediscovers skills and rebuilds AGENTS.md / project context into
 	// s under the trust rules. ask is called when trust must be re-confirmed

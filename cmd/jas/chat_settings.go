@@ -172,19 +172,16 @@ func (b *chatBackend) UnsetSetting(scope, key string) error {
 }
 
 // SettingNote is what the confirmation of a write of key=value to scope
-// adds: the parent profile it overrides or reveals (see inheritedNote) and,
-// for a set, the narrower layer that still wins (see overrideNote).
+// adds: the parent profile it overrides or reveals (see inheritedNote) and
+// the narrower layer that still wins (see overrideNote).
 func (b *chatBackend) SettingNote(scope, key, value string, unset bool) string {
 	s, err := parseWriteScope(scope, b.DefaultSettingsScope())
 	if err != nil {
 		return ""
 	}
 	note := inheritedNote(b.e.files, s, key, unset)
-	if unset {
-		return note
-	}
 	if line, err := b.GetSetting(key); err == nil {
-		note += overrideNote(settings.Value{Raw: line.Value, Source: settings.Source(line.Source)}, s, key, value)
+		note += overrideNote(settings.Value{Raw: line.Value, Source: settings.Source(line.Source)}, s, key, value, unset)
 	}
 	return note
 }
@@ -231,15 +228,23 @@ func scopeFlag(src settings.Source) string {
 	return ""
 }
 
-// overrideNote is the clause a write of key=value to scope adds when eff,
-// the effective value after it, comes from a narrower layer: the write is
-// stored but not what this session uses.
-func overrideNote(eff settings.Value, scope settings.Scope, key, value string) string {
+// overrideNote is the clause a write of key=value (or an unset of key) to
+// scope adds when eff, the effective value after it, comes from a narrower
+// layer: the change is stored but not what this session uses.
+func overrideNote(eff settings.Value, scope settings.Scope, key, value string, unset bool) string {
 	if sourceRank(eff.Source) >= sourceRank(scopeSource[scope]) {
 		return ""
 	}
+	flag := scopeFlag(eff.Source)
+	if unset {
+		note := " — " + string(eff.Source) + " still sets it here"
+		if flag != "" {
+			note += fmt.Sprintf("; /settings --%s unset %s to remove it there", flag, key)
+		}
+		return note
+	}
 	note := " — " + string(eff.Source) + " overrides it here"
-	if flag := scopeFlag(eff.Source); flag != "" {
+	if flag != "" {
 		note += fmt.Sprintf("; /settings --%s %s %s to change it there", flag, key, value)
 	}
 	return note

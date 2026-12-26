@@ -312,11 +312,31 @@ func TestOverrideNote(t *testing.T) {
 		{settings.SourceLocal, settings.ScopeLocal, ""},
 		{settings.SourceProject, settings.ScopeProject, ""},
 	} {
-		got := overrideNote(settings.Value{Raw: "y", Source: c.src}, c.scope, "model", "x")
+		got := overrideNote(settings.Value{Raw: "y", Source: c.src}, c.scope, "model", "x", false)
 		if got != c.want {
 			t.Errorf("overrideNote(%q, %s) = %q, want %q", c.src, c.scope, got, c.want)
 		}
 	}
+}
+
+// An unset from global that a narrower layer still overrides says so: the
+// user may have meant the override.
+func TestChatBackend_SettingsUnsetNotesNarrowerLayer(t *testing.T) {
+	e := testEnv(t)
+	e.flags = map[string]string{}
+	e.settingsTrusted = true
+	g := settings.File{Values: map[string]string{"model": "m", "provider": "custom", "base_url": "http://x/v1", "approve": "shell"}}
+	assert.NoErr(t, g.Save(settings.GlobalConfigPath(e.home)))
+	e.layers, e.files = settings.Layers{Global: g}, settings.Layers{Global: g}
+	b := &chatBackend{e: e}
+	assert.NoErr(t, b.SetSetting("local", "approve", "never"))
+	assert.NoErr(t, b.UnsetSetting("", "approve"))
+	assert.Eq(t, b.SettingNote("", "approve", "", true),
+		" — local config still sets it here; /settings --local unset approve to remove it there")
+	assert.Eq(t, overrideNote(settings.Value{Source: settings.SourceFlag}, settings.ScopeGlobal, "model", "", true),
+		" — flag still sets it here")
+	assert.NoErr(t, b.UnsetSetting("local", "approve"))
+	assert.Eq(t, b.SettingNote("local", "approve", "", true), "")
 }
 
 func TestChatBackend_SettingsScopes(t *testing.T) {
