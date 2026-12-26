@@ -118,7 +118,7 @@ func configCmd(args []string) error {
 		if len(rest) != 0 || scope != "" {
 			return usageErr("usage: jas config init")
 		}
-		return configInit(settings.GlobalConfigPath(home), home, layers.Global)
+		return configInit(context.Background(), home, root, cwd, layers.Global)
 	}
 	return usageErr("unknown config command %q\n%s", cmd, configUsage)
 }
@@ -301,8 +301,10 @@ func configList(layers settings.Layers, all bool) {
 	}
 }
 
-// configInit is the interactive onboarding: provider, key, default model.
-func configInit(path, home string, file settings.File) error {
+// configInit is the interactive onboarding: provider, key, default model,
+// safety level and web tools, then doctor's report. It writes the global file.
+func configInit(ctx context.Context, home, root, cwd string, file settings.File) error {
+	path := settings.GlobalConfigPath(home)
 	in := bufio.NewReader(os.Stdin)
 	provider, err := prompt(in, "Provider ("+strings.Join(settings.PresetNames(), "|")+")", "openrouter")
 	if err != nil {
@@ -344,7 +346,16 @@ func configInit(path, home string, file settings.File) error {
 			return usageErr("%v", err)
 		}
 	}
-	return file.Save(path)
+	if file, err = askSafety(in, file); err != nil {
+		return err
+	}
+	if err := file.Save(path); err != nil {
+		return err
+	}
+	if file.Values["web_tools"] == "true" && approveAtDefault(home, root, cwd) {
+		fmt.Fprintln(os.Stderr, webToolsNotice)
+	}
+	return initCheck(ctx, home, root, cwd)
 }
 
 func prompt(in *bufio.Reader, label, def string) (string, error) {

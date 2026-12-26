@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 
+	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/settings"
 )
 
@@ -24,5 +26,9 @@ func onboardIfNeeded() error {
 		return err
 	}
 	fmt.Fprintln(os.Stderr, "Welcome to jas. Let's set it up (rerun any time with `jas config init`).")
-	return configInit(path, home, settings.File{})
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	return configInit(context.Background(), home, core.FindRoot(cwd), cwd, settings.File{})
 }

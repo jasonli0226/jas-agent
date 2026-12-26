@@ -217,8 +217,28 @@ is a subcommand, so there is no `--profile` flag here). A profile file refuses
 `provider`, `base_url`, `search_base_url`, `profile` and `providers.*`. `list` shows
 the basic keys and every key not at its built-in default, each with its source, then a count of the rest; `list --all` shows every key. Endpoint keys are global-only and
 project/local settings need trust: [Settings](#settings). `init` asks for provider, base URL
-(custom only) and model, and writes the global file. Keys:
-[Settings](#settings).
+(custom only), key and model, then how careful jas should be and whether to
+turn on web tools, and writes the global file:
+
+```
+How careful should jas be?
+  1) fast     runs commands and edits without asking        (approve=never, sandbox=off)
+  2) guarded  asks before each shell command; sandbox if available  (approve=shell, sandbox=auto)
+  3) careful  asks before shell commands and edits; sandbox if available  (approve=mutating, sandbox=auto)
+Choice [1]:
+Let the agent fetch web pages and search? [y/N]:
+```
+
+Enter picks fast, which writes neither `approve` nor `sandbox`; guarded and
+careful write both, except that a `sandbox` already at `required` or `strict`
+is kept. The web question defaults to the current value (`[Y/n]` when web
+tools are on): `y` writes `web_tools=true`, `n` removes it. With web tools on
+and `approve` at its default in every layer, sessions ask before shell
+commands, and init says so. Init ends
+with the `doctor` report and exits 0 even when a check fails, since the
+answers are saved. Answers can be piped; a missing one takes the default.
+First-run onboarding (a bare `jas` with no `~/.jas/config.json`) asks the same
+questions. Keys: [Settings](#settings).
 
 `get --explain <key>` shows the key's value in every layer, most specific
 first, and marks the one a session started here would use:
