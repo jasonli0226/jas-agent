@@ -60,17 +60,19 @@ func TestReadSSE_SlowLongLineDoesNotTimeOut(t *testing.T) {
 	go func() {
 		defer pw.Close()
 		io.WriteString(pw, "data: ")
-		for i := 0; i < 6; i++ {
-			time.Sleep(40 * time.Millisecond) // total > idle, each gap < idle
+		// Each gap is well under idle and their total well over it; the slack
+		// absorbs a loaded CI runner oversleeping.
+		for i := 0; i < 8; i++ {
+			time.Sleep(40 * time.Millisecond)
 			io.WriteString(pw, "xx")
 		}
 		io.WriteString(pw, "\n\n")
 	}()
-	out, errc := ReadSSE(context.Background(), pr, 100*time.Millisecond)
+	out, errc := ReadSSE(context.Background(), pr, 250*time.Millisecond)
 	got, err := drain(t, out, errc)
 	assert.NoErr(t, err)
 	assert.Eq(t, len(got), 1)
-	assert.Eq(t, got[0], strings.Repeat("xx", 6))
+	assert.Eq(t, got[0], strings.Repeat("xx", 8))
 }
 
 func TestReadSSE_ContextCancel(t *testing.T) {
