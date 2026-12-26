@@ -24,9 +24,9 @@ const helpText = `commands
   /bg ! <command>        run a shell command as a background task (also /tasks)
   /tasks [n | stop n]    list background tasks, show one's output or report, or stop one
   /settings              open settings picker (enums get a value picker)
-  /settings <key> [val]  show or set a setting (default write: local; global in an untrusted project;
+  /settings <key> [val]  show or set a setting (default write: global;
                          --global, --in-profile (the active profile), --project or --local picks the file)
-  /settings unset <key>  remove a setting from local (or --global/--in-profile/--project)
+  /settings unset <key>  remove a setting from global (or --in-profile/--project/--local)
   /session               session file, tokens used, context use
   /thinking              show or hide thinking
   /approve [level]       approval level: never | shell | mutating

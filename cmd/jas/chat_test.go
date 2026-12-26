@@ -272,6 +272,73 @@ func TestChatBackend_SettingsRefreshExecPolicy(t *testing.T) {
 	assert.Eq(t, strings.Join(e.policy.RedactSkip, ","), "fixtures")
 }
 
+// A global write that a local value still overrides says so, with the
+// scope flag that changes it there.
+func TestChatBackend_SettingsWriteNotesLocalOverride(t *testing.T) {
+	e := testEnv(t)
+	e.flags = map[string]string{}
+	e.settingsTrusted = true
+	g := settings.File{Values: map[string]string{"model": "m", "provider": "custom", "base_url": "http://x/v1"}}
+	assert.NoErr(t, g.Save(settings.GlobalConfigPath(e.home)))
+	e.layers, e.files = settings.Layers{Global: g}, settings.Layers{Global: g}
+	b := &chatBackend{e: e}
+	assert.NoErr(t, b.SetSetting("local", "max_turns", "7"))
+	assert.NoErr(t, b.SetSetting("", "max_turns", "9"))
+	raw, err := os.ReadFile(settings.GlobalConfigPath(e.home))
+	assert.NoErr(t, err)
+	assert.Contains(t, string(raw), `"max_turns": "9"`)
+	assert.Eq(t, b.SettingNote("", "max_turns", "9", false),
+		" — local config overrides it here; /settings --local max_turns 9 to change it there")
+	assert.Eq(t, b.SettingNote("local", "max_turns", "7", false), "")
+	assert.Eq(t, b.SettingNote("", "approve", "shell", false), "")
+}
+
+func TestOverrideNote(t *testing.T) {
+	const want = " — %s overrides it here; /settings --%s model x to change it there"
+	for _, c := range []struct {
+		src   settings.Source
+		scope settings.Scope
+		want  string
+	}{
+		{settings.SourceLocal, settings.ScopeGlobal, fmt.Sprintf(want, "local config", "local")},
+		{settings.SourceProject, settings.ScopeGlobal, fmt.Sprintf(want, "project config", "project")},
+		{settings.ProfileSource("work"), settings.ScopeGlobal, fmt.Sprintf(want, "profile config (work)", "in-profile")},
+		{settings.ProfileSource("base"), settings.ScopeProfile, ""},
+		{settings.ProfileSource("work"), settings.ScopeLocal, ""},
+		{settings.SourceDefault, settings.ScopeGlobal, ""},
+		{settings.SourceFlag, settings.ScopeGlobal, " — flag overrides it here"},
+		{settings.Source("env JAS_MODEL"), settings.ScopeLocal, " — env JAS_MODEL overrides it here"},
+		{settings.SourceFile, settings.ScopeGlobal, ""},
+		{settings.SourceLocal, settings.ScopeLocal, ""},
+		{settings.SourceProject, settings.ScopeProject, ""},
+	} {
+		got := overrideNote(settings.Value{Raw: "y", Source: c.src}, c.scope, "model", "x", false)
+		if got != c.want {
+			t.Errorf("overrideNote(%q, %s) = %q, want %q", c.src, c.scope, got, c.want)
+		}
+	}
+}
+
+// An unset from global that a narrower layer still overrides says so: the
+// user may have meant the override.
+func TestChatBackend_SettingsUnsetNotesNarrowerLayer(t *testing.T) {
+	e := testEnv(t)
+	e.flags = map[string]string{}
+	e.settingsTrusted = true
+	g := settings.File{Values: map[string]string{"model": "m", "provider": "custom", "base_url": "http://x/v1", "approve": "shell"}}
+	assert.NoErr(t, g.Save(settings.GlobalConfigPath(e.home)))
+	e.layers, e.files = settings.Layers{Global: g}, settings.Layers{Global: g}
+	b := &chatBackend{e: e}
+	assert.NoErr(t, b.SetSetting("local", "approve", "never"))
+	assert.NoErr(t, b.UnsetSetting("", "approve"))
+	assert.Eq(t, b.SettingNote("", "approve", "", true),
+		" — local config still sets it here; /settings --local unset approve to remove it there")
+	assert.Eq(t, overrideNote(settings.Value{Source: settings.SourceFlag}, settings.ScopeGlobal, "model", "", true),
+		" — flag still sets it here")
+	assert.NoErr(t, b.UnsetSetting("local", "approve"))
+	assert.Eq(t, b.SettingNote("local", "approve", "", true), "")
+}
+
 func TestChatBackend_SettingsScopes(t *testing.T) {
 	e := testEnv(t)
 	e.layers = settings.Layers{}
@@ -287,9 +354,9 @@ func TestChatBackend_SettingsScopes(t *testing.T) {
 	assert.NoErr(t, g.Save(settings.GlobalConfigPath(e.home)))
 	e.layers.Global, e.files.Global = g, g
 	b := &chatBackend{e: e}
-	assert.Eq(t, b.DefaultSettingsScope(), "local")
+	assert.Eq(t, b.DefaultSettingsScope(), "global")
 	assert.NoErr(t, b.SetSetting("", "approve", "shell"))
-	raw, err := os.ReadFile(settings.LocalConfigPath(e.root))
+	raw, err := os.ReadFile(settings.GlobalConfigPath(e.home))
 	assert.NoErr(t, err)
 	assert.Contains(t, string(raw), `"approve": "shell"`)
 	assert.Eq(t, e.cfg.Approve, "shell")
@@ -297,10 +364,12 @@ func TestChatBackend_SettingsScopes(t *testing.T) {
 	raw, err = os.ReadFile(settings.ProjectConfigPath(e.root))
 	assert.NoErr(t, err)
 	assert.Contains(t, string(raw), `"max_turns": "9"`)
+	assert.NoErr(t, b.SetSetting("local", "approve", "mutating"))
 	line, err := b.GetSetting("approve")
 	assert.NoErr(t, err)
 	assert.Eq(t, line.Source, "local config")
 	assert.NoErr(t, b.UnsetSetting("local", "approve"))
+	assert.NoErr(t, b.UnsetSetting("", "approve"))
 	line, err = b.GetSetting("approve")
 	assert.NoErr(t, err)
 	assert.Eq(t, line.Source, "default")
