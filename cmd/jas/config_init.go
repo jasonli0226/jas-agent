@@ -45,6 +45,12 @@ func askSafety(in *bufio.Reader, file settings.File) (settings.File, error) {
 		}
 		values, ok = safetyChoice(answer)
 	}
+	// Guarded and careful mean "sandbox if available": a stricter level the
+	// user already chose (required, strict) is never lowered to auto.
+	if cur := file.Values["sandbox"]; values["sandbox"] != "" && (cur == "required" || cur == "strict") {
+		delete(values, "sandbox")
+		fmt.Fprintf(os.Stderr, "keeping sandbox=%s\n", cur)
+	}
 	for _, k := range []string{"approve", "sandbox"} {
 		if v, set := values[k]; set {
 			var err error
@@ -53,20 +59,42 @@ func askSafety(in *bufio.Reader, file settings.File) (settings.File, error) {
 			}
 		}
 	}
-	web, err := prompt(in, "Let the agent fetch web pages and search? [y/N]", "")
+	on := file.Values["web_tools"] == "true"
+	label, def := "Let the agent fetch web pages and search? [y/N]", "n"
+	if on {
+		label, def = "Let the agent fetch web pages and search? [Y/n]", "y"
+	}
+	web, err := prompt(in, label, def)
 	if err != nil {
 		return file, err
 	}
-	if w := strings.ToLower(web); w != "y" && w != "yes" {
-		return file, nil
+	switch strings.ToLower(web) {
+	case "y", "yes":
+		file, err = file.Set("web_tools", "true")
+	case "n", "no":
+		file, err = file.Unset("web_tools")
 	}
-	if file, err = file.Set("web_tools", "true"); err != nil {
+	if err != nil {
 		return file, usageErr("%v", err)
 	}
-	if file.Values["approve"] == "" && os.Getenv("JAS_APPROVE") == "" {
-		fmt.Fprintln(os.Stderr, webToolsNotice)
-	}
 	return file, nil
+}
+
+// approveAtDefault reports whether a session started here would leave
+// approve at its built-in default, the case where web tools raise it to
+// shell. It reads the saved files under the stored trust decision, as a
+// session would.
+func approveAtDefault(home, root, cwd string) bool {
+	layers, err := settings.LoadLayers(home, root)
+	if err != nil {
+		return false
+	}
+	trusted := root != "" && storedProjectTrust(root, cwd, home)
+	if layers, err = withActiveProfile(home, layers, false, trusted); err != nil {
+		return false
+	}
+	view, _ := layers.ForProject(trusted)
+	return settings.Resolve(nil, os.Getenv, view)["approve"].Source == settings.SourceDefault
 }
 
 // initCheck prints doctor's report after init saved. A failing check does

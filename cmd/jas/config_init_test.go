@@ -108,3 +108,42 @@ func TestCLI_ConfigInitDoctorFailStillSaves(t *testing.T) {
 	assert.Contains(t, errOut, "fail")
 	assert.Contains(t, errOut, "jas auth add")
 }
+
+func TestCLI_ConfigInitKeepsStricterSandbox(t *testing.T) {
+	home := t.TempDir()
+	writeGlobal(t, home, `{"sandbox":"strict"}`)
+	cfg, errOut, code := initConfig(t, home, "ollama\nm\n3\n\n")
+	assert.Eq(t, code, 0)
+	assert.Eq(t, cfg["sandbox"], any("strict"))
+	assert.Eq(t, cfg["approve"], any("mutating"))
+	assert.Contains(t, errOut, "keeping sandbox=strict")
+}
+
+func TestCLI_ConfigInitWebNoTurnsOff(t *testing.T) {
+	home := t.TempDir()
+	writeGlobal(t, home, `{"web_tools":"true"}`)
+	cfg, errOut, code := initConfig(t, home, "ollama\nm\n\nn\n")
+	assert.Eq(t, code, 0)
+	if _, ok := cfg["web_tools"]; ok {
+		t.Fatalf("web_tools kept after n: %v", cfg)
+	}
+	assert.Contains(t, errOut, "[Y/n]")
+}
+
+func TestCLI_ConfigInitWebOnKeptByEnter(t *testing.T) {
+	home := t.TempDir()
+	writeGlobal(t, home, `{"web_tools":"true"}`)
+	cfg, _, code := initConfig(t, home, "ollama\nm\n\n\n")
+	assert.Eq(t, code, 0)
+	assert.Eq(t, cfg["web_tools"], any("true"))
+}
+
+func TestCLI_ConfigInitNoticeFollowsProfile(t *testing.T) {
+	home := t.TempDir()
+	writeGlobal(t, home, `{"profile":"p"}`)
+	assert.NoErr(t, os.MkdirAll(filepath.Join(home, "profiles", "p"), 0o700))
+	assert.NoErr(t, os.WriteFile(filepath.Join(home, "profiles", "p", "config.json"), []byte(`{"approve":"never"}`), 0o600))
+	_, errOut, code := initConfig(t, home, "ollama\nm\n\ny\n")
+	assert.Eq(t, code, 0)
+	assert.NotContains(t, errOut, "web tools on:")
+}

@@ -230,8 +230,11 @@ Let the agent fetch web pages and search? [y/N]:
 ```
 
 Enter picks fast, which writes neither `approve` nor `sandbox`; guarded and
-careful write both. `y` writes `web_tools=true`; with `approve` still at its
-default, sessions then ask before shell commands, and init says so. Init ends
+careful write both, except that a `sandbox` already at `required` or `strict`
+is kept. The web question defaults to the current value (`[Y/n]` when web
+tools are on): `y` writes `web_tools=true`, `n` removes it. With web tools on
+and `approve` at its default in every layer, sessions ask before shell
+commands, and init says so. Init ends
 with the `doctor` report and exits 0 even when a check fails, since the
 answers are saved. Answers can be piped; a missing one takes the default.
 First-run onboarding (a bare `jas` with no `~/.jas/config.json`) asks the same

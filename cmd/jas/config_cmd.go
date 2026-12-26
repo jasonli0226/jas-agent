@@ -352,6 +352,9 @@ func configInit(ctx context.Context, home, root, cwd string, file settings.File)
 	if err := file.Save(path); err != nil {
 		return err
 	}
+	if file.Values["web_tools"] == "true" && approveAtDefault(home, root, cwd) {
+		fmt.Fprintln(os.Stderr, webToolsNotice)
+	}
 	return initCheck(ctx, home, root, cwd)
 }
 
