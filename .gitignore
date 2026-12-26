@@ -2,6 +2,9 @@
 /jas
 /bin/
 /dist/
+/_site/
+__pycache__/
+*.pyc
 *.exe
 *.exe~
 *.dll

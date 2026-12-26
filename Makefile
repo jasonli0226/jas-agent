@@ -4,7 +4,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 MAX_SIZE := 15728640
 
-.PHONY: build install chat test perf size manual claude-setup
+.PHONY: build install chat test perf size manual claude-setup site
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(LDFLAGS)" -o bin/jas ./cmd/jas
@@ -49,3 +49,7 @@ bench: build
 size: build
 	@sz=$$(wc -c < bin/jas); echo "bin/jas: $$sz bytes"; \
 	if [ "$$sz" -ge $(MAX_SIZE) ]; then echo "binary >= 15MB" >&2; exit 1; fi
+
+site:
+	python3 -m unittest discover -s site -p '*_test.py' -v
+	python3 site/build.py --out _site --check
