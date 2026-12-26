@@ -226,6 +226,38 @@ func TestDoctor_MissingKey(t *testing.T) {
 	assert.Eq(t, f.Fix, "jas auth add openrouter")
 }
 
+// A threshold pair that breaks the rule blames the key that was set: with
+// guard_deny_at at its default, guard_allow_below moved past it.
+func TestDoctor_GuardThresholdBlamesSetKey(t *testing.T) {
+	fs := resolved(nil, nil, "provider", "ollama", "model", CatalogModels()[0], "guard_model", "g", "guard_allow_below", "0.95")
+	f := one(t, fs, "guard_allow_below")
+	assert.Eq(t, f.File, "global config")
+	assert.Eq(t, len(about(fs, "guard_deny_at")), 0)
+}
+
+// A guard problem does not hide the endpoint checks: both show in one run.
+func TestDoctor_GuardProblemStillChecksModel(t *testing.T) {
+	fs := resolved(nil, nil, "guard_api", "chat")
+	assert.Eq(t, one(t, fs, "guard_api").Level, LevelFail)
+	assert.Eq(t, one(t, fs, "model").Message, "no model is set")
+}
+
+// An invalid value, which the file check reports, does not hide the
+// endpoint checks on the other keys.
+func TestDoctor_InvalidValueStillChecksKey(t *testing.T) {
+	fs := resolved(nil, nil, "provider", "openrouter", "model", CatalogModels()[0], "max_turns", "lots")
+	assert.Eq(t, one(t, fs, "max_turns").Level, LevelFail)
+	assert.Eq(t, one(t, fs, "provider").File, "auth.json")
+}
+
+// With a layer missing (the active profile did not load), the resolved
+// checks would judge the wrong values, so Doctor skips them.
+func TestDoctor_IncompleteLayersSkipResolved(t *testing.T) {
+	g := globalFile()
+	fs := Doctor(DoctorInput{Files: []DoctorFile{g}, Trusted: true, Env: envOf(nil), Layers: Layers{Global: g.File}, Incomplete: true})
+	assert.Eq(t, len(about(fs, "model")), 0)
+}
+
 func TestDoctor_DanglingAuthEnv(t *testing.T) {
 	auth := map[string]AuthEntry{"openrouter": {Env: "MY_KEY"}}
 	f := one(t, resolved(nil, auth, "provider", "openrouter", "model", CatalogModels()[0]), "provider")

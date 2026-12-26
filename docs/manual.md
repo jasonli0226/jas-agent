@@ -231,8 +231,10 @@ Let the agent fetch web pages and search? [y/N]:
 
 Enter picks fast, which writes neither `approve` nor `sandbox`; guarded and
 careful write both, except that a `sandbox` already at `required` or `strict`
-is kept. The web question defaults to the current value (`[Y/n]` when web
-tools are on): `y` writes `web_tools=true`, `n` removes it. With web tools on
+is kept, and guarded keeps an `approve` already at `mutating`. The web
+question defaults to the value a session here would use, from any layer
+(`[Y/n]` when web tools are on): `y` writes `web_tools=true`, `n` removes it
+from the global file and says so when another layer still turns them on. With web tools on
 and `approve` at its default in every layer, sessions ask before shell
 commands, and init says so. Init ends
 with the `doctor` report and exits 0 even when a check fails, since the
@@ -287,9 +289,14 @@ there is one:
 It reads the stored trust decision without asking, changes no setting and
 no trust decision (like any session, it may create the empty `default`
 profile folder), and makes no network calls. Messages never print a setting's value, and all
-output is redacted. `--json` prints `{"ok": true, "findings": [...]}`, each
+output is redacted. An active profile that does not load is reported alone:
+the checks on resolved values (guard keys, model, endpoint, API key) need its
+layers, so they run once it loads. `--json` prints `{"ok": true, "findings": [...]}`, each
 finding with `level`, `key`, `file`, `message` and `fix` (`""` when none).
-Exit 0 when nothing fails, 2 when something does.
+`file` is a path (`~/.jas/config.json`, `.jas/config.json`) for a finding in
+one file, and a source label for a resolved value (`global config`,
+`profile config (<name>)`, `env JAS_<KEY>`, `auth.json`); `""` when neither
+applies. Exit 0 when nothing fails, 2 when something does.
 
 ### `jas profile`
 

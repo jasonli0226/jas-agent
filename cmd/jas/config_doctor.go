@@ -14,7 +14,6 @@ import (
 	"github.com/jasonli0226/jas-agent/settings"
 )
 
-// doctorReport is jas config doctor --json's output.
 type doctorReport struct {
 	OK       bool               `json:"ok"`
 	Findings []settings.Finding `json:"findings"`
@@ -63,7 +62,8 @@ func configDoctor(ctx context.Context, home, root, cwd string, asJSON bool, out 
 			Message: "the active profile's profile.yaml has problems", Fix: "jas profile show --resolved"})
 	}
 	docFiles := []settings.DoctorFile{global}
-	if err != nil {
+	profileBroken := err != nil
+	if profileBroken {
 		found = append(found, settings.Finding{Level: settings.LevelFail, Key: "profile",
 			Message: "the active profile does not load: a missing parent, a loop, a chain over 3, or a bad profile.yaml or config.json",
 			Fix:     "jas profile show --resolved"})
@@ -86,7 +86,7 @@ func configDoctor(ctx context.Context, home, root, cwd string, asJSON bool, out 
 			Message: "cannot read the file or it is not valid JSON"})
 	}
 	found = append(found, settings.Doctor(settings.DoctorInput{Files: docFiles, Trusted: trusted, HasProject: files.HasProject(),
-		Env: os.Getenv, Auth: auth, Layers: files})...)
+		Env: os.Getenv, Auth: auth, Layers: files, Incomplete: profileBroken})...)
 	found = append(found, sandboxFindings(ctx)...)
 	return writeDoctor(found, asJSON, out)
 }

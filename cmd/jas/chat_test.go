@@ -312,7 +312,7 @@ func TestOverrideNote(t *testing.T) {
 		{settings.SourceLocal, settings.ScopeLocal, ""},
 		{settings.SourceProject, settings.ScopeProject, ""},
 	} {
-		got := overrideNote(settings.Value{Raw: "y", Source: c.src}, c.scope, "model", "x", false)
+		got := overrideNote(settings.Value{Raw: "y", Source: c.src}, c.scope, "model", "x", false, "work")
 		if got != c.want {
 			t.Errorf("overrideNote(%q, %s) = %q, want %q", c.src, c.scope, got, c.want)
 		}
@@ -333,10 +333,21 @@ func TestChatBackend_SettingsUnsetNotesNarrowerLayer(t *testing.T) {
 	assert.NoErr(t, b.UnsetSetting("", "approve"))
 	assert.Eq(t, b.SettingNote("", "approve", "", true),
 		" — local config still sets it here; /settings --local unset approve to remove it there")
-	assert.Eq(t, overrideNote(settings.Value{Source: settings.SourceFlag}, settings.ScopeGlobal, "model", "", true),
+	assert.Eq(t, overrideNote(settings.Value{Source: settings.SourceFlag}, settings.ScopeGlobal, "model", "", true, ""),
 		" — flag still sets it here")
 	assert.NoErr(t, b.UnsetSetting("local", "approve"))
 	assert.Eq(t, b.SettingNote("local", "approve", "", true), "")
+}
+
+// An unset from global that a profile still overrides suggests
+// --in-profile only for the active profile: that flag writes the active
+// profile's config.json, so it cannot remove a parent's value.
+func TestOverrideNote_UnsetProfileChain(t *testing.T) {
+	unset := func(src string) string {
+		return overrideNote(settings.Value{Source: settings.ProfileSource(src)}, settings.ScopeGlobal, "model", "", true, "work")
+	}
+	assert.Eq(t, unset("work"), " — profile config (work) still sets it here; /settings --in-profile unset model to remove it there")
+	assert.Eq(t, unset("base"), " — profile config (base) still sets it here")
 }
 
 func TestChatBackend_SettingsScopes(t *testing.T) {
