@@ -181,7 +181,7 @@ func (b *chatBackend) SettingNote(scope, key, value string, unset bool) string {
 	}
 	note := inheritedNote(b.e.files, s, key, unset)
 	if line, err := b.GetSetting(key); err == nil {
-		note += overrideNote(settings.Value{Raw: line.Value, Source: settings.Source(line.Source)}, s, key, value, unset)
+		note += overrideNote(settings.Value{Raw: line.Value, Source: settings.Source(line.Source)}, s, key, value, unset, b.e.activeProfile())
 	}
 	return note
 }
@@ -230,14 +230,19 @@ func scopeFlag(src settings.Source) string {
 
 // overrideNote is the clause a write of key=value (or an unset of key) to
 // scope adds when eff, the effective value after it, comes from a narrower
-// layer: the change is stored but not what this session uses.
-func overrideNote(eff settings.Value, scope settings.Scope, key, value string, unset bool) string {
+// layer: the change is stored but not what this session uses. active is the
+// chat's profile: --in-profile writes only its config.json, so an unset there
+// cannot remove a value a parent profile sets.
+func overrideNote(eff settings.Value, scope settings.Scope, key, value string, unset bool, active string) string {
 	if sourceRank(eff.Source) >= sourceRank(scopeSource[scope]) {
 		return ""
 	}
 	flag := scopeFlag(eff.Source)
 	if unset {
 		note := " — " + string(eff.Source) + " still sets it here"
+		if flag == "in-profile" && eff.Source != settings.ProfileSource(active) {
+			flag = ""
+		}
 		if flag != "" {
 			note += fmt.Sprintf("; /settings --%s unset %s to remove it there", flag, key)
 		}

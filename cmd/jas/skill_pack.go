@@ -119,13 +119,22 @@ func skillPackInstall(a packArgs) error {
 		return err
 	}
 	defer cleanup()
-	found, err := findPackSkills(root, a.source)
+	found, err := findPackSkills(root, rec.Source)
 	if err != nil {
 		return err
 	}
 	if len(a.names) > 0 {
 		found, err = pickPackSkills(found, a.names)
 		if err != nil {
+			return err
+		}
+	}
+	if err := validPackNames(found); err != nil {
+		return err
+	}
+	// Every target is checked before any copy, so a refusal installs nothing.
+	for _, s := range found {
+		if err := checkPackTarget(filepath.Join(dest, s.name)); err != nil {
 			return err
 		}
 	}
@@ -201,23 +210,23 @@ func findPackSkills(root, src string) ([]packSkill, error) {
 			out = append(out, packSkill{name: e.Name(), dir: dir, rel: filepath.ToSlash(rel)})
 		}
 		if len(out) > 0 {
-			return validPackNames(out)
+			return out, nil
 		}
 	}
 	if isRegular(filepath.Join(root, "SKILL.md")) {
 		name := strings.TrimSuffix(filepath.Base(strings.TrimRight(src, "/")), ".git")
-		return validPackNames([]packSkill{{name: name, dir: root, rel: "."}})
+		return []packSkill{{name: name, dir: root, rel: "."}}, nil
 	}
 	return nil, fmt.Errorf("no skills in %s: want skills/<name>/SKILL.md, <name>/SKILL.md or SKILL.md", src)
 }
 
-func validPackNames(found []packSkill) ([]packSkill, error) {
+func validPackNames(found []packSkill) error {
 	for _, s := range found {
 		if len(s.name) > maxSkillNameLen || !skillNameRE.MatchString(s.name) {
-			return nil, fmt.Errorf("skill %q (from %s): name must be 1-%d characters of a-z, 0-9 and -; rename the folder and install from it", s.name, s.rel, maxSkillNameLen)
+			return fmt.Errorf("skill %q (from %s): name must be 1-%d characters of a-z, 0-9 and -; rename the folder and install from it", s.name, s.rel, maxSkillNameLen)
 		}
 	}
-	return found, nil
+	return nil
 }
 
 func pickPackSkills(found []packSkill, names []string) ([]packSkill, error) {
@@ -236,13 +245,21 @@ func pickPackSkills(found []packSkill, names []string) ([]packSkill, error) {
 	return out, nil
 }
 
+// checkPackTarget refuses a target folder jas skill install did not create.
+func checkPackTarget(target string) error {
+	if dirExists(target) && !isRegular(filepath.Join(target, skillMarker)) {
+		return fmt.Errorf("%s exists and was not installed by jas skill install; move it away first", target)
+	}
+	return nil
+}
+
 // installPackSkill copies src into a hidden staging folder beside target,
 // then swaps it in, so a failed copy leaves the installed skill as it was.
 func installPackSkill(src, target string, rec skillSourceRecord) error {
-	existed := dirExists(target)
-	if existed && !isRegular(filepath.Join(target, skillMarker)) {
-		return fmt.Errorf("%s exists and was not installed by jas skill install; move it away first", target)
+	if err := checkPackTarget(target); err != nil {
+		return err
 	}
+	existed := dirExists(target)
 	stage, err := os.MkdirTemp(filepath.Dir(target), "."+filepath.Base(target)+".new-")
 	if err != nil {
 		return err

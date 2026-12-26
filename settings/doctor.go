@@ -3,6 +3,7 @@ package settings
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -38,6 +39,8 @@ type DoctorFile struct {
 
 // DoctorInput is what Doctor checks. Files run lowest precedence first;
 // Layers is the same files assembled, for the checks on resolved values.
+// Incomplete marks Layers as missing a layer a session would read (a
+// profile that does not load), which skips those checks.
 type DoctorInput struct {
 	Files      []DoctorFile
 	Trusted    bool
@@ -45,6 +48,7 @@ type DoctorInput struct {
 	Env        func(string) string
 	Auth       map[string]AuthEntry
 	Layers     Layers
+	Incomplete bool
 }
 
 // RetiredKeys were settings once; a stored value is ignored.
@@ -68,34 +72,53 @@ func Doctor(in DoctorInput) []Finding {
 }
 
 // checkResolved checks the values a trusted session would resolve, so an
-// untrusted project's mistakes show before the trust prompt. It stops when a
-// resolved value is invalid on its own: the file or env check reported it.
+// untrusted project's mistakes show before the trust prompt. A value invalid
+// on its own (the file or env check reported it) and a broken guard rule are
+// set back to their defaults for the endpoint checks, so one run shows every
+// problem; an invalid endpoint key skips those checks instead.
 func checkResolved(in DoctorInput) []Finding {
+	if in.Incomplete {
+		return nil
+	}
 	layers, _ := in.Layers.ForProject(true)
 	e := Resolve(nil, in.Env, layers)
+	defaults := Resolve(nil, func(string) string { return "" }, Layers{})
+	probe := maps.Clone(e)
 	for _, k := range Keys {
-		if e.validateKey(k) != nil {
+		if e.validateKey(k) == nil {
+			continue
+		}
+		if k.Name == "provider" || k.Name == "model" || k.Name == "base_url" {
 			return nil
 		}
+		probe[k.Name] = defaults[k.Name]
 	}
 	var out []Finding
-	for _, p := range guardProblems(e) {
-		out = append(out, Finding{Level: LevelFail, Key: p.Key, File: string(e[p.Key].Source), Message: p.Rule})
+	for _, p := range guardProblems(probe) {
+		key := p.Key
+		if key == "guard_deny_at" && probe[key].Source == SourceDefault {
+			key = "guard_allow_below"
+		}
+		out = append(out, Finding{Level: LevelFail, Key: key, File: string(probe[key].Source), Message: p.Rule})
 	}
 	if len(out) > 0 {
-		return out
+		for _, k := range Keys {
+			if strings.HasPrefix(k.Name, "guard_") {
+				probe[k.Name] = defaults[k.Name]
+			}
+		}
 	}
-	run, err := e.Build()
+	run, err := probe.Build()
 	switch {
 	case errors.Is(err, ErrNoModel):
-		return []Finding{{Level: LevelFail, Key: "model", Message: "no model is set",
-			Fix: "jas config init (or jas config set model <id>)"}}
+		return append(out, Finding{Level: LevelFail, Key: "model", Message: "no model is set",
+			Fix: "jas config init (or jas config set model <id>)"})
 	case errors.Is(err, ErrNoBaseURL):
-		return []Finding{{Level: LevelFail, Key: "base_url", Message: "no endpoint: neither a provider preset nor base_url is set",
-			Fix: "jas config set provider openrouter"}}
+		return append(out, Finding{Level: LevelFail, Key: "base_url", Message: "no endpoint: neither a provider preset nor base_url is set",
+			Fix: "jas config set provider openrouter"})
 	case err != nil:
-		return []Finding{{Level: LevelFail, Key: "provider", Message: "provider and model do not resolve to an endpoint",
-			Fix: "jas config list"}}
+		return append(out, Finding{Level: LevelFail, Key: "provider", Message: "provider and model do not resolve to an endpoint",
+			Fix: "jas config list"})
 	}
 	if _, _, err := ResolveKey(run.Provider, in.Env, in.Auth); err != nil {
 		msg := "no API key found for this provider"

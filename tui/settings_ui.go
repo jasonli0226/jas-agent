@@ -12,8 +12,8 @@ import (
 // cmdSettings opens a settings picker, or shows/sets/unsets layered settings.
 // Default write scope is global (~/.jas/config.json), like jas config set. Scope flags:
 // --global, --in-profile (the active profile's config.json), --project,
-// --local. Refused while a reload or profile switch owns the backend. Bare /settings opens a filterable picker;
-// closed-set keys open a second value picker; free-text keys prefill the input.
+// --local. Refused while a reload or profile switch owns the backend. Bare
+// /settings opens the picker (see openSettingsPicker).
 func (m *Model) cmdSettings(arg string) tea.Cmd {
 	if m.reloading {
 		return m.notice(waitNotice)

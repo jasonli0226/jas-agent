@@ -11,8 +11,6 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/assert"
 )
 
-const webNotice = "web tools on: jas asks before shell commands while approve is at its default (untrusted pages). Never ask: jas config set approve never"
-
 func TestSafetyChoice(t *testing.T) {
 	guarded := map[string]string{"approve": "shell", "sandbox": "auto"}
 	careful := map[string]string{"approve": "mutating", "sandbox": "auto"}
@@ -70,7 +68,7 @@ func TestCLI_ConfigInitFastWebNotice(t *testing.T) {
 		t.Fatalf("fast wrote safety keys: %v", cfg)
 	}
 	assert.Eq(t, cfg["web_tools"], any("true"))
-	assert.Contains(t, errOut, webNotice)
+	assert.Contains(t, errOut, webToolsNotice)
 }
 
 func TestCLI_ConfigInitDefaults(t *testing.T) {
@@ -146,4 +144,31 @@ func TestCLI_ConfigInitNoticeFollowsProfile(t *testing.T) {
 	_, errOut, code := initConfig(t, home, "ollama\nm\n\ny\n")
 	assert.Eq(t, code, 0)
 	assert.NotContains(t, errOut, "web tools on:")
+}
+
+func TestCLI_ConfigInitGuardedKeepsCareful(t *testing.T) {
+	home := t.TempDir()
+	writeGlobal(t, home, `{"approve":"mutating"}`)
+	cfg, errOut, code := initConfig(t, home, "ollama\nm\n2\n\n")
+	assert.Eq(t, code, 0)
+	assert.Eq(t, cfg["approve"], any("mutating"))
+	assert.Eq(t, cfg["sandbox"], any("auto"))
+	assert.Contains(t, errOut, "keeping approve=mutating")
+}
+
+// The web question's default is the value a session here would run with,
+// not only the global file's: a profile that turns web tools on shows
+// [Y/n], and "no" says the profile still turns them on.
+func TestCLI_ConfigInitWebDefaultFollowsProfile(t *testing.T) {
+	home := t.TempDir()
+	writeGlobal(t, home, `{"profile":"p"}`)
+	assert.NoErr(t, os.MkdirAll(filepath.Join(home, "profiles", "p"), 0o700))
+	assert.NoErr(t, os.WriteFile(filepath.Join(home, "profiles", "p", "config.json"), []byte(`{"web_tools":"true"}`), 0o600))
+	cfg, errOut, code := initConfig(t, home, "ollama\nm\n\nn\n")
+	assert.Eq(t, code, 0)
+	if _, ok := cfg["web_tools"]; ok {
+		t.Fatalf("web_tools written after n: %v", cfg)
+	}
+	assert.Contains(t, errOut, "[Y/n]")
+	assert.Contains(t, errOut, "web_tools stays on: profile config (p) sets it")
 }

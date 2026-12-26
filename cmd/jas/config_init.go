@@ -34,8 +34,9 @@ func safetyChoice(answer string) (map[string]string, bool) {
 }
 
 // askSafety asks for the safety level and web tools and returns file with
-// the answers set.
-func askSafety(in *bufio.Reader, file settings.File) (settings.File, error) {
+// the answers set. web is the web_tools value a session here runs with,
+// which a layer other than file can set.
+func askSafety(in *bufio.Reader, file settings.File, web settings.Value) (settings.File, error) {
 	var values map[string]string
 	for ok := false; !ok; {
 		fmt.Fprintln(os.Stderr, safetyMenu)
@@ -51,6 +52,10 @@ func askSafety(in *bufio.Reader, file settings.File) (settings.File, error) {
 		delete(values, "sandbox")
 		fmt.Fprintf(os.Stderr, "keeping sandbox=%s\n", cur)
 	}
+	if cur := file.Values["approve"]; values["approve"] == "shell" && cur == "mutating" {
+		delete(values, "approve")
+		fmt.Fprintf(os.Stderr, "keeping approve=%s\n", cur)
+	}
 	for _, k := range []string{"approve", "sandbox"} {
 		if v, set := values[k]; set {
 			var err error
@@ -59,20 +64,23 @@ func askSafety(in *bufio.Reader, file settings.File) (settings.File, error) {
 			}
 		}
 	}
-	on := file.Values["web_tools"] == "true"
+	on := web.Raw == "true"
 	label, def := "Let the agent fetch web pages and search? [y/N]", "n"
 	if on {
 		label, def = "Let the agent fetch web pages and search? [Y/n]", "y"
 	}
-	web, err := prompt(in, label, def)
+	answer, err := prompt(in, label, def)
 	if err != nil {
 		return file, err
 	}
-	switch strings.ToLower(web) {
+	switch strings.ToLower(answer) {
 	case "y", "yes":
 		file, err = file.Set("web_tools", "true")
 	case "n", "no":
 		file, err = file.Unset("web_tools")
+		if on && web.Source != settings.SourceFile {
+			fmt.Fprintf(os.Stderr, "web_tools stays on: %s sets it\n", web.Source)
+		}
 	}
 	if err != nil {
 		return file, usageErr("%v", err)
@@ -80,21 +88,28 @@ func askSafety(in *bufio.Reader, file settings.File) (settings.File, error) {
 	return file, nil
 }
 
-// approveAtDefault reports whether a session started here would leave
-// approve at its built-in default, the case where web tools raise it to
-// shell. It reads the saved files under the stored trust decision, as a
-// session would.
-func approveAtDefault(home, root, cwd string) bool {
+// resolvedHere is what a session started here would resolve: the saved
+// files under the stored trust decision, the active profile and the env.
+// It is nil when the files cannot be loaded.
+func resolvedHere(home, root, cwd string) settings.Effective {
 	layers, err := settings.LoadLayers(home, root)
 	if err != nil {
-		return false
+		return nil
 	}
 	trusted := root != "" && storedProjectTrust(root, cwd, home)
 	if layers, err = withActiveProfile(home, layers, false, trusted); err != nil {
-		return false
+		return nil
 	}
 	view, _ := layers.ForProject(trusted)
-	return settings.Resolve(nil, os.Getenv, view)["approve"].Source == settings.SourceDefault
+	return settings.Resolve(nil, os.Getenv, view)
+}
+
+// approveAtDefault reports whether a session started here would leave
+// approve at its built-in default, the case where web tools raise it to
+// shell.
+func approveAtDefault(home, root, cwd string) bool {
+	eff := resolvedHere(home, root, cwd)
+	return eff != nil && eff["approve"].Source == settings.SourceDefault
 }
 
 // initCheck prints doctor's report after init saved. A failing check does

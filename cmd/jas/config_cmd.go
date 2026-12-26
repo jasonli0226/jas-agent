@@ -346,7 +346,11 @@ func configInit(ctx context.Context, home, root, cwd string, file settings.File)
 			return usageErr("%v", err)
 		}
 	}
-	if file, err = askSafety(in, file); err != nil {
+	web := settings.Value{Raw: file.Values["web_tools"], Source: settings.SourceFile}
+	if eff := resolvedHere(home, root, cwd); eff != nil {
+		web = eff["web_tools"]
+	}
+	if file, err = askSafety(in, file, web); err != nil {
 		return err
 	}
 	if err := file.Save(path); err != nil {

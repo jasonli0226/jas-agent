@@ -154,3 +154,18 @@ func TestCLI_ConfigDoctorHidesProfileName(t *testing.T) {
 	assert.NotContains(t, out+errOut, name)
 	assert.NotContains(t, out, "(exit 2)")
 }
+
+// A profile chain that does not load drops its layers, so "no model is set"
+// would be wrong when the profile sets the model; only the profile fails.
+func TestCLI_ConfigDoctorBrokenProfileSkipsResolved(t *testing.T) {
+	home := t.TempDir()
+	writeGlobal(t, home, `{"provider":"ollama","profile":"p"}`)
+	dir := filepath.Join(home, "profiles", "p")
+	assert.NoErr(t, os.MkdirAll(dir, 0o700))
+	assert.NoErr(t, os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"model":"m"}`), 0o600))
+	assert.NoErr(t, os.WriteFile(filepath.Join(dir, "profile.yaml"), []byte("extends: missing\n"), 0o600))
+	out, _, code := runJas(t, []string{"JAS_HOME=" + home}, "config", "doctor")
+	assert.Eq(t, code, 2)
+	assert.Contains(t, out, "fail  profile")
+	assert.NotContains(t, out, "no model is set")
+}

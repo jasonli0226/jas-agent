@@ -231,8 +231,10 @@ Let the agent fetch web pages and search? [y/N]:
 
 Enter picks fast, which writes neither `approve` nor `sandbox`; guarded and
 careful write both, except that a `sandbox` already at `required` or `strict`
-is kept. The web question defaults to the current value (`[Y/n]` when web
-tools are on): `y` writes `web_tools=true`, `n` removes it. With web tools on
+is kept, and guarded keeps an `approve` already at `mutating`. The web
+question defaults to the value a session here would use, from any layer
+(`[Y/n]` when web tools are on): `y` writes `web_tools=true`, `n` removes it
+from the global file and says so when another layer still turns them on. With web tools on
 and `approve` at its default in every layer, sessions ask before shell
 commands, and init says so. Init ends
 with the `doctor` report and exits 0 even when a check fails, since the
@@ -287,9 +289,14 @@ there is one:
 It reads the stored trust decision without asking, changes no setting and
 no trust decision (like any session, it may create the empty `default`
 profile folder), and makes no network calls. Messages never print a setting's value, and all
-output is redacted. `--json` prints `{"ok": true, "findings": [...]}`, each
+output is redacted. An active profile that does not load is reported alone:
+the checks on resolved values (guard keys, model, endpoint, API key) need its
+layers, so they run once it loads. `--json` prints `{"ok": true, "findings": [...]}`, each
 finding with `level`, `key`, `file`, `message` and `fix` (`""` when none).
-Exit 0 when nothing fails, 2 when something does.
+`file` is a path (`~/.jas/config.json`, `.jas/config.json`) for a finding in
+one file, and a source label for a resolved value (`global config`,
+`profile config (<name>)`, `env JAS_<KEY>`, `auth.json`); `""` when neither
+applies. Exit 0 when nothing fails, 2 when something does.
 
 ### `jas profile`
 
@@ -1134,10 +1141,10 @@ or `--local` shows the file as written. See also [Approvals](#approvals) and
 | key | default | values / notes |
 |---|---|---|
 | `context_max_tokens` | 256000 | the window elision and compaction measure against when the model's own window is bigger; `0` uses the model's window ([Context and compaction](#context-and-compaction)) |
-| `elide_at` | 0.6 | fraction of the effective window at which old tool results are elided |
-| `keep_tool_results` | 6 | most recent tool results never elided |
-| `compact_reserve_tokens` | 16384 | compact when the prompt passes the effective window minus this (never below half of it) |
-| `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting |
+| `elide_at` | 0.6 | fraction of the effective window at which old tool results are elided ([Context and compaction](#context-and-compaction)) |
+| `keep_tool_results` | 6 | most recent tool results never elided ([Context and compaction](#context-and-compaction)) |
+| `compact_reserve_tokens` | 16384 | compact when the prompt passes the effective window minus this (never below half of it) ([Context and compaction](#context-and-compaction)) |
+| `compact_keep_tokens` | 20000 | recent tokens kept verbatim when compacting ([Context and compaction](#context-and-compaction)) |
 
 #### Guard settings
 
@@ -1619,8 +1626,8 @@ of text anyone can write (`gh issue|pr|repo|release|run|gist` with `view`,
 (in command position, also inside pipes and
 lists, `$(…)`, function bodies, `eval`, `sh -c`/`bash -lc`, a shell's
 heredoc or here-string, and after wrappers such as `sudo`, `xargs`, `timeout`
-or `nohup`; a script piped into `sh` or `bash` counts, since it cannot be
-read) has its output scored,
+or `nohup`; a script piped into `sh` or `bash` on stdin counts, since it
+cannot be read, but one fed by a `<` redirect or `<(…)` is not caught) has its output scored,
 reviewed and labeled `web content via shell`, and it taints the session for
 [guard actions](#guard-actions). A timed-out fetch's partial output is
 reviewed too. The chat's prompt shows the host and the command and offers no

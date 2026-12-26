@@ -682,8 +682,8 @@ first, the child winning key by key; memory is not inherited. Reference:
 
 `jas config list` and chat `/settings` label each value with its source
 (`flag`, `env JAS_*`, `local config`, `project config`, `profile config (<name>)`, `global config`,
-`default`). CLI `jas config set|unset` defaults to **global** for compat;
-`/settings` defaults to **local**. Scope flags: `--global|--in-profile|--project|--local`.
+`default`). CLI `jas config set|unset` and `/settings` both default to **global**.
+Scope flags: `--global|--in-profile|--project|--local`.
 
 **Scenario / policy resolution** (§8.1; later) stays separate from prefs.
 Maps merge key-by-key; lists use pi's `+name`/`-name` add/remove semantics.
