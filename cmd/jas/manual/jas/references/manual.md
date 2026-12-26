@@ -2529,12 +2529,6 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
 
 - `farm_bell` in a config file is ignored; `jas config unset farm_bell`
   removes it.
-- `cached_token_weight` and `cache_write_weight` are no longer settings
-  (#540): token caps always count a cached prompt token as 0.1 and a
-  cache-write prompt token as 1.25. A stored value is ignored
-  (`jas config doctor` lists it; `jas config unset <key>` removes it), and a
-  set `JAS_CACHED_TOKEN_WEIGHT` or `JAS_CACHE_WRITE_WEIGHT` prints
-  `jas: <name> is retired and ignored` on stderr.
 - `.jas/farm.yaml` and `~/.jas/farm.yaml` are ignored and no longer part of
   the project trust prompt. A project trusted while it had a
   `.jas/farm.yaml` is asked once more; a headless `jas run` skips its
@@ -2548,6 +2542,13 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
   whole folder. Remove stale ones with `git worktree remove <path>`, or
   delete the folder and run `git worktree prune`. `~/.jas/farms/` and
   `~/.jas/run/` can be deleted.
+
+`cached_token_weight` and `cache_write_weight` are no longer settings
+(#540): token caps always count a cached prompt token as 0.1 and a
+cache-write prompt token as 1.25. A stored value is ignored
+(`jas config doctor` lists it; `jas config unset <key>` removes it), and a
+set `JAS_CACHED_TOKEN_WEIGHT` or `JAS_CACHE_WRITE_WEIGHT` prints
+`jas: <name> is retired and ignored` on stderr.
 
 ## Files
 
