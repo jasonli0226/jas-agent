@@ -59,7 +59,7 @@ type Backend interface {
 	SkillFiles() map[string]string                // SKILL.md path -> skill name
 	SkillPrompt(name, text string) (string, bool) // redacted user message; false if unknown
 	// DefaultSettingsScope is the write scope /settings uses when none is given
-	// (local).
+	// (global).
 	DefaultSettingsScope() string
 	// ListSettings returns effective settings with sources for /settings.
 	ListSettings() []SettingLine
@@ -70,10 +70,11 @@ type Backend interface {
 	SetSetting(scope, key, value string) error
 	// UnsetSetting removes key from scope.
 	UnsetSetting(scope, key string) error
-	// SettingNote is what the confirmation of a write (or, with unset, an
-	// unset) of key to scope adds, e.g. " (overrides profile base)" when a
-	// --in-profile write overrides a parent profile's value; "" for none.
-	SettingNote(scope, key string, unset bool) string
+	// SettingNote is what the confirmation of a write of key=value (or, with
+	// unset, an unset of key) to scope adds, e.g. " (overrides profile base)"
+	// when a --in-profile write overrides a parent profile's value, or the
+	// narrower layer that still wins over a set; "" for none.
+	SettingNote(scope, key, value string, unset bool) string
 	// Reload rediscovers skills and rebuilds AGENTS.md / project context into
 	// s under the trust rules. ask is called when trust must be re-confirmed
 	// (nil refuses like a non-interactive skip). Notices describe what loaded.

@@ -10,7 +10,7 @@ import (
 )
 
 // cmdSettings opens a settings picker, or shows/sets/unsets layered settings.
-// Default write scope is local (<project>/.jas/config.local.json). Scope flags:
+// Default write scope is global (~/.jas/config.json), like jas config set. Scope flags:
 // --global, --in-profile (the active profile's config.json), --project,
 // --local. Refused while a reload or profile switch owns the backend. Bare /settings opens a filterable picker;
 // closed-set keys open a second value picker; free-text keys prefill the input.
@@ -33,7 +33,7 @@ func (m *Model) cmdSettings(arg string) tea.Cmd {
 		if scope == "" {
 			scope = m.b.DefaultSettingsScope()
 		}
-		return m.notice(fmt.Sprintf("unset %s from %s config%s", rest[1], scope, m.b.SettingNote(scope, rest[1], true)))
+		return m.notice(fmt.Sprintf("unset %s from %s config%s", rest[1], scope, m.b.SettingNote(scope, rest[1], "", true)))
 	}
 	if len(rest) == 1 {
 		line, err := m.b.GetSetting(rest[0])
@@ -77,7 +77,7 @@ func (m *Model) openSettingsPicker() {
 		items = append(items, pickItem{label: "advanced", value: advancedSettingsValue,
 			desc: fmt.Sprintf("%d more: %s", len(advanced), strings.Join(groups, " · "))})
 	}
-	m.openPicker("settings", append(items, advanced...), m.onSettingKey)
+	m.openPicker("settings"+m.settingsScopeTitle(), append(items, advanced...), m.onSettingKey)
 }
 
 // openAdvancedSettingsPicker lists every non-basic setting, grouped.
@@ -88,7 +88,12 @@ func (m *Model) openAdvancedSettingsPicker() {
 			items = append(items, pickItem{label: l.Key, value: l.Key, desc: l.Group + " · " + settingDesc(l), hint: l.Summary})
 		}
 	}
-	m.openPicker("settings · advanced", items, m.onSettingKey)
+	m.openPicker("settings · advanced"+m.settingsScopeTitle(), items, m.onSettingKey)
+}
+
+// settingsScopeTitle tells a picker's title where a choice is written.
+func (m *Model) settingsScopeTitle() string {
+	return " · writes " + m.b.DefaultSettingsScope() + " config"
 }
 
 func settingDesc(l SettingLine) string {
@@ -149,7 +154,7 @@ func (m *Model) applySetting(scope, key, value string) tea.Cmd {
 	if scope == "" {
 		scope = m.b.DefaultSettingsScope()
 	}
-	written := m.notice(fmt.Sprintf("%s=%s (%s config)%s", key, m.clean(value), scope, m.b.SettingNote(scope, key, false)))
+	written := m.notice(fmt.Sprintf("%s=%s (%s config)%s", key, m.clean(value), scope, m.b.SettingNote(scope, key, value, false)))
 	if line, err := m.b.GetSetting(key); err == nil {
 		value = line.Value // a narrower scope or a flag may still win over the write
 	}

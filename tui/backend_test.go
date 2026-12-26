@@ -42,6 +42,7 @@ type testBackend struct {
 	root          string
 	memoryReport  string
 	inheritedKey  string // the key SettingNote says a parent profile sets; "" is none
+	overrideNote  string // what SettingNote adds to a set, as a narrower layer would
 	sessionsDir   string
 	prov          *fake.Provider
 	redact        func(string) string    // the redacting UI's mask, as cmd/jas shares it with Options.Redact; nil is identity
@@ -263,7 +264,7 @@ func (b *testBackend) SkillPrompt(name, text string) (string, bool) {
 	return "SKILL review: " + text, true
 }
 
-func (b *testBackend) DefaultSettingsScope() string { return "local" }
+func (b *testBackend) DefaultSettingsScope() string { return "global" }
 
 func (b *testBackend) ListSettings() []SettingLine {
 	if b.settings == nil {
@@ -323,7 +324,10 @@ func (b *testBackend) UnsetSetting(scope, key string) error {
 	return nil
 }
 
-func (b *testBackend) SettingNote(scope, key string, unset bool) string {
+func (b *testBackend) SettingNote(scope, key, value string, unset bool) string {
+	if !unset && b.overrideNote != "" {
+		return b.overrideNote
+	}
 	if scope != "profile" || key != b.inheritedKey {
 		return ""
 	}

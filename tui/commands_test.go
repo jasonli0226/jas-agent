@@ -724,13 +724,13 @@ func TestChat_SettingsListSetUnset(t *testing.T) {
 	c.submit("/settings model")
 	assert.Contains(t, c.printedText(), "global config")
 	c.submit("/settings approve shell")
-	assert.Contains(t, c.printedText(), "approve=shell (local config)")
-	assert.Eq(t, b.setCalls[len(b.setCalls)-1], "local approve=shell")
+	assert.Contains(t, c.printedText(), "approve=shell (global config)")
+	assert.Eq(t, b.setCalls[len(b.setCalls)-1], "global approve=shell")
 	assert.Eq(t, c.m.gate.Level(), core.ShellOnly)
 	c.submit("/settings --project model other")
 	assert.Eq(t, b.setCalls[len(b.setCalls)-1], "project model=other")
 	c.submit("/settings unset approve")
-	assert.Eq(t, b.setCalls[len(b.setCalls)-1], "unset local approve")
+	assert.Eq(t, b.setCalls[len(b.setCalls)-1], "unset global approve")
 	c.submit("/settings --global unset model")
 	assert.Eq(t, b.setCalls[len(b.setCalls)-1], "unset global model")
 }
@@ -762,7 +762,7 @@ func TestChat_SettingsPickerTiers(t *testing.T) {
 	c.typeText("advanced")
 	c.key("enter")
 	assert.Eq(t, c.m.picker != nil, true)
-	assert.Eq(t, c.m.picker.title, "settings · advanced")
+	assert.Eq(t, c.m.picker.title, "settings · advanced · writes global config")
 	assert.Contains(t, c.view(), "elide_at")
 	assert.Contains(t, c.view(), "context")
 }
@@ -861,9 +861,29 @@ func TestChat_SettingsPickerEnumSet(t *testing.T) {
 	c.typeText("shell")
 	c.key("enter")
 	assert.Eq(t, c.m.picker == nil, true)
-	assert.Eq(t, b.setCalls[len(b.setCalls)-1], "local approve=shell")
+	assert.Eq(t, b.setCalls[len(b.setCalls)-1], "global approve=shell")
 	assert.Eq(t, c.m.gate.Level(), core.ShellOnly)
-	assert.Contains(t, c.printedText(), "approve=shell (local config)")
+	assert.Contains(t, c.printedText(), "approve=shell (global config)")
+}
+
+func TestChat_SettingsPickerTitleNamesScope(t *testing.T) {
+	b := newTestBackend(t)
+	b.settings = tieredSettings()
+	c := newTestChat(t, b)
+	c.submit("/settings")
+	assert.Eq(t, c.m.picker.title, "settings · writes global config")
+	c.typeText("advanced")
+	c.key("enter")
+	assert.Eq(t, c.m.picker.title, "settings · advanced · writes global config")
+}
+
+func TestChat_SettingsOverrideNoteIsCleaned(t *testing.T) {
+	b := newTestBackend(t)
+	b.overrideNote = " — local config overrides it here; /settings --local hints sk-secret to change it there"
+	c := newTestChatOpts(t, b, Options{Redact: func(s string) string { return strings.ReplaceAll(s, "sk-secret", "[REDACTED]") }})
+	c.submit("/settings hints false")
+	assert.Contains(t, c.printedText(), "local config overrides it here")
+	assert.NotContains(t, c.printedText(), "sk-secret")
 }
 
 func TestChat_SettingsPickerEscCancels(t *testing.T) {

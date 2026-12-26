@@ -257,13 +257,15 @@ func TestChatBackend_SettingNoteNamesParent(t *testing.T) {
 	_, err := b.SwitchProfile(quietSession(t, e), "ds", nil)
 	assert.NoErr(t, err)
 	assert.NoErr(t, b.SetSetting("profile", "approve", "mutating"))
-	assert.Eq(t, b.SettingNote("profile", "approve", false), " (overrides profile base)")
+	assert.Eq(t, b.SettingNote("profile", "approve", "mutating", false), " (overrides profile base)")
 	assert.NoErr(t, b.UnsetSetting("profile", "approve"))
-	assert.Eq(t, b.SettingNote("profile", "approve", true), " (now inherited from profile base)")
+	assert.Eq(t, b.SettingNote("profile", "approve", "", true), " (now inherited from profile base)")
 	assert.Eq(t, e.cfg.Approve, "shell") // the parent's value is back
-	assert.Eq(t, b.SettingNote("profile", "max_turns", false), "")
-	assert.Eq(t, b.SettingNote("local", "approve", false), "")
-	assert.Eq(t, b.SettingNote("", "approve", false), "") // the default scope is local
+	assert.Eq(t, b.SettingNote("profile", "max_turns", "3", false), "")
+	assert.Eq(t, b.SettingNote("local", "approve", "shell", false), "")
+	// the default scope is global, which the parent's approve overrides
+	assert.Eq(t, b.SettingNote("", "approve", "never", false),
+		" — profile config (base) overrides it here; /settings --in-profile approve never to change it there")
 }
 
 // chainReceipt runs jas --json under profile and returns its session_started

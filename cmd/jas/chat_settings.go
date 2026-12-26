@@ -74,7 +74,6 @@ func (b *chatBackend) Window(model string) (int, bool) {
 // SetDefaultModel stores model as the default in the global config.json, so a
 // new jas starts on it. The picked reference is stored verbatim: a qualified
 // one ("vllm/qwen3") keeps naming its provider, a bare id stays on the default.
-// /settings defaults to local scope; Ctrl+S keeps writing global for compat.
 func (b *chatBackend) SetDefaultModel(model string) error {
 	if err := b.writeSetting(settings.ScopeGlobal, "model", model); err != nil {
 		return err
@@ -88,13 +87,9 @@ func (b *chatBackend) SetDefaultModel(model string) error {
 }
 
 // DefaultSettingsScope is the write scope /settings uses when none is given:
-// local, or global when this session ignores the project's settings
-// (untrusted) and a local write would do nothing.
+// global, like jas config set, so a choice follows the user to every project.
 func (b *chatBackend) DefaultSettingsScope() string {
-	if !b.e.settingsTrusted {
-		return string(settings.ScopeGlobal)
-	}
-	return string(settings.ScopeLocal)
+	return string(settings.ScopeGlobal)
 }
 
 // modelWindowSummary describes the models.<name>.context_window lines.
@@ -176,15 +171,78 @@ func (b *chatBackend) UnsetSetting(scope, key string) error {
 	return b.unsetSetting(s, key)
 }
 
-// SettingNote is what the confirmation of a write of key to scope adds when
-// scope is the profile's and a parent profile also sets key (see
-// inheritedNote); "" otherwise.
-func (b *chatBackend) SettingNote(scope, key string, unset bool) string {
+// SettingNote is what the confirmation of a write of key=value to scope
+// adds: the parent profile it overrides or reveals (see inheritedNote) and,
+// for a set, the narrower layer that still wins (see overrideNote).
+func (b *chatBackend) SettingNote(scope, key, value string, unset bool) string {
 	s, err := parseWriteScope(scope, b.DefaultSettingsScope())
 	if err != nil {
 		return ""
 	}
-	return inheritedNote(b.e.files, s, key, unset)
+	note := inheritedNote(b.e.files, s, key, unset)
+	if unset {
+		return note
+	}
+	if line, err := b.GetSetting(key); err == nil {
+		note += overrideNote(settings.Value{Raw: line.Value, Source: settings.Source(line.Source)}, s, key, value)
+	}
+	return note
+}
+
+// sourceRank orders sources from the narrowest (a flag) to the widest (the
+// default), as Resolve applies them; every profile in the chain shares a
+// rank, since a write to the active profile overrides its parents.
+func sourceRank(src settings.Source) int {
+	switch {
+	case src == settings.SourceFlag:
+		return 0
+	case strings.HasPrefix(string(src), "env "):
+		return 1
+	case src == settings.SourceLocal:
+		return 2
+	case src == settings.SourceProject:
+		return 3
+	case strings.HasPrefix(string(src), "profile config"):
+		return 4
+	case src == settings.SourceFile:
+		return 5
+	}
+	return 6
+}
+
+// scopeSource is the source a value written to scope reports.
+var scopeSource = map[settings.Scope]settings.Source{
+	settings.ScopeLocal:   settings.SourceLocal,
+	settings.ScopeProject: settings.SourceProject,
+	settings.ScopeProfile: settings.ProfileSource(""),
+	settings.ScopeGlobal:  settings.SourceFile,
+}
+
+// scopeFlag is the /settings flag that writes the layer src names.
+func scopeFlag(src settings.Source) string {
+	switch sourceRank(src) {
+	case 2:
+		return "local"
+	case 3:
+		return "project"
+	case 4:
+		return "in-profile"
+	}
+	return ""
+}
+
+// overrideNote is the clause a write of key=value to scope adds when eff,
+// the effective value after it, comes from a narrower layer: the write is
+// stored but not what this session uses.
+func overrideNote(eff settings.Value, scope settings.Scope, key, value string) string {
+	if sourceRank(eff.Source) >= sourceRank(scopeSource[scope]) {
+		return ""
+	}
+	note := " — " + string(eff.Source) + " overrides it here"
+	if flag := scopeFlag(eff.Source); flag != "" {
+		note += fmt.Sprintf("; /settings --%s %s %s to change it there", flag, key, value)
+	}
+	return note
 }
 
 func parseWriteScope(scope, def string) (settings.Scope, error) {
