@@ -62,6 +62,12 @@ from another agent (#288); managed background tasks in the chat (#247).
   `cmd/jas/manual/jas-run/SKILL.md` — the contract other agents load;
   `TestJasRunSkill_*` fails when it misses a `jas run` flag or exit code
   or mentions an unbuilt or removed feature.
+- The docs site (`site/`, GitHub Pages) renders `docs/*.md` pages and
+  `CHANGELOG.md`, so doc edits reach it on their own. Its hand-written
+  parts do not: when a change alters what `site/landing.html` states
+  (features, quick start, flags, exit codes, providers), update it in the
+  same commit, as for `README.md`. A new user-facing top-level doc also
+  needs a `DOC_PAGES` entry in `site/build.py`. Keep `make site` green.
 - `README.zh-CN.md` and `README.zh-TW.md` are summary translations, English
   authoritative. When a change touches the README's Commands, Quick start or
   Chat sections, update both and set the commit in their header note to
