@@ -1,0 +1,178 @@
+<main>
+  <section class="hero">
+    <div class="container">
+      <div class="eyebrow">Single-binary Go coding agent · MIT License</div>
+      <h1>jas-agent</h1>
+      <p class="hero-lead">
+        A tiny, fast coding-agent harness in Go (<code>jas</code>) —
+        <strong>inline terminal chat</strong> when you drive, and scriptable
+        <strong><code>jas run</code></strong> with deterministic exit codes and
+        verifiable JSONL receipts when CI, scripts, or another agent drives.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="{{BASE_PATH}}/manual/">Read the Manual</a>
+        <a class="btn" href="{{REPO_URL}}">View jas-agent on GitHub</a>
+        <a class="btn" href="{{REPO_URL}}/releases">Prebuilt Binaries</a>
+      </div>
+      <div class="install-bar" aria-label="Install jas-agent with Go">
+        <code><span class="prompt-sigil">$</span>go install github.com/jasonli0226/jas-agent/cmd/jas@latest</code>
+        <button class="copy-btn" type="button" data-copy="go install github.com/jasonli0226/jas-agent/cmd/jas@latest">Copy</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="architecture">
+    <div class="container">
+      <p class="section-label">One harness, two doors</p>
+      <h2>Interactive inline chat and headless CI on one binary</h2>
+      <p class="section-intro">
+        Most coding agents optimize for either a fullscreen terminal UI or ad-hoc scripting.
+        <code>jas-agent</code> puts both doors on one static Go binary sharing the same toolset,
+        approval ladder, secret redaction layer, OS sandbox, and versioned JSONL event log.
+      </p>
+      <div class="doors-grid">
+        <div class="door-card interactive">
+          <span class="door-pill">Interactive</span>
+          <h3><code>jas</code> — Inline Terminal Chat</h3>
+          <p>
+            Streams replies and file diffs straight into your terminal scrollback—no fullscreen
+            TUI takeover, so native scroll, copy/paste, and tmux keep working. Supports mid-run
+            steering, queued follow-ups, <code>!cmd</code>, and <code>/bg</code> background tasks.
+          </p>
+        </div>
+        <div class="door-card headless">
+          <span class="door-pill">Headless / CI</span>
+          <h3><code>jas run</code> — Scriptable Agent Jobs</h3>
+          <p>
+            Needs no TTY and no <code>~/.jas/</code> directory. Configure via <code>JAS_*</code>
+            env vars, gate pipelines on stable exit codes (<code>0</code> done, <code>6</code>
+            check/schema failed, <code>7</code> budget cap), streaming <code>--json</code> events,
+            and <code>--output-schema</code> validation.
+          </p>
+        </div>
+      </div>
+      <figure class="arch-figure">
+        <img class="arch-light" src="{{BASE_PATH}}/assets/architecture-light.svg" alt="jas-agent architecture: one harness, two doors" width="920" height="476">
+        <img class="arch-dark" src="{{BASE_PATH}}/assets/architecture-dark.svg" alt="jas-agent architecture: one harness, two doors" width="920" height="476">
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="why-jas-agent">
+    <div class="container">
+      <p class="section-label">Core capabilities</p>
+      <h2>Why jas-agent?</h2>
+      <div class="feature-grid">
+        <article class="card">
+          <h3>Inline, not fullscreen</h3>
+          <p>Streams directly into native terminal scrollback with inline diffs, mid-run steering, queued follow-ups, and background tasks.</p>
+        </article>
+        <article class="card">
+          <h3>Built for CI &amp; delegation</h3>
+          <p>Stable exit codes, streaming <code>--json</code> JSONL, <code>--read-only</code> audits, token/time caps, and <code>--output-schema</code> JSON validation with automatic repair.</p>
+        </article>
+        <article class="card">
+          <h3>Verifiable JSONL receipts</h3>
+          <p>Every model turn, tool call, approval, and token count is written to <code>events.jsonl</code> (secrets redacted). Summarize or chain-verify any run with <code>jas receipt</code>.</p>
+        </article>
+        <article class="card">
+          <h3>Repo guardrails as code</h3>
+          <p>Commit <code>.jas/scenario.yaml</code> to enforce end-of-run checks, per-file <code>edit_check</code> hooks, and protected paths. Draft one with <code>jas bootstrap</code>.</p>
+        </article>
+        <article class="card">
+          <h3>Defense in depth</h3>
+          <p>Layered approvals (<code>never</code> / <code>shell</code> / <code>mutating</code>), secret deny-floor and redaction, project trust prompts, web prompt-injection guard, and OS sandboxing (bubblewrap, Landlock, Seatbelt).</p>
+        </article>
+        <article class="card">
+          <h3>Model-agnostic &amp; extensible</h3>
+          <p>Works with OpenRouter, OpenAI, Ollama, vLLM, DeepSeek, Groq, Microsoft Foundry, and native Anthropic Messages. Compatible with Agent Skills (<code>SKILL.md</code>) and named profiles.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="quickstart">
+    <div class="container">
+      <p class="section-label">Quick start</p>
+      <h2>From install to verifiable receipt in 30 seconds</h2>
+      <div class="two-col">
+        <div class="terminal-card">
+          <div class="terminal-head">
+            <span>Run a bounded job &amp; inspect its receipt</span>
+            <button class="copy-btn" type="button" data-copy="jas run --trust-project --max-tokens 200000 &quot;fix the retry backoff test in pkg/client&quot;
+jas receipt latest">Copy</button>
+          </div>
+          <pre><code>$ jas run --trust-project --max-tokens 200000 \
+    "fix the retry backoff test in pkg/client"
+...
+jas: session 20261225T101500-a1b2c3
+
+$ jas receipt latest
+path: ~/.jas/sessions/20261225T101500-a1b2c3/events.jsonl
+session: 20261225T101500-a1b2c3
+ended: ok, exit 0
+opens: 1, turns: 4, duration: 18420ms
+tokens: prompt 14200, completion 1180, cached 9600
+tool calls: 5 (ok 5)
+check round 1: go test ./... → exit 0</code></pre>
+        </div>
+        <div class="terminal-card">
+          <div class="terminal-head">
+            <span>Configure OpenRouter or local Ollama</span>
+            <button class="copy-btn" type="button" data-copy="jas auth add openrouter
+jas config set provider openrouter
+jas config set model z-ai/glm-5.3
+jas">Copy</button>
+          </div>
+          <pre><code># Cloud provider (OpenRouter)
+$ jas auth add openrouter
+$ jas config set provider openrouter
+$ jas config set model z-ai/glm-5.3
+$ jas
+
+# Or local models with Ollama (no API key)
+$ jas config set provider ollama
+$ jas config set model qwen2.5-coder
+$ jas</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="documentation">
+    <div class="container">
+      <p class="section-label">Documentation</p>
+      <h2>Guides, contracts, and architecture</h2>
+      <p class="section-intro">
+        Generated directly from the canonical Markdown files in the
+        <a href="{{REPO_URL}}">jas-agent repository</a> on every update.
+      </p>
+      <div class="feature-grid">
+        <a class="doc-card" href="{{BASE_PATH}}/manual/">
+          <h3>Manual</h3>
+          <p>Complete reference for every CLI command, flag, chat keybinding, setting, approval rule, sandbox backend, exit code, and event type.</p>
+        </a>
+        <a class="doc-card" href="{{BASE_PATH}}/providers/">
+          <h3>Providers</h3>
+          <p>Support matrix and setup recipes for OpenRouter, Ollama, vLLM, LM Studio, llama.cpp, OpenAI, DeepSeek, Groq, Foundry, and Anthropic.</p>
+        </a>
+        <a class="doc-card" href="{{BASE_PATH}}/use-cases/">
+          <h3>Use Cases &amp; Recipes</h3>
+          <p>Practical workflows for inline pair programming, GitHub Actions CI audits, Docker isolation, scenarios, profiles, and agent delegation.</p>
+        </a>
+        <a class="doc-card" href="{{BASE_PATH}}/event-log/">
+          <h3>Event Log Contract (v1)</h3>
+          <p>Versioned JSONL schema behind <code>events.jsonl</code>, <code>jas run --json</code>, crash-safe resume, and <code>jas receipt</code>.</p>
+        </a>
+        <a class="doc-card" href="{{BASE_PATH}}/design/">
+          <h3>Design Overview</h3>
+          <p>Core architecture across six Go interfaces, prompt caching and context elision, safety model, and trade-offs.</p>
+        </a>
+        <a class="doc-card" href="{{BASE_PATH}}/changelog/">
+          <h3>Changelog</h3>
+          <p>Release history, user-visible changes, and security improvements across every version of <code>jas-agent</code>.</p>
+        </a>
+      </div>
+    </div>
+  </section>
+</main>
