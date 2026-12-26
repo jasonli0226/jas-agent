@@ -42,8 +42,40 @@ func TestBuildGuard_DecisionsNeedsOpenRouter(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	assert.Contains(t, err.Error(), "guard_api")
-	assert.Contains(t, err.Error(), "OpenRouter")
+	assert.Contains(t, err.Error(), "guard_api=decisions needs guard_model on OpenRouter")
+}
+
+func TestGuardAPI(t *testing.T) {
+	customOR := settings.File{Providers: map[string]settings.ProviderEntry{
+		settings.ProviderOpenRouter: {BaseURL: "http://localhost:9/v1"},
+	}}
+	for _, c := range []struct {
+		model, api string
+		pf         settings.File
+		want       string
+	}{
+		{"openrouter/z-ai/glm-5.3", "auto", settings.File{}, "decisions"},
+		{"openrouter/z-ai/glm-5.3", "", settings.File{}, "decisions"},
+		{"ollama/m", "auto", settings.File{}, "chat"},
+		{"openrouter/x", "auto", customOR, "chat"},
+		{"nope/x", "auto", settings.File{}, "chat"},
+		{"ollama/m", "decisions", settings.File{}, "decisions"},
+		{"openrouter/x", "chat", settings.File{}, "chat"},
+	} {
+		got := guardAPI(guardCfg(c.model, c.api), c.pf)
+		if got != c.want {
+			t.Errorf("guardAPI(%q, %q) = %q, want %q", c.model, c.api, got, c.want)
+		}
+	}
+}
+
+func TestBuildGuard_AutoNonOpenRouterUsesChat(t *testing.T) {
+	t.Setenv("JAS_API_KEY", "k")
+	g, err := buildGuard(t.TempDir(), guardCfg("ollama/m", "auto"), settings.File{}, nil, newRedactor())
+	assert.NoErr(t, err)
+	if _, ok := g.(*guard.Chain).Primary.(*guard.Chat); !ok {
+		t.Fatalf("primary %T, want *guard.Chat", g.(*guard.Chain).Primary)
+	}
 }
 
 func TestBuildGuard_MissingKey(t *testing.T) {

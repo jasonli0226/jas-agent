@@ -80,6 +80,22 @@ func TestDoctor_RetiredKey(t *testing.T) {
 	assert.Eq(t, f.Fix, "jas config unset --local farm_bell")
 }
 
+func TestDoctor_RetiredWeights(t *testing.T) {
+	fs := doctorOf(globalFile("cached_token_weight", "0.5", "cache_write_weight", "2"))
+	for _, k := range []string{"cached_token_weight", "cache_write_weight"} {
+		f := one(t, fs, k)
+		assert.Eq(t, f.Level, LevelInfo)
+		assert.Eq(t, f.Message, "retired setting, ignored")
+		assert.Eq(t, f.Fix, "jas config unset "+k)
+	}
+}
+
+func TestDoctor_GuardAPIAutoAlone(t *testing.T) {
+	if got := about(resolved(nil, nil, "provider", "ollama", "model", CatalogModels()[0], "guard_api", "auto"), "guard_api"); len(got) != 0 {
+		t.Fatalf("guard_api=auto reported: %+v", got)
+	}
+}
+
 func TestDoctor_UserOnlyInProject(t *testing.T) {
 	p := projectFile("base_url", "https://h/v1")
 	p.File.Providers = map[string]ProviderEntry{"x": {BaseURL: "https://x/v1"}}

@@ -325,7 +325,7 @@ func dreamModelPass(ctx context.Context, e *env, da dreamArgs, in dreamInputs, c
 	}
 	meta := e.sessionMeta(e.cfg.Model)
 	meta["dream"] = map[string]any{"id": in.id, "window_sessions": len(in.logs)}
-	pool := rootPool("dream", da.maxTokens, e.cfg)
+	pool := rootPool("dream", da.maxTokens)
 	_, err = core.Run(runCtx, core.RunConfig{
 		Provider: e.provider, Model: e.cfg.Model,
 		System: core.BuildSystem(dream.SystemPrompt(in.ws), e.today), Prompt: dream.Kickoff(in.stats, in.before),

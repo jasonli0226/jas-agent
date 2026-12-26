@@ -28,9 +28,7 @@ type Run struct {
 	MaxTurns           int
 	MaxToolOutput      int
 	ElideAt            float64
-	ContextMaxTokens   int     // the window elision and compaction see; 0 = the model's window
-	CachedTokenWeight  float64 // share of a cached prompt token charged against token budgets
-	CacheWriteWeight   float64 // charge per cache-write prompt token against token budgets
+	ContextMaxTokens   int // the window elision and compaction see; 0 = the model's window
 	KeepToolResults    int
 	RedactSkipPaths    []string
 	CompactReserve     int
@@ -38,7 +36,7 @@ type Run struct {
 	CompactModel       string // "" = the session's model
 	MaxOutputTokens    int    // sent as max_tokens on every model request
 	GuardModel         string // "" = off; raw ref, e.g. openrouter/typesafe/jev-1.13
-	GuardAPI           string // decisions|chat
+	GuardAPI           string // auto|decisions|chat; buildGuard resolves auto
 	GuardFallbackModel string // "" = none
 	GuardDenyAt        float64
 	GuardAllowBelow    float64
@@ -110,8 +108,6 @@ func (e Effective) Build() (Run, error) {
 	r.KeepToolResults, _ = strconv.Atoi(e["keep_tool_results"].Raw)
 	r.ElideAt, _ = strconv.ParseFloat(e["elide_at"].Raw, 64)
 	r.ContextMaxTokens, _ = strconv.Atoi(e["context_max_tokens"].Raw)
-	r.CachedTokenWeight, _ = strconv.ParseFloat(e["cached_token_weight"].Raw, 64)
-	r.CacheWriteWeight, _ = strconv.ParseFloat(e["cache_write_weight"].Raw, 64)
 	r.CompactReserve, _ = strconv.Atoi(e["compact_reserve_tokens"].Raw)
 	r.CompactKeep, _ = strconv.Atoi(e["compact_keep_tokens"].Raw)
 	r.MaxOutputTokens, _ = strconv.Atoi(e["max_output_tokens"].Raw)

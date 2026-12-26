@@ -48,7 +48,7 @@ type DoctorInput struct {
 }
 
 // RetiredKeys were settings once; a stored value is ignored.
-var RetiredKeys = []string{"farm_bell"}
+var RetiredKeys = []string{"farm_bell", "cached_token_weight", "cache_write_weight"}
 
 const schemaKey = "$schema"
 

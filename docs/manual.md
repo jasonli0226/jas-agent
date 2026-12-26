@@ -82,7 +82,7 @@ name exits 2 before the session opens.
 | `--resume REF` | continue a saved `jas run` session instead of starting one: REF is its session id, `latest`, or the path of its `events.jsonl`. The task is optional; without one jas sends a fixed "continue the task" message. See [Resuming a run](#resuming-a-run) |
 | `--allow-drift` | with `--resume`, continue although the profile or scenario hash differs from the one the session recorded; `session_resumed` records the change as `drift` |
 | `--trust-project` | load project context without asking (no TTY: untrusted unless given) |
-| `--max-tokens N` | stop with exit 7 before a request that would cross N total tokens (cached prompt tokens count at `cached_token_weight`, cache writes at `cache_write_weight`) |
+| `--max-tokens N` | stop with exit 7 before a request that would cross N total tokens (cached prompt tokens count as 0.1 each, cache writes as 1.25) |
 | `--timeout D` | stop with exit 7 after wall-clock duration D (e.g. `30m`) |
 | `--compact` | summarize older history when the context fills, as the chat does |
 | `--wrap-up` | at the turn cap (`max_turns`) or `--max-tokens`, send one last request asking for the final answer, instead of stopping without one; an answer exits 0. That request keeps the tools and leaves `tool_choice` unset, so it reuses the prompt cache, and an elision pass that would come just before a turn-cap or `stuck` wrap-up is skipped while the history fills at most half the window, since it would rewrite the cached prompt; if the reply calls tools anyway, jas discards it and sends the request once more with `tool_choice: none` (`wrap_up` with `forced`). Tool calls that still come back are not run, and the run exits 4 or 7 at the cap as it would have. The token wrap-up starts early, when the room left after the next request would drop below one output cap (`max_output_tokens`, or 32000 when none is set), so the answer gets a full output cap; it needs room for 1000 output tokens, else exit 7 as usual. With `--timeout`, the run also sends the wrap-up once the time left drops below its time reserve (10% of `--timeout`, at least 30s), so the deadline cuts off the answer itself, not work the answer depends on; a wrap-up reply that overruns is still cut off, exiting 7 (reason `timeout`). A token wrap-up reply cut off at its output cap exits 7 (reason `tokens`), not 9 |
@@ -279,7 +279,8 @@ there is one:
   is close to a real one), an endpoint or vendor preset in a project or
   local file, a key a profile may not set, or a model with no known
   context window.
-- `info`: a retired key still stored (`farm_bell`), a project whose files
+- `info`: a retired key still stored (`farm_bell`,
+  `cached_token_weight`, `cache_write_weight`), a project whose files
   are not trusted yet (their values are still checked), or `sandbox=auto`
   with no backend on this machine.
 
@@ -949,8 +950,8 @@ background researcher: an agent on the chat's provider and model, with
 `web_search` only, the chat's file confinement, deny floor and redaction,
 and no `write`, `edit`, memory writes or task tools. It is told not to change
 files, but its `shell` calls can, so they are gated at your approval level as
-usual. It has its own budget of 200k tokens (cached prompt tokens count at
-`cached_token_weight` and cache writes at `cache_write_weight`, as for `jas run --max-tokens`) and `max_turns` turns; the request
+usual. It has its own budget of 200k tokens (cached prompt tokens count as
+0.1 each and cache writes as 1.25, as for `jas run --max-tokens`) and `max_turns` turns; the request
 that would cross either asks for its final answer (wrap-up).
 Researchers count toward the 4 running tasks. Its events go to
 `~/.jas/sessions/<id>/tasks/<n>.events.jsonl` (not to the transcript) and its
@@ -1127,8 +1128,6 @@ or `--local` shows the file as written. See also [Approvals](#approvals) and
 | key | default | values / notes |
 |---|---|---|
 | `max_turns` | 50 | model requests per user message before exit 4 |
-| `cached_token_weight` | 0.1 | share of a cached prompt token charged against `--max-tokens` and a background researcher's budget, above 0 and at most 1 ([Context and compaction](#context-and-compaction)) |
-| `cache_write_weight` | 1.25 | charge per prompt token the provider reports writing to its cache, against the same caps, from 1 to 10 ([Context and compaction](#context-and-compaction)) |
 
 #### Context & compaction
 
@@ -1147,7 +1146,7 @@ The guard checks fetched pages for prompt injection; see [Guard](#guard).
 | key | default | values / notes |
 |---|---|---|
 | `guard_model` | _(unset, guard off)_ | `<provider>/<model>` of the untrusted-content classifier, e.g. `openrouter/typesafe/jev-1.13`; uses that provider's existing auth. Applies only when `web_tools` is on |
-| `guard_api` | decisions | `decisions` (OpenRouter Decisions API) or `chat` (any chat model, JSON verdict). Setting it without `guard_model` is an error |
+| `guard_api` | auto | `auto` uses `decisions` (OpenRouter Decisions API) when `guard_model` is on OpenRouter at its preset URL, else `chat` (any chat model, JSON verdict); set `decisions` or `chat` to force one. Setting `decisions` or `chat` without `guard_model` is an error |
 | `guard_fallback_model` | _(unset)_ | optional second classifier, always the `chat` API; consulted on `unsure` and when the primary fails |
 | `guard_deny_at` | 0.9 | calibration: change only with data. Any question score at or above this is `flagged`; must be greater than `guard_allow_below`, both above 0 and at most 1. Calibrated on 93 samples (2026-12-25) |
 | `guard_allow_below` | 0.6 | calibration: change only with data. Every score below this is `clean`. Calibrated on 93 samples (2026-12-25) |
@@ -1196,14 +1195,12 @@ prompt and tool schemas. `compact_model` writes the summary (default: the
 session's). `/compact [focus]` compacts on demand; `jas run` does not compact
 unless given `--compact`.
 
-**Token budgets.** `cached_token_weight` (0.1) is the share of a cached prompt
-token (as the provider reports `cached_tokens`) charged against `--max-tokens`
-and a background researcher's budget, above 0 and at most 1; 1 charges in
-full. Requests still reserve the full prompt first, so no cap is crossed.
-`cache_write_weight` (1.25) is the charge per prompt token the provider
-reports writing to its cache (`cache_write_tokens`, e.g. Claude on
-OpenRouter), against the same caps, from 1 to 10; 1 charges like any prompt
-token. Each request's reservation also holds the full output cap, which
+**Token budgets.** A cached prompt token (as the provider reports
+`cached_tokens`) counts as 0.1 of a token against `--max-tokens` and a
+background researcher's budget. Requests still reserve the full prompt
+first, so no cap is crossed. A prompt token the provider reports writing to
+its cache (`cache_write_tokens`, e.g. Claude on OpenRouter) counts as 1.25
+against the same caps. Each request's reservation also holds the full output cap, which
 normally covers this surcharge; a larger one can carry the count past the cap
 by part of one request, and the next request then stops.
 
@@ -1563,7 +1560,9 @@ jas config set --local guard_model openrouter/typesafe/jev-1.13
 ```
 
 `guard_model` uses that provider's existing auth; a missing key fails startup.
-The default `guard_api=decisions` needs the OpenRouter provider or base URL;
+By default (`guard_api=auto`) a `guard_model` on OpenRouter at its preset URL
+uses the Decisions API and any other uses `chat`. An explicit
+`guard_api=decisions` needs the OpenRouter provider or base URL;
 `guard_api=chat` works with any chat model that returns a JSON verdict, bare
 or as the only content of one ```` ```json ```` (or plain ```` ``` ````) fence. All
 six keys (`guard_model`, `guard_api`, `guard_fallback_model`, `guard_deny_at`,
@@ -2335,7 +2334,7 @@ live `memory/`; you review the proposal and apply it.
 |---|---|---|
 | `--since D` | the watermark | read sessions since D: a duration back from now (`36h`, `7d`), a date (`2026-11-01`, local midnight) or an RFC 3339 time |
 | `--sessions N` | 50 | read at most the N most recently written sessions |
-| `--max-tokens N` | 400000 | stop the model pass with exit 7 before a request that would cross N total tokens (cached prompt tokens count at `cached_token_weight`, cache writes at `cache_write_weight`) |
+| `--max-tokens N` | 400000 | stop the model pass with exit 7 before a request that would cross N total tokens (cached prompt tokens count as 0.1 each, cache writes as 1.25) |
 | `--timeout D` | `20m` | stop the model pass with exit 7 after wall-clock duration D |
 | `--json` | off | print nothing until the run ends, then one JSON object: `dream.json` plus `report` (its path) and `lint_open`; no apply question |
 | `--profile NAME` | the active profile | dream for that profile's store |
@@ -2436,7 +2435,7 @@ discarded or undone window is not re-dreamed; use `--since` to revisit it.
 | 4 | turn cap (`max_turns`) hit (`jas dream` still writes its partial proposal), or stopped as stuck by the [loop stop](#loop-stop) (`reason` starts `stuck:`) |
 | 5 | approval needed but no terminal to ask |
 | 6 | a check run by jas failed: `jas run`'s scenario `check` failed again after the fix round, or the final reply still did not match `--output-schema` after one repair |
-| 7 | budget exceeded: `--max-tokens` / `--timeout` (`reason`: `tokens` or `timeout`; token caps count cached prompt tokens at `cached_token_weight` and cache writes at `cache_write_weight`); `jas dream` still writes its partial proposal |
+| 7 | budget exceeded: `--max-tokens` / `--timeout` (`reason`: `tokens` or `timeout`; token caps count cached prompt tokens as 0.1 each and cache writes as 1.25); `jas dream` still writes its partial proposal |
 | 8 | retired: the removed farm planner's refusal ([Removed](#removed)); jas no longer exits 8 |
 | 9 | the final reply was cut off at `max_output_tokens` (finish reason `length`); the cut-off text is still printed. Raise `max_output_tokens` (`jas dream` still writes its partial proposal) |
 | 130 | interrupted (Ctrl+C / SIGTERM / SIGHUP) |
@@ -2512,7 +2511,7 @@ one bumps `v`.
 | `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), label (the command or the prompt's first line, redacted), by (`agent` \| `owner`), log (log or report file path) |
 | `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code (always present, `null` when the task ended without one), stop_reason (`stopped-by-user` \| `timeout` \| `session-ended`, only when there is no exit code), outcome (`done` \| `failed` \| `unconfirmed` — whether the task reached a confirmed result), duration_ms, reason (why a researcher failed, e.g. `tokens`), in_tokens and out_tokens (a researcher's token use), result (the text handed to the agent), tainted (a researcher that read untrusted content; omitted when false) |
 | `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`); tainted (true when a researcher's report counts as untrusted content for [guard actions](#guard-actions)) |
-| `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens at `cached_token_weight`, cache writes at `cache_write_weight`; raw counts are on `usage`), want |
+| `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens as 0.1 each, cache writes as 1.25; raw counts are on `usage`), want |
 | `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens` \| `stuck`), max_tokens, forced (`true` on the retry with `tool_choice: none` after a wrap-up reply called tools): `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, once `--timeout` leaves less than its time reserve, or when the loop stop ends the message (exit 4); a cut-off `tokens` reply ends at the token cap (exit 7) |
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |
 | `protect_denied` | call_id, tool, path, rule (a write or edit refused on a scenario-protected path, before the gate) |
@@ -2543,6 +2542,13 @@ The farm (`jas farm`, the chat's `/farm`, the `suggest_farm` tool) and
   whole folder. Remove stale ones with `git worktree remove <path>`, or
   delete the folder and run `git worktree prune`. `~/.jas/farms/` and
   `~/.jas/run/` can be deleted.
+
+`cached_token_weight` and `cache_write_weight` are no longer settings
+(#540): token caps always count a cached prompt token as 0.1 and a
+cache-write prompt token as 1.25. A stored value is ignored
+(`jas config doctor` lists it; `jas config unset <key>` removes it), and a
+set `JAS_CACHED_TOKEN_WEIGHT` or `JAS_CACHE_WRITE_WEIGHT` prints
+`jas: <name> is retired and ignored` on stderr.
 
 ## Files
 

@@ -254,7 +254,7 @@ func TestResearchFactory_FollowsModelSwitch(t *testing.T) {
 }
 
 func TestResearchPool_WeighsCachedTokens(t *testing.T) {
-	p := researchPool(settings.Run{CachedTokenWeight: 0.1, CacheWriteWeight: 1.25})
+	p := researchPool()
 	r, err := p.Reserve(1)
 	assert.NoErr(t, err)
 	r.SettleUsage(providers.Usage{PromptTokens: 1000, CachedTokens: 600, CacheWriteTokens: 400, CompletionTokens: 10})

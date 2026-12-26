@@ -271,7 +271,7 @@ the last two messages (3 of Anthropic's 4 allowed):
 
 A marked message's `content` is sent as a list of text parts instead of a
 string; every other request is unchanged. Cache hits show as `cached_tokens`
-in `usage` events and count at `cached_token_weight` against `--max-tokens`.
+in `usage` events and count as 0.1 of a token against `--max-tokens`.
 
 Source: [OpenRouter prompt caching](https://openrouter.ai/docs/features/prompt-caching).
 

@@ -68,6 +68,7 @@ example: jas config set model z-ai/glm-5.3`
 
 func main() {
 	sandbox.MaybeRunHelper()
+	warnRetiredEnv(os.Getenv, os.Stderr)
 	ctx, stop := signalContext()
 	// After the first signal, restore default handling so a second Ctrl-C
 	// kills the process even if shutdown is stuck.
