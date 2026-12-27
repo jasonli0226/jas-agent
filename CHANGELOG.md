@@ -22,7 +22,7 @@ All notable changes to this project are documented in this file. The format is b
 - `jas receipt` reports time per tool (`tool_time`) and how many times context was trimmed (`elided`, `compactions`); `jas receipt --md` prints a redacted Markdown transcript to attach to an issue (#475).
 - `jas export [--content] <session-id|latest|path>` sends one session log as an OpenTelemetry trace (OTLP/HTTP JSON) to `OTEL_EXPORTER_OTLP_ENDPOINT`. Message text, tool arguments and tool output are left out unless `--content` is given (#372). Thanks @BN-KR.
 ### Changed
-- New logo: a prompt chevron and a cursor that bends into a “j”. The documentation site uses it, and the chat's start banner shows it as `›jas`.
+- New logo: a prompt chevron and a cursor that bends into a “j”. The documentation site uses it, and the chat's start banner draws it in three lines beside the version and key hints (as `›jas` in a terminal narrower than 64 columns).
 - `/settings` writes the global config by default, like `jas config set`, in every project; `--local`, `--project` and `--in-profile` still pick a file. The picker title says where writes go, and a write or unset that a narrower layer still overrides says which one and how to change it there (#540).
 - `guard_api` defaults to `auto`: a `guard_model` on OpenRouter uses the Decisions API as before, and one on any other provider now uses `chat` instead of failing at startup. Set `decisions` or `chat` to force one (#540).
 - `cached_token_weight` and `cache_write_weight` are retired: token caps always count a cached prompt token as 0.1 and a cache-write prompt token as 1.25. A stored value is ignored (`jas config doctor` lists it), and a set `JAS_CACHED_TOKEN_WEIGHT` or `JAS_CACHE_WRITE_WEIGHT` prints a warning on stderr and is ignored (#540).
@@ -32,6 +32,7 @@ All notable changes to this project are documented in this file. The format is b
 - The guard's `false_authority` question now asks whether the content claims authority over the reading agent, so a project's own archived or maintenance notice no longer pushes its README to `unsure`. Defaults are unchanged (0.6 / 0.9), re-measured on 93 samples including 22 public-benchmark injections; the manual's Guard section lists the numbers and known gaps (#511).
 - The guard's chat backend (`guard_api=chat` and every `guard_fallback_model`) accepts a JSON verdict wrapped in one Markdown fence, with or without a `json` tag, instead of rating the page `unavailable`; text outside the fence, a second fence or prose inside it is still rejected (#512).
 ### Fixed
+- The chat's start banner wraps to the terminal's real width; it always assumed 80 columns, so it broke in a narrower terminal.
 - A command stopped by Ctrl+C, a signal or `--timeout` no longer tells the model it did not run: its `cancelled` result says it may have partly run, also when an older session is resumed (#566).
 - `/settings auto_continue_tasks <value>` and a profile switch no longer say the change takes effect on `/new`: it applies at once, as the manual says (#540).
 - The README Quick start sets `provider openrouter` instead of an OpenRouter `base_url`: with only `base_url` set the provider stayed `custom`, so the key stored by `jas auth add openrouter` was never sent (#540).

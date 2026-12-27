@@ -13,7 +13,10 @@ func bannerLines(version string, files []ContextFile, skills []string, width int
 	return strings.Split(strings.Join(plain(banner(version, "", files, skills, width)), "\n"), "\n")
 }
 
-const testHints = "esc stop run · ctrl+l clear · ctrl+c clear/twice-quit · / commands · /help"
+const (
+	testKeys     = "esc stop run · ctrl+l clear · ctrl+c clear/twice-quit"
+	testCommands = "/ commands · /help"
+)
 
 func TestBanner(t *testing.T) {
 	lines := bannerLines("1.2.3", []ContextFile{{Path: "/p/AGENTS.md", Loaded: true}}, []string{"a", "b", "c"}, 80)
@@ -25,7 +28,7 @@ func TestBanner(t *testing.T) {
 	}
 	var ctx, file, skills, hints bool
 	for _, l := range lines {
-		if l == testHints {
+		if strings.HasSuffix(l, testKeys) {
 			hints = true
 		}
 		if l == "[Context]" {
@@ -98,12 +101,31 @@ func TestBanner_Wraps(t *testing.T) {
 	}
 }
 
-func TestBanner_WordmarkCarriesTheLogo(t *testing.T) {
-	raw := banner("1.2.3", "", nil, nil, 80)
-	assert.Eq(t, strings.Split(plain(raw)[0], "\n")[0], "›jas  v1.2.3")
-	head := strings.Split(raw[0], "\n")[0]
-	assert.Contains(t, head, boldStyle.Foreground(greenFg).Render("›"))
-	assert.Contains(t, head, boldStyle.Foreground(blueFg).Render("j"))
+func TestBanner_LogoBesideNameAndHints(t *testing.T) {
+	eqStrings(t, bannerLines("1.2.3", nil, nil, 80), []string{
+		"▀▄    ▀   jas  v1.2.3",
+		" ▄▀   █   esc stop run · ctrl+l clear · ctrl+c clear/twice-quit",
+		"▀   ▀▀    / commands · /help",
+	})
+	raw := banner("1.2.3", "", nil, nil, 80)[0]
+	assert.Contains(t, raw, logoChevronStyle.Render("▀▄ "))
+	assert.Contains(t, raw, logoHookStyle.Render("   █"))
+}
+
+func TestBanner_NarrowKeepsOneLineWordmark(t *testing.T) {
+	lines := bannerLines("1.2.3", nil, nil, logoMinWidth-1)
+	assert.Eq(t, lines[0], "›jas  v1.2.3")
+	assert.NotContains(t, strings.Join(lines, "\n"), "▀")
+}
+
+func TestBanner_LogoFitsEveryWidth(t *testing.T) {
+	for width := logoMinWidth; width <= 120; width++ {
+		for _, l := range bannerLines("1.8.1-0.20261227090545-8e4134d0bfc7+dirty", nil, nil, width) {
+			if w := lipgloss.Width(l); w > width {
+				t.Fatalf("width %d: line %q is %d wide", width, l, w)
+			}
+		}
+	}
 }
 
 func TestBanner_TrailingBlankLine(t *testing.T) {

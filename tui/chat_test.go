@@ -81,7 +81,7 @@ func newUnopenedChat(t *testing.T, b *testBackend, o Options) (*testChat, tea.Cm
 // banner, which Init and /new always print first.
 func (c *testChat) printedNoBanner() []string {
 	p := c.m.Printed()
-	if len(p) > 0 && strings.HasPrefix(p[0], wordmark()) {
+	if len(p) > 0 && strings.Contains(p[0], "esc stop run") {
 		return p[1:]
 	}
 	return p
@@ -883,7 +883,7 @@ func TestChat_BannerOnStart(t *testing.T) {
 	}
 	assert.Contains(t, printed[0], "v1.0.0")
 	assert.Contains(t, printed[0], "jas")
-	assert.Contains(t, strings.Join(printed, "\n"), testHints)
+	assert.Contains(t, strings.Join(printed, "\n"), testCommands)
 }
 
 func TestChat_NoBannerOnContinue(t *testing.T) {
@@ -899,7 +899,7 @@ func TestChat_NoBannerOnContinue(t *testing.T) {
 	assert.Contains(t, c.printedText(), "resumed "+first.m.live.ID)
 	assert.NotContains(t, c.printedText(), "1.0.0")
 	assert.NotContains(t, c.printedText(), "[Skills]")
-	assert.NotContains(t, c.printedText(), testHints)
+	assert.NotContains(t, c.printedText(), testCommands)
 }
 
 func TestChat_BannerOnNew(t *testing.T) {
@@ -969,7 +969,7 @@ func TestChat_CtrlLClearsScreenKeepsSession(t *testing.T) {
 	assert.Eq(t, c.m.gen, gen)
 	assert.Eq(t, c.m.running(), false)
 	assert.Eq(t, strings.Count(c.printedText(), "v1.0.0"), banners+1)
-	assert.Contains(t, c.printedText(), testHints)
+	assert.Contains(t, c.printedText(), testCommands)
 	c.run(cmd)
 }
 

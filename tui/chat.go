@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/jasonli0226/jas-agent/core"
+	"golang.org/x/term"
 )
 
 const (
@@ -104,6 +106,12 @@ func Run(ctx context.Context, b Backend, o Options, in io.Reader, out io.Writer)
 	m := New(b, o)
 	p := tea.NewProgram(m, tea.WithContext(ctx), tea.WithInput(in), tea.WithOutput(out))
 	m.send, m.out = p.Send, out
+	// Init prints the banner before the first WindowSizeMsg arrives.
+	if f, ok := out.(*os.File); ok {
+		if w, _, err := term.GetSize(int(f.Fd())); err == nil && w > 0 {
+			m.setWidth(w)
+		}
+	}
 	_, err := p.Run()
 	return errors.Join(m.err, err, m.shutdown())
 }
@@ -117,14 +125,18 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(m.openFirst(), m.print(m.banner()...))
 }
 
+func (m *Model) setWidth(w int) {
+	m.width = w
+	m.tr.Width = w
+	m.input.SetWidth(w)
+}
+
 // Update implements tea.Model.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width = msg.Width
 		m.height = msg.Height
-		m.tr.Width = msg.Width
-		m.input.SetWidth(msg.Width)
+		m.setWidth(msg.Width)
 	case tea.KeyPressMsg:
 		return m, m.onKey(msg)
 	case tea.PasteMsg:
