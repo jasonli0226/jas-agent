@@ -98,6 +98,14 @@ func TestBanner_Wraps(t *testing.T) {
 	}
 }
 
+func TestBanner_WordmarkCarriesTheLogo(t *testing.T) {
+	raw := banner("1.2.3", "", nil, nil, 80)
+	assert.Eq(t, strings.Split(plain(raw)[0], "\n")[0], "›jas  v1.2.3")
+	head := strings.Split(raw[0], "\n")[0]
+	assert.Contains(t, head, boldStyle.Foreground(greenFg).Render("›"))
+	assert.Contains(t, head, boldStyle.Foreground(blueFg).Render("j"))
+}
+
 func TestBanner_TrailingBlankLine(t *testing.T) {
 	// One blank line follows the banner, separating it from the session's
 	// first block.

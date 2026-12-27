@@ -12,12 +12,20 @@ const bannerHints = "esc stop run · ctrl+l clear · ctrl+c clear/twice-quit · 
 // bannerIndent prefixes every section row and its continuation lines.
 const bannerIndent = "  "
 
+// wordmark is "jas" with the logo in it: the prompt chevron and the j, in
+// the logo's green and blue.
+func wordmark() string {
+	return boldStyle.Foreground(greenFg).Render("›") +
+		boldStyle.Foreground(blueFg).Render("j") +
+		boldStyle.Render("as")
+}
+
 // banner renders the start banner: wordmark and version, the key hints,
 // then the [Profile] row, the [Context] and [Skills] sections, each header hidden when its
 // list is empty. Lines are wrapped to width so the banner never overflows
 // a narrow terminal.
 func banner(version, profile string, files []ContextFile, skills []string, width int) []string {
-	head := boldStyle.Render("jas")
+	head := wordmark()
 	if version != "" {
 		head += "  " + dimStyle.Render("v"+version)
 	}

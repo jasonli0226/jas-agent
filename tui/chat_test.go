@@ -81,7 +81,7 @@ func newUnopenedChat(t *testing.T, b *testBackend, o Options) (*testChat, tea.Cm
 // banner, which Init and /new always print first.
 func (c *testChat) printedNoBanner() []string {
 	p := c.m.Printed()
-	if len(p) > 0 && strings.HasPrefix(p[0], boldStyle.Render("jas")) {
+	if len(p) > 0 && strings.HasPrefix(p[0], wordmark()) {
 		return p[1:]
 	}
 	return p
