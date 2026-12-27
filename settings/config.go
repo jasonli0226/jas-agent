@@ -34,6 +34,12 @@ func Resolve(flags map[string]string, env func(string) string, layers Layers) Ef
 	out := Effective{}
 	for _, k := range Keys {
 		switch {
+		case k.Union:
+			if raw, src := union(env(k.EnvName()), envSource(k.EnvName()), layers, k.Name); raw != "" {
+				out[k.Name] = Value{raw, src}
+			} else {
+				out[k.Name] = Value{k.Default, SourceDefault}
+			}
 		case flags[k.Name] != "":
 			out[k.Name] = Value{flags[k.Name], SourceFlag}
 		case env(k.EnvName()) != "":
@@ -74,6 +80,26 @@ func Resolve(flags map[string]string, env func(string) string, layers Layers) Ef
 		}
 	}
 	return out
+}
+
+// union joins key's non-empty values, most specific first: env, local,
+// project, the profile chain, global. The source is the most specific one.
+func union(envVal string, envSrc Source, layers Layers, key string) (string, Source) {
+	cands := []candidate{{envVal, envSrc}, {layers.Local.Values[key], SourceLocal}, {layers.Project.Values[key], SourceProject}}
+	cands = append(cands, layers.profileValues(key)...)
+	cands = append(cands, candidate{layers.Global.Values[key], SourceFile})
+	var parts []string
+	var src Source
+	for _, c := range cands {
+		if c.value == "" {
+			continue
+		}
+		if src == "" {
+			src = c.src
+		}
+		parts = append(parts, c.value)
+	}
+	return strings.Join(parts, ","), src
 }
 
 // SessionApprove is the approve level for a chat / jas run session.

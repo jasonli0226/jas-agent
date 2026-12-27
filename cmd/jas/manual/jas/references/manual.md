@@ -1157,6 +1157,7 @@ or `--local` shows the file as written. See also [Approvals](#approvals) and
 | `sandbox` | `off` | opt-in OS sandbox for the model's shell commands: `off` \| `auto` \| `required` \| `strict` ([Shell sandbox](#shell-sandbox)) |
 | `sandbox_writable` | — | extra writable paths for sandboxed shell commands, separated by the OS path-list separator (`:` on Unix); each absolute or starting with `~/` |
 | `redact_skip_paths` | — | comma-separated paths whose content is not redacted |
+| `redact_env` | — | comma-separated env var names whose values are always redacted; merged across every config layer and `JAS_REDACT_ENV` (a layer can add names, never remove them) |
 
 #### Tools & web
 

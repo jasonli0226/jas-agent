@@ -3,6 +3,7 @@ package settings
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -484,4 +485,26 @@ func TestKeys_ScenarioCheck(t *testing.T) {
 	r, err = Resolve(nil, env, Layers{}).Build()
 	assert.NoErr(t, err)
 	assert.Eq(t, r.ScenarioCheck, "turn")
+}
+
+func TestResolve_RedactEnvUnion(t *testing.T) {
+	v := func(s string) File { return File{Values: map[string]string{"redact_env": s}} }
+	layers := Layers{
+		Global:         v("A,B"),
+		ProfileName:    "own",
+		Profile:        v("D"),
+		ProfileParents: []ProfileFile{{Name: "p", File: v("C")}},
+		Project:        v("B, E"),
+		Local:          v("F"),
+	}
+	env := envOf(map[string]string{"JAS_MODEL": "m", "JAS_PROVIDER": "ollama", "JAS_REDACT_ENV": "G"})
+	eff := Resolve(nil, env, layers)
+	assert.Eq(t, eff["redact_env"].Source, Source("env JAS_REDACT_ENV"))
+	r, err := eff.Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, strings.Join(r.RedactEnv, ","), "G,F,B,E,D,C,A")
+
+	r, err = Resolve(nil, envOf(map[string]string{"JAS_MODEL": "m", "JAS_PROVIDER": "ollama"}), Layers{}).Build()
+	assert.NoErr(t, err)
+	assert.Eq(t, len(r.RedactEnv), 0)
 }

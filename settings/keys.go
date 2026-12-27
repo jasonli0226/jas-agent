@@ -48,6 +48,9 @@ type KeySpec struct {
 	Basic    bool   // shown first by jas config list, /settings and the manual
 	Live     bool   // a /settings change applies to the running chat session
 	Summary  string // one line, at most 80 characters
+	// Union joins the comma-separated values of every layer instead of taking
+	// the most specific one, so no layer can remove what another added.
+	Union bool
 }
 
 // Setting groups, in the order the manual, jas config list and /settings use.
@@ -143,6 +146,8 @@ var Keys = []KeySpec{
 		Summary: "most recent tool results never elided"},
 	{Name: "redact_skip_paths", Validate: anyValue, Group: GroupSafety,
 		Summary: "comma-separated paths whose content is not redacted"},
+	{Name: "redact_env", Validate: anyValue, Group: GroupSafety, Union: true,
+		Summary: "comma-separated env var names whose values are always redacted"},
 	{Name: "compact_reserve_tokens", Default: strconv.Itoa(DefaultCompactReserve), Validate: positiveInt, Group: GroupContext,
 		Summary: "compact when the prompt passes the window minus this"},
 	{Name: "compact_keep_tokens", Default: strconv.Itoa(DefaultCompactKeep), Validate: positiveInt, Group: GroupContext,

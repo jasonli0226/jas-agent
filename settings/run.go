@@ -31,6 +31,7 @@ type Run struct {
 	ContextMaxTokens   int // the window elision and compaction see; 0 = the model's window
 	KeepToolResults    int
 	RedactSkipPaths    []string
+	RedactEnv          []string // env var names, every layer's merged
 	CompactReserve     int
 	CompactKeep        int
 	CompactModel       string // "" = the session's model
@@ -128,6 +129,11 @@ func (e Effective) Build() (Run, error) {
 	for _, p := range strings.Split(e["redact_skip_paths"].Raw, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			r.RedactSkipPaths = append(r.RedactSkipPaths, p)
+		}
+	}
+	for _, n := range strings.Split(e["redact_env"].Raw, ",") {
+		if n = strings.TrimSpace(n); n != "" && !slices.Contains(r.RedactEnv, n) {
+			r.RedactEnv = append(r.RedactEnv, n)
 		}
 	}
 	if r.Model == "" {
