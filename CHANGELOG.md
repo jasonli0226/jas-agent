@@ -8,6 +8,7 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 - A URL with a password held in an environment variable such as `DATABASE_URL` is redacted to `postgres://app:[REDACTED:url_password]@db.prod:5432/orders` instead of `[REDACTED:exact]`, so the host and database stay readable. A variable that is secret-named or listed in `redact_env` is still redacted whole (#586).
 ### Fixed
+- A password containing a character such as `{`, `"` or `^` in an environment variable's URL (`DATABASE_URL=postgres://app:p{w@db/x`) is now redacted; before, it was shown.
 - Chat scrollback, including the banner and tool output, now respects `NO_COLOR=1` and the terminal's colour palette (#581). Thanks @Pybsama.
 - A cut-off `shell` command whose approved rerun was logged under different redacted text is no longer asked about again on every later resume (#570).
 - `jas profile show --resolved` lists each `redact_env` name once and leaves out an empty value (#570).

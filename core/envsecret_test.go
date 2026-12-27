@@ -152,3 +152,35 @@ func TestEnvURLMasks_WholeValueSecretsAreNotMasked(t *testing.T) {
 	assert.Eq(t, len(EnvURLMasks([]string{"DB_SECRET=" + db, "DATABASE_URL=" + db}, nil)), 0)
 	assert.Eq(t, len(EnvURLMasks([]string{"DATABASE_URL=" + db, "DB_SECRET=" + db}, nil)), 0)
 }
+
+// url.Parse rejects these passwords, but database clients accept them.
+func TestEnvSecrets_URLPasswordURLParseRejects(t *testing.T) {
+	for _, pw := range []string{"p{wlongpass", `p"wlongpass`, "p wlongpass", "p%zzlongpass", "p^wlongpass", "p@w{longpass"} {
+		db := "postgres://app:" + pw + "@db/x"
+		env := []string{"DATABASE_URL=" + db}
+		got := EnvSecrets(env, nil)
+		slices.Sort(got)
+		want := []string{pw, db}
+		slices.Sort(want)
+		eqStrings(t, got, want)
+		assert.Eq(t, EnvURLMasks(env, nil)[db], "postgres://app:[REDACTED:url_password]@db/x")
+	}
+	short := `postgres://app:p"{@db/x`
+	eqStrings(t, EnvSecrets([]string{"DATABASE_URL=" + short}, nil), []string{short})
+
+	got := EnvSecrets([]string{"DATABASE_URL=postgres://app:p%40{longpass@db/x"}, nil)
+	assert.Eq(t, slices.Contains(got, "p@{longpass"), true)
+}
+
+func TestEnvSecrets_URLParseRejectsWithoutPassword(t *testing.T) {
+	for _, v := range []string{
+		"postgres://app:${DB_PASSWORD}@db/x", "postgres://app:{{.Password}}@db/x",
+		"postgres://app:{password}@db/x", "postgres://app:<password>@db/x",
+		"http://host:port/a@b", "http://h{o:8080/x", "see postgres://app:p{wlongpass@db/x",
+		"mysql://root:pa/ss99{@h", "://app:p{wlongpass@db", "http://a:1\nb{c@d",
+	} {
+		if got := EnvSecrets([]string{"DATABASE_URL=" + v}, nil); len(got) != 0 {
+			t.Errorf("%s: got %q, want none", v, got)
+		}
+	}
+}

@@ -138,15 +138,11 @@ func looksLikePath(v string) bool {
 
 // urlSecrets returns v and its password, as written and percent-decoded,
 // when v is a URL with a non-empty password; short passwords are left to
-// the URL pattern rule, which needs no exact entry.
+// the URL's own entry and the pattern rule.
 func urlSecrets(v string) []string {
-	u, err := url.Parse(v)
-	if err != nil || u.User == nil || u.Scheme == "" {
-		return nil
-	}
-	pw, ok := u.User.Password()
+	user, pw, ok := urlUserinfo(v)
 	raw := rawPassword(v)
-	if !ok || pw == "" || !urlPasswordIsSecret(u.User.Username(), pw, raw) {
+	if !ok || pw == "" || !urlPasswordIsSecret(user, pw, raw) {
 		return nil
 	}
 	out := []string{v}
@@ -158,15 +154,49 @@ func urlSecrets(v string) []string {
 	return out
 }
 
+// urlStartRe matches a URL with userinfo. Control characters are excluded so
+// that multi-line text starting with a URL is not read as one.
+var urlStartRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://([^/?#:\x00-\x1f]*):[^/?#\x00-\x1f]*@`)
+
+// urlUserinfo returns the decoded user and password of the URL v. url.Parse
+// rejects passwords with characters such as { or a quote, which database
+// clients accept, so a URL it refuses is matched by shape.
+func urlUserinfo(v string) (user, pw string, ok bool) {
+	if u, err := url.Parse(v); err == nil {
+		if u.User == nil || u.Scheme == "" {
+			return "", "", false
+		}
+		pw, ok = u.User.Password()
+		return u.User.Username(), pw, ok
+	}
+	m := urlStartRe.FindStringSubmatch(v)
+	if m == nil {
+		return "", "", false
+	}
+	return unescapeOrRaw(m[1]), unescapeOrRaw(rawPassword(v)), true
+}
+
+func unescapeOrRaw(s string) string {
+	if d, err := url.PathUnescape(s); err == nil {
+		return d
+	}
+	return s
+}
+
 // urlExamplePasswords are dev and docs defaults; as exact entries they would
 // mask the word everywhere.
 var urlExamplePasswords = []string{"password", "secret", "changeme", "example"}
 
+// urlTemplateRe matches template placeholders the pattern rule never sees,
+// since it excludes their brackets.
+var urlTemplateRe = regexp.MustCompile(`^(?:\$\{[^{}]*\}|\{\{[^{}]*\}\}|\{[A-Za-z_]+\}|<[A-Za-z_ -]+>)$`)
+
 // urlPasswordIsSecret applies the pattern rule's skips (user name repeated,
-// placeholders) plus example words. No entropy gate: a short real password
+// placeholders) plus templates and example words. No entropy gate: a short real password
 // cannot reach it.
 func urlPasswordIsSecret(user, pw, raw string) bool {
-	return pw != user && !urlPlaceholderRe.MatchString(raw) && !slices.Contains(urlExamplePasswords, strings.ToLower(pw))
+	return pw != user && !urlPlaceholderRe.MatchString(raw) && !urlTemplateRe.MatchString(raw) &&
+		!slices.Contains(urlExamplePasswords, strings.ToLower(pw))
 }
 
 // rawPassword is the password as written in v, before percent-decoding.

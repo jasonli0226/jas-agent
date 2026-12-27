@@ -1530,6 +1530,9 @@ can miss a secret. An exact value is caught verbatim wherever it appears whole,
 but not in an encoded form (base64, JSON- or percent-escaped) or split across
 streamed chunks. A `/`, `?` or `#` in a URL password must be percent-encoded, as
 URLs require: `mysql://root:pa/ss99@h` is not recognized as holding a password.
+Other characters need no encoding in an environment variable's URL; in a URL
+that comes from elsewhere, a password holding a quote, comma, backslash,
+bracket, brace or space is not recognized.
 
 Outside a session (`jas receipt --md`, `jas export`, `jas profile show
 --resolved`, and errors printed before the settings load), `redact_env` is
