@@ -149,6 +149,11 @@ The exit code is the contract:
   `jas receipt --md <id>` prints a redacted Markdown transcript to attach
   to an issue.
   `jas receipt verify <id>` checks the log's chain (not tamper-proof).
+  For an audit-grade log, run with `--sandbox required` (or `strict`):
+  with `off`, a shell command can edit the live log before jas exits.
+  Save the `--json` stream outside the project root and
+  `sandbox_writable`, verify it after jas exits, and store it and its
+  SHA-256 where the run cannot write (CI artifacts).
   Avoid `latest` when other jas sessions may run at the same time.
 - To continue a run that stopped (exit 3, 4, 7, 9 or 130, a crash, a
   killed job) or to send a follow-up, run

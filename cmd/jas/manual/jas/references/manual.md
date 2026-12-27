@@ -496,6 +496,29 @@ tamper-proof: anyone who can rewrite the file can recompute it. For
 tamper-evidence, keep the log or its SHA-256 somewhere the run cannot
 write, such as CI artifact storage.
 
+That covers edits after the run, not during it. While the run is live,
+`events.jsonl` sits in the jas home:
+
+- With `sandbox` = `off` (the default), file tools are stopped by the deny
+  floor, but `shell` only by a filter that parses the command string. It is
+  not a boundary: a command that builds the path at run time (an
+  interpreter one-liner, decoded text, a script the agent wrote) can edit
+  the agent's own log before jas exits, and a hash taken afterwards
+  certifies the edited log.
+- With a [sandbox](#shell-sandbox) backend, commands can neither read nor write
+  the jas home (also when `JAS_HOME` moves it).
+
+For an audit-grade log in CI:
+
+1. Run with `--sandbox required` (or `strict`), so the run fails with exit 2
+   instead of running unconfined; `session_started.sandbox.backend` records
+   the backend it had.
+2. Capture the `jas run --json` stream through the job's stdout, or redirect
+   it to a path outside the project root and outside `sandbox_writable`.
+   jas writes that stream, not the agent.
+3. In a separate step after jas exits, run `jas receipt verify --json` on
+   the saved stream and upload the stream and its SHA-256 as CI artifacts.
+
 Exit codes: 0 OK; 1 `verify` found a failing problem, or the summary met
 a newer event version or a file with no readable event; 2 usage error or
 log not found.
