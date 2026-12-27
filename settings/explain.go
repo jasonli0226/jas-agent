@@ -104,7 +104,7 @@ func Explain(key string, in ExplainInput) (Explanation, error) {
 	rows = append(rows, tail...)
 	for i := range rows {
 		if union {
-			rows[i].Merged = rows[i].Set && rows[i].Note == ""
+			rows[i].Merged = rows[i].Set && rows[i].Note == "" && rows[i].Source != SourceDefault // union never joins the default
 			ex.Merged = ex.Merged || rows[i].Merged
 			continue
 		}

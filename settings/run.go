@@ -143,9 +143,13 @@ func (e Effective) Build() (Run, error) {
 
 // RedactEnv is the redact_env names without blanks or repeats. It needs no
 // model or endpoint, so commands outside a session can use it.
-func (e Effective) RedactEnv() []string {
+func (e Effective) RedactEnv() []string { return UnionNames(e["redact_env"].Raw) }
+
+// UnionNames splits a union key's comma-separated value into its names,
+// without blanks or repeats.
+func UnionNames(raw string) []string {
 	var names []string
-	for _, n := range strings.Split(e["redact_env"].Raw, ",") {
+	for _, n := range strings.Split(raw, ",") {
 		if n = strings.TrimSpace(n); n != "" && !slices.Contains(names, n) {
 			names = append(names, n)
 		}

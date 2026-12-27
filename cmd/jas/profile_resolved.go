@@ -86,10 +86,15 @@ func printResolvedSettings(prof profileState) {
 			if !known || settings.CheckWriteScope(k, settings.ScopeProfile) != nil {
 				continue
 			}
-			if spec.Union && value[k] != "" {
-				if v != "" {
-					value[k], owner[k] = v+","+value[k], p.name+", "+owner[k]
+			if spec.Union {
+				if len(settings.UnionNames(v)) == 0 {
+					continue
 				}
+				own := p.name
+				if value[k] != "" {
+					v, own = v+","+value[k], own+", "+owner[k]
+				}
+				value[k], owner[k] = strings.Join(settings.UnionNames(v), ","), own
 				continue
 			}
 			value[k], owner[k] = v, p.name

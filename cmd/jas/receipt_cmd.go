@@ -211,12 +211,17 @@ func statusCounts(m map[string]int) string {
 	return out + ")"
 }
 
+const noOpens = "the log has no session_started or session_resumed"
+
 func printVerify(w io.Writer, v receipt.VerifyResult, requireSandbox bool) {
 	fmt.Fprintf(w, "path: %s\nsha256: %s\nevents: %d (seq %d..%d)\nended: %t\n", v.Path, v.SHA256, v.Events, v.FirstSeq, v.LastSeq, v.Ended)
 	if st := receipt.SandboxText(v.Sandbox); st != "" {
 		fmt.Fprintf(w, "sandbox: %s\n", st)
 	}
-	if !v.Sandboxed {
+	switch {
+	case len(v.Sandbox) == 0:
+		fmt.Fprintln(w, "note: "+noOpens)
+	case !v.Sandboxed:
 		fmt.Fprintln(w, "note: not every open had a sandbox backend; its shell commands could write the jas home, where the live log was")
 	}
 	for _, p := range v.Problems {
@@ -241,7 +246,7 @@ func unsandboxedReason(opens []receipt.Sandbox) string {
 			return fmt.Sprintf("open %d ran without a sandbox backend (%s)", i+1, s.Backend)
 		}
 	}
-	return "the log has no session_started or session_resumed"
+	return noOpens
 }
 
 func dirtyNote(dirty *bool) string {

@@ -35,7 +35,9 @@ type Backend interface {
 	Limits() []string
 }
 
-const backendNone = "none"
+// BackendNone is the recorded backend of a session whose commands nothing
+// confines.
+const BackendNone = "none"
 
 // cacheVars maps each build-cache variable to its folder under the
 // session's cache dir.
@@ -162,7 +164,7 @@ func (s *Session) Summary() string {
 // Without a backend nothing is confined, so writable lists nothing rather
 // than paths that would read as the only ones a command can write.
 func (s *Session) Record() map[string]any {
-	backend, hides := backendNone, []string{}
+	backend, hides := BackendNone, []string{}
 	var writable []string
 	if s.backend != nil {
 		backend = s.backend.Name()

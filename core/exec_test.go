@@ -485,6 +485,21 @@ func TestExec_AutoGrantedRunsWithoutApprovalEvent(t *testing.T) {
 	}
 }
 
+func TestExec_RefusedOutsideARerunIsUnavailable(t *testing.T) {
+	log := &fakeLog{}
+	w := &fakeTool{name: "write", kind: Mutating}
+	e := newExec(log, gateFunc(func(Tool) (Decision, error) { return Refused, nil }), w)
+	_, err := e.Run(context.Background(), []providers.ContentBlock{call("1", "write")})
+	var exit *ExitError
+	if !errors.As(err, &exit) || exit.Code != ExitApprovalNeeded {
+		t.Fatalf("err = %v, want exit %d", err, ExitApprovalNeeded)
+	}
+	assert.Eq(t, w.calls, 0)
+	ev := eventsFor(log, EvApproval, "1")
+	assert.Eq(t, len(ev), 1)
+	assert.Eq(t, ev[0].Data["decision"], any("unavailable"))
+}
+
 func TestRegistry_ReplaceIsACopy(t *testing.T) {
 	r := NewRegistry(&fakeTool{name: "a"}, &fakeTool{name: "p"})
 	added := r.Replace("q", &fakeTool{name: "q"})

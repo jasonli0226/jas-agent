@@ -367,6 +367,9 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	if rerun && d == AutoGranted && !r.e.AllowRerun {
 		d = Refused // a gate that never asks must not let it through
 	}
+	if !rerun && d == Refused {
+		d = Unavailable
+	}
 	switch {
 	case rerun && d == Refused:
 		r.logRerun(s, cut, Denied, SourcePolicy)

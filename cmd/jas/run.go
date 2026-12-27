@@ -274,8 +274,10 @@ func homeDenyPattern(home string) string {
 }
 
 // redactorFor builds a secret redactor: keys, the secret values in environ,
-// the variables named in redactEnv, plus the built-in patterns. Exact values go longest first so a value containing
-// another is replaced whole.
+// the variables named in redactEnv, plus the built-in patterns.
+//
+// Exact values go longest first so a value containing another is replaced
+// whole.
 func redactorFor(environ, redactEnv []string, keys ...string) *core.Redactor {
 	exact := append(slices.Clone(keys), core.EnvSecrets(environ, redactEnv)...)
 	exact = slices.DeleteFunc(exact, func(s string) bool { return s == "" })

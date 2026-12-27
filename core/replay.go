@@ -104,12 +104,16 @@ type replayLine struct {
 	Scenario    *struct {
 		Hash string `json:"hash"`
 	} `json:"scenario"`
-	Content []wireBlock     `json:"content"`
-	CallID  string          `json:"call_id"`
-	Status  string          `json:"status"`
-	Args    json.RawMessage `json:"args"`
-	Output  string          `json:"output"`
-	Text    string          `json:"text"`
+	Content []wireBlock `json:"content"`
+	CallID  string      `json:"call_id"`
+	// approval payload (Reason below is shared)
+	Decision          string `json:"decision"`
+	InterruptedCallID string `json:"interrupted_call_id"`
+
+	Status string          `json:"status"`
+	Args   json.RawMessage `json:"args"`
+	Output string          `json:"output"`
+	Text   string          `json:"text"`
 	// compaction payload
 	Summary     string `json:"summary"`
 	FirstKeptID string `json:"first_kept_id"`
@@ -324,6 +328,10 @@ func (r *replayer) apply(line int, ev replayLine) {
 		r.expectResults(ev.Content)
 	case EvCompaction:
 		r.compact(line, ev)
+	case EvApproval:
+		if ev.Reason == ReasonRerunInterrupted && ev.Decision == string(Granted) {
+			r.cutOff.approved(ev.CallID, ev.InterruptedCallID)
+		}
 	case EvToolStarted:
 		r.cutOff.started(ev.CallID, ev.Tool, ev.Args)
 		if slices.Contains(r.order, ev.CallID) {

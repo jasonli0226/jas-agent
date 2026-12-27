@@ -5,6 +5,9 @@ All notable changes to this project are documented in this file. The format is b
 ## [Unreleased]
 ### Fixed
 - Chat scrollback, including the banner and tool output, now respects `NO_COLOR=1` and the terminal's colour palette (#581). Thanks @Pybsama.
+- A cut-off `shell` command whose approved rerun was logged under different redacted text is no longer asked about again on every later resume (#570).
+- `jas profile show --resolved` lists each `redact_env` name once and leaves out an empty value (#570).
+- `jas receipt verify` says a log has no `session_started` or `session_resumed` instead of "not every open had a sandbox backend" (#570).
 
 ## [1.9.0] — 2026-12-27
 ### Added

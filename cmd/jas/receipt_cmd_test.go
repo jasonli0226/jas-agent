@@ -310,3 +310,10 @@ func TestReceiptCmd_GuardsLine(t *testing.T) {
 	assert.Eq(t, code, 0)
 	assert.Contains(t, out, "\nguards: clean 0, unsure 0, flagged 0, unavailable 1\n")
 }
+
+func TestPrintVerify_NoOpens(t *testing.T) {
+	var b strings.Builder
+	printVerify(&b, receipt.VerifyResult{OK: true}, false)
+	assert.Contains(t, b.String(), "note: the log has no session_started or session_resumed")
+	assert.NotContains(t, b.String(), "not every open")
+}

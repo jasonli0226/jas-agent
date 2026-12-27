@@ -151,8 +151,8 @@ one JSON value matching it, with no prose around it.
   - `format` checks strings (other types pass) against `date-time`, `date`,
     `time` (RFC 3339 with a required offset; lowercase `t`/`z` accepted; a leap
     second `:60` is rejected), `email` (a bare ASCII address with a dotted
-    domain: no display name, comment or IP literal), `uuid`, `uri` (absolute, ASCII, no spaces), `ipv4` and `ipv6`
-    (no zone). Any other format name is exit 2, including the common
+    domain: no display name, comment or IP literal), `uuid`, `uri` (absolute,
+    ASCII, no spaces), `ipv4` and `ipv6` (no zone). Any other format name is exit 2, including the common
     `uri-reference`, `hostname`, `regex`, `json-pointer` and `iri`.
   - Not supported (exit 2): `unevaluatedProperties`, `dependentSchemas`,
     `contains`, the draft-07 array form of `items` and `additionalItems`,
@@ -193,8 +193,8 @@ interrupted or cancelled, inspect the current state before retrying it."
 - **Same flags, fresh limits.** Settings, `--json`, `--max-turns`,
   `--max-tokens`, `--timeout`, `--compact`, `--wrap-up`, `--read-only`,
   `--no-check`, `--output-schema` and `-o` apply to the continuation alone,
-  and the exit codes are those of a new run. The model is the recorded one when it
-  ran on the same endpoint (an explicit `--model` wins); the system prompt,
+  and the exit codes are those of a new run. The model is the recorded one when
+  it ran on the same endpoint (an explicit `--model` wins); the system prompt,
   tools and scenario come from the current setup, as in a new run.
 - **Refusals** (exit 2, before any model call): a REF that names no log; a
   log that is not a `jas run` session (a chat session, which reopens with
@@ -528,11 +528,13 @@ are usage errors.
 `ended`, `sandbox` (as above) and `sandboxed` (`true` when the log has at
 least one open and every open ran under a sandbox backend). When
 `sandboxed` is false the text form adds a `note:` line: a shell command
-could write the jas home, where the live log was (see below). The note
+could write the jas home, where the live log was (see below), or the log
+records no open at all. The note
 does not fail verify; `--require-sandbox` makes it fail: exit 1 naming the
 first unsandboxed open, and the text form ends `FAILED: not sandboxed`.
-`ok` stays the chain result. Each event's `parent_id` must name the event written before it and
-`seq` must increase; problems are listed by line and kind:
+`ok` stays the chain result. Each event's `parent_id` must name the event
+written before it and `seq` must increase; problems are listed by line and
+kind:
 
 | kind | fails verify | meaning |
 |---|---|---|
@@ -1524,9 +1526,10 @@ streamed chunks. A `/`, `?` or `#` in a URL password must be percent-encoded, as
 URLs require: `mysql://root:pa/ss99@h` is not recognized as holding a password.
 
 Outside a session (`jas receipt --md`, `jas export`, `jas profile show
---resolved`, and errors printed before the settings load), `redact_env` is read from
-`JAS_REDACT_ENV`, the global file and the profile chain (for `show`, the chain
-shown). Names set only in a project's files apply just to its sessions, since
+--resolved`, and errors printed before the settings load), `redact_env` is
+read from `JAS_REDACT_ENV`, the global file and the profile chain (for `show`,
+the chain shown). When the global file does not parse, `show --resolved` stops
+with the error; the others skip that file and its names. Names set only in a project's files apply just to its sessions, since
 those files need a trust decision; its event log was redacted when it was
 written.
 

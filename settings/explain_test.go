@@ -2,6 +2,7 @@ package settings
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -278,5 +279,20 @@ func TestExplain_UnionMarksEverySetLayer(t *testing.T) {
 	}
 	if ex = explain(t, "redact_env", ExplainInput{}); ex.Merged || merged(ex) != "" {
 		t.Fatalf("unset: %+v", ex)
+	}
+}
+
+// The default is not one of the values a union key joins.
+func TestExplain_UnionDefaultIsNotMerged(t *testing.T) {
+	keys := Keys
+	t.Cleanup(func() { Keys = keys })
+	Keys = slices.Clone(keys)
+	i := slices.IndexFunc(Keys, func(k KeySpec) bool { return k.Name == "redact_env" })
+	Keys[i].Default = "D"
+	ex := explain(t, "redact_env", ExplainInput{Layers: Layers{Global: vals("redact_env", "G")}})
+	for _, r := range ex.Rows {
+		if r.Merged != (r.Layer == "global") {
+			t.Errorf("row %+v", r)
+		}
 	}
 }

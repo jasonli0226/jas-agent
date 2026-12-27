@@ -292,3 +292,19 @@ func TestProfileShow_ResolvedRedactEnv(t *testing.T) {
 	assert.Contains(t, out, "use [REDACTED:exact] and [REDACTED:exact]")
 	assert.Contains(t, out, "redact_env  V_CHILD,V_PARENT  (c, p)")
 }
+
+func TestProfileShow_ResolvedUnionDropsRepeatsAndBlanks(t *testing.T) {
+	for _, tc := range []struct{ parent, child, want string }{
+		{"A,B", "C, A", "redact_env  C,A,B  (c, p)\n"},
+		{"A", "", "redact_env  A  (p)\n"},
+		{"", "", "settings:\n  (none)\n"},
+	} {
+		userHome, _ := chainHome(t, map[string]string{"config.json": `{"redact_env":"` + tc.parent + `"}`},
+			map[string]string{"config.json": `{"redact_env":"` + tc.child + `"}`})
+		out, se, code := runJas(t, jasEnv(userHome, "http://127.0.0.1:1"), "profile", "show", "c", "--resolved")
+		if code != 0 {
+			t.Fatalf("exit %d: %s", code, se)
+		}
+		assert.Contains(t, out, tc.want)
+	}
+}

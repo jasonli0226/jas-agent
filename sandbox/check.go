@@ -44,7 +44,7 @@ const (
 // when strict would resolve.
 func Check(level Level, spec Spec, bs []Backend, distro string) CheckReport {
 	r := CheckReport{
-		Level: string(level), Backend: backendNone, Hides: []string{}, CacheDir: spec.CacheDir,
+		Level: string(level), Backend: BackendNone, Hides: []string{}, CacheDir: spec.CacheDir,
 		Missing: []Missing{}, Limits: []string{},
 	}
 	var chosen Backend
@@ -79,7 +79,7 @@ func Check(level Level, spec Spec, bs []Backend, distro string) CheckReport {
 	}
 	if len(bs) == 0 {
 		reason := noBackendReason()
-		r.Missing = append(r.Missing, Missing{Backend: backendNone, Reason: reason, Fix: fixFor(backendNone, reason, distro)})
+		r.Missing = append(r.Missing, Missing{Backend: BackendNone, Reason: reason, Fix: fixFor(BackendNone, reason, distro)})
 	}
 	return r
 }
@@ -102,7 +102,7 @@ func fixFor(backend, reason, distro string) string {
 		return "Ubuntu restricts unprivileged user namespaces; see https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces"
 	case backend == "landlock" && strings.Contains(reason, noLandlock):
 		return "kernel lacks Landlock (needs Linux 5.13+ with landlock in the LSM list)"
-	case backend == backendNone && reason == noBackendReasonFor("windows"):
+	case backend == BackendNone && reason == noBackendReasonFor("windows"):
 		return "no native sandbox on Windows; run jas inside WSL2"
 	}
 	return ""

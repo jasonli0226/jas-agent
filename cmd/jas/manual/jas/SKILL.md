@@ -41,8 +41,8 @@ jas warns, so write `openrouter/qwen/…` to stay on OpenRouter), `--provider`, 
 `--resume <id|latest|path>` (continue a stopped or finished `jas run` from its
 log; an interrupted call is never re-run, and the model repeating a cut-off
 `shell` command asks; with no terminal it is denied at `never`, else exit 5),
-`--allow-drift` and `--allow-rerun` (skips that rerun check). `JAS_*` env vars override
-stored config; `JAS_HOME` moves `~/.jas`.
+`--allow-drift` and `--allow-rerun` (skips that rerun check). `JAS_*` env vars
+override stored config; `JAS_HOME` moves `~/.jas`.
 
 ## Chat
 

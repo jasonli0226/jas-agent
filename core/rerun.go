@@ -62,8 +62,32 @@ type cutOffTracker struct {
 	running map[string]string // shell call id → command
 	cut     []CutOffCall
 
+	// The next call approved to repeat a cut-off command, and that command.
+	approvedID, approvedCmd string
+
 	starting string         // command of the task_shell call being run, if cut off
 	jobs     map[int]string // task id → the cut-off command it reruns
+}
+
+// approved notes that call id may repeat the cut-off call interrupted. The
+// repeat can be logged under other text (see reruns), so the approval is what
+// links the two. An interrupted id that names two commands links nothing:
+// asking again is the safe side.
+func (c *cutOffTracker) approved(id, interrupted string) {
+	c.approvedID, c.approvedCmd = "", ""
+	cmd := ""
+	for _, o := range c.cut {
+		if o.ID != interrupted || o.Command == cmd {
+			continue
+		}
+		if cmd != "" {
+			return
+		}
+		cmd = o.Command
+	}
+	if cmd != "" {
+		c.approvedID, c.approvedCmd = id, cmd
+	}
 }
 
 func (c *cutOffTracker) started(id, tool string, args json.RawMessage) {
@@ -72,6 +96,10 @@ func (c *cutOffTracker) started(id, tool string, args json.RawMessage) {
 	}
 	c.stopped(id) // an id used again: its first call never logged a result
 	cmd := commandArg(args)
+	if c.approvedCmd != "" && c.approvedID == id {
+		cmd = c.approvedCmd
+	}
+	c.approvedID, c.approvedCmd = "", ""
 	if tool == TaskShellTool {
 		if slices.ContainsFunc(c.cut, func(o CutOffCall) bool { return o.Command == cmd }) {
 			c.starting = cmd
@@ -172,7 +200,8 @@ func (r *run) rerunStarted(s *slot) {
 	r.e.cutOff = slices.DeleteFunc(r.e.cutOff, r.reruns(s))
 }
 
-// logRerun records the decision on s, which repeats c.
+// logRerun records the decision on s, which repeats c. When the same command
+// was cut off more than once, c is the first of those calls.
 func (r *run) logRerun(s *slot, c CutOffCall, d Decision, source string) {
 	data := map[string]any{
 		"call_id": s.call.ToolUseID, "tool": s.call.Name, "decision": string(d),

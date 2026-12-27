@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+
+	"github.com/jasonli0226/jas-agent/sandbox"
 )
 
 // Sandbox is the shell sandbox one open recorded on its session_started or
@@ -16,7 +18,7 @@ type Sandbox struct {
 
 // Protected reports whether the open's shell commands ran under a backend,
 // which hides the jas home that holds the live log.
-func (s Sandbox) Protected() bool { return s.Backend != "" && s.Backend != "none" }
+func (s Sandbox) Protected() bool { return s.Backend != "" && s.Backend != sandbox.BackendNone }
 
 func (s Sandbox) text() string {
 	if s.Backend == "" {

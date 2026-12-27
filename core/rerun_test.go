@@ -50,6 +50,15 @@ func backgroundRerun() [][2]any {
 		startEv("b", "task_shell", "x"), taskStartEv("agent"), resultEv("b", "task_shell", "ok", "")}
 }
 
+// cutThenRerun is call a running x, cut off, then call b logged as "x2" with
+// a decision that names the cut-off call it repeats.
+func cutThenRerun(decision, interrupted, tool string) [][2]any {
+	return [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"),
+		{core.EvApproval, map[string]any{"call_id": "b", "tool": tool, "decision": decision,
+			"reason": core.ReasonRerunInterrupted, "interrupted_call_id": interrupted}},
+		startEv("b", tool, "x2")}
+}
+
 func TestReplay_CutOff(t *testing.T) {
 	resumed := [2]any{core.EvSessionResumed, map[string]any{"model": "m", "kind": "run"}}
 	for _, tc := range []struct {
@@ -75,6 +84,15 @@ func TestReplay_CutOff(t *testing.T) {
 			taskStartEv("owner"), taskEndEv("done")}, "a=x"},
 		{"unprotected background job killed", [][2]any{startEv("b", "task_shell", "x"), taskStartEv("agent"), resultEv("b", "task_shell", "ok", ""), taskEndEv("stopped")}, ""},
 		{"rerun cut off too", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("b", "shell", "x")}, "b=x"},
+		{"approved rerun logged under other text", append(cutThenRerun("granted", "a", "shell"), resultEv("b", "shell", "ok", "")), ""},
+		{"approved rerun under other text cut off too", cutThenRerun("granted", "a", "shell"), "b=x"},
+		{"approved background rerun under other text", append(cutThenRerun("granted", "a", "task_shell"),
+			taskStartEv("agent"), resultEv("b", "task_shell", "ok", ""), taskEndEv("done")), ""},
+		{"approved background rerun under other text stopped", append(cutThenRerun("granted", "a", "task_shell"),
+			taskStartEv("agent"), resultEv("b", "task_shell", "ok", ""), taskEndEv("stopped")), "a=x"},
+		{"approval of an unknown call clears nothing", append(cutThenRerun("granted", "z", "shell"), resultEv("b", "shell", "ok", "")), "a=x"},
+		{"approval naming an ambiguous call id clears nothing", append([][2]any{startEv("a", "shell", "w"), resultEv("a", "shell", "cancelled", "c")},
+			append(cutThenRerun("granted", "a", "shell"), resultEv("b", "shell", "ok", ""))...), "a=w,a=x"},
 		{"rerun denied", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), resultEv("b", "shell", "denied", "d")}, "a=x"},
 		{"call id reused", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("a", "shell", "y"), resultEv("a", "shell", "ok", "")}, "a=x"},
 		{"write is not tracked", [][2]any{startEv("a", "write", "x")}, ""},
@@ -287,6 +305,15 @@ func TestRerun_MatchesWhenRedactionIsNotIdempotent(t *testing.T) {
 	}
 	assert.Eq(t, r.shell.runs, 2)
 	assert.Eq(t, len(r.approvals()), 1)
+
+	// A resumed model repeats the logged text, which the log redacts again.
+	r = newRerunRig(t, cmd, core.Never, "y\n", redact)
+	_, err := r.call("new", "shell", redact(cmd))
+	assert.NoErr(t, err)
+	assert.Eq(t, r.shell.runs, 1)
+	st, err := core.Replay(r.path)
+	assert.NoErr(t, err)
+	assert.Eq(t, cutIDs(st), "")
 }
 
 func TestRerun_BackgroundJobThatDidNotStartKeepsAsking(t *testing.T) {
