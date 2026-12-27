@@ -145,6 +145,10 @@ The exit code is the contract:
   is the `session_id` on the first `--json` event (without `--json`, the
   `jas: session <id>` line jas prints on stderr at exit), or pass the path of a
   saved `--json` stream. Check `ended` before trusting `status`.
+  `guards` counts guard verdicts (`clean`, `unsure`, `flagged`,
+  `unavailable`), present only when a guard check ran. The exit code does
+  not show them: `unavailable` above 0 means the guard could not score
+  something, which is not a clean result.
   `tool_time` shows where a slow run spent its time;
   `jas receipt --md <id>` prints a redacted Markdown transcript to attach
   to an issue.

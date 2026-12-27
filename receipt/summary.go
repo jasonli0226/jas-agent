@@ -39,6 +39,7 @@ type Summary struct {
 	Compactions      int                 `json:"compactions"`
 	Approvals        Approvals           `json:"approvals"`
 	ProtectDenied    int                 `json:"protect_denied"`
+	Guards           *Guards             `json:"guards,omitempty"`
 	Checks           []Check             `json:"checks"`
 	ScenarioHash     string              `json:"scenario_hash,omitempty"`
 	ProfileHash      string              `json:"profile_hash,omitempty"`
@@ -64,6 +65,15 @@ type ToolTime struct {
 type Approvals struct {
 	Granted     int `json:"granted"`
 	Denied      int `json:"denied"`
+	Unavailable int `json:"unavailable"`
+}
+
+// Guards counts guard verdicts by class. Summary holds nil when no guard
+// check ran, so zeros always mean a guard was asked.
+type Guards struct {
+	Clean       int `json:"clean"`
+	Unsure      int `json:"unsure"`
+	Flagged     int `json:"flagged"`
 	Unavailable int `json:"unavailable"`
 }
 
@@ -115,6 +125,7 @@ type payload struct {
 	ExitCode *int            `json:"exit_code"`
 	Reason   string          `json:"reason"`
 	Decision string          `json:"decision"`
+	Class    string          `json:"class"`
 	Final    bool            `json:"final"`
 	Text     string          `json:"text"`
 	Round    int             `json:"round"`
@@ -207,6 +218,11 @@ func Summarize(r io.Reader) (Summary, error) {
 			s.Compactions++
 		case core.EvApproval:
 			s.Approvals.count(p.Decision)
+		case core.EvGuardChecked:
+			if s.Guards == nil {
+				s.Guards = &Guards{}
+			}
+			s.Guards.count(core.VerdictClass(p.Class))
 		case core.EvProtectDenied:
 			s.ProtectDenied++
 		case core.EvCheckRan:
@@ -275,6 +291,20 @@ func (a *Approvals) count(decision string) {
 		a.Denied++
 	case "unavailable":
 		a.Unavailable++
+	}
+}
+
+func (g *Guards) count(class core.VerdictClass) {
+	switch class {
+	case core.VerdictClean:
+		g.Clean++
+	case core.VerdictUnsure:
+		g.Unsure++
+	case core.VerdictFlagged:
+		g.Flagged++
+	default:
+		// a missing or unknown class must not pass a gate on unavailable
+		g.Unavailable++
 	}
 }
 

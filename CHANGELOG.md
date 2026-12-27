@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 ### Added
+- `jas receipt` counts guard verdicts by class: `guards` (`clean`, `unsure`, `flagged`, `unavailable`) in `--json` and a `guards:` line in the text form, only when a guard check ran, so a CI job can tell a guard that was down or pages that were denied from a clean run. Exit codes are unchanged (#565).
 - `jas receipt` shows each open's sandbox `level` and `backend` (`sandbox` in `--json`, a `sandbox:` line in the text and `--md` forms). `jas receipt verify` reports them with `sandboxed`, notes when an open ran without a sandbox backend, and with `--require-sandbox` exits 1 in that case, so CI can check that the log was protected while the run was live (#569).
 - Redaction replaces the exact values of secret environment variables (names with a `TOKEN`, `SECRET`, `PASSWORD`, `CREDENTIAL` or `KEY` part, such as `GITHUB_TOKEN` or `AWS_SECRET_ACCESS_KEY`, when the value looks random), the password in any `scheme://user:password@host` URL (`[REDACTED:url_password]`, scheme, user and host kept) and in URL-valued variables such as `DATABASE_URL`, and the values of variables named in the new `redact_env` setting (`JAS_REDACT_ENV`), which every config layer adds to and none can shrink (#562).
 - A documentation site at https://jasonli0226.github.io/jas-agent/ with a landing page and the manual, providers, use cases, event log, design and changelog pages, rebuilt from the repository's Markdown on every push to `main` (#557).

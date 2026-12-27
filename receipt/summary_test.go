@@ -392,3 +392,34 @@ func TestSandboxText_CollapsesRepeats(t *testing.T) {
 	assert.Eq(t, SandboxText([]Sandbox{bw, bw}), "bwrap (strict)")
 	assert.Eq(t, SandboxText(nil), "")
 }
+
+func TestSummarize_GuardVerdictsByClass(t *testing.T) {
+	s := summarize(t, (&logBuilder{}).
+		add("session_started", nil).
+		add("guard_checked", m{"stage": "result", "class": "clean", "source": "guard"}).
+		add("guard_checked", m{"stage": "result", "class": "unavailable", "source": "guard_fallback"}).
+		add("guard_checked", m{"class": "flagged", "source": "guard"}).
+		add("session_resumed", nil).
+		add("guard_checked", m{"stage": "action", "class": "unavailable", "source": "guard"}).
+		add("guard_checked", m{"stage": "action", "class": "unsure", "source": "guard"}))
+	raw, err := json.Marshal(s)
+	assert.NoErr(t, err)
+	assert.Contains(t, string(raw), `"guards":{"clean":1,"unsure":1,"flagged":1,"unavailable":2}`)
+}
+
+func TestSummarize_NoGuardsWithoutAGuardCheck(t *testing.T) {
+	raw, err := json.Marshal(summarize(t, (&logBuilder{}).add("session_started", m{"guard_model": "g"})))
+	assert.NoErr(t, err)
+	assert.NotContains(t, string(raw), `"guards"`)
+}
+
+// A verdict the receipt cannot read must not leave a CI gate on unavailable
+// passing.
+func TestSummarize_UnreadableGuardClassIsUnavailable(t *testing.T) {
+	raw, err := json.Marshal(summarize(t, (&logBuilder{}).
+		add("session_started", nil).
+		add("guard_checked", m{"class": "novel"}).
+		add("guard_checked", nil)))
+	assert.NoErr(t, err)
+	assert.Contains(t, string(raw), `"guards":{"clean":0,"unsure":0,"flagged":0,"unavailable":2}`)
+}

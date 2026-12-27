@@ -280,3 +280,21 @@ func TestReceiptCmd_VerifySandbox(t *testing.T) {
 	_, _, code = runJas(t, env, "receipt", "--require-sandbox", ok)
 	assert.Eq(t, code, 2)
 }
+
+func TestReceiptCmd_GuardsLine(t *testing.T) {
+	log := `{"v":1,"id":"e1","seq":1,"ts":"2026-12-21T10:00:01Z","type":"session_started","parent_id":null}
+`
+	path := filepath.Join(t.TempDir(), "run.jsonl")
+	assert.NoErr(t, os.WriteFile(path, []byte(log), 0o600))
+	env := receiptEnv(testutil.TempHome(t))
+	out, _, code := runJas(t, env, "receipt", path)
+	assert.Eq(t, code, 0)
+	assert.NotContains(t, out, "guards:")
+
+	log += `{"v":1,"id":"e2","seq":2,"ts":"2026-12-21T10:00:02Z","type":"guard_checked","parent_id":"e1","class":"unavailable"}
+`
+	assert.NoErr(t, os.WriteFile(path, []byte(log), 0o600))
+	out, _, code = runJas(t, env, "receipt", path)
+	assert.Eq(t, code, 0)
+	assert.Contains(t, out, "\nguards: clean 0, unsure 0, flagged 0, unavailable 1\n")
+}
