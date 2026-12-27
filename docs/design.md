@@ -388,6 +388,66 @@ type Tool interface {
   file's trust prompt. Optional tool manifests stay v3. Research:
   `docs/research/agent-skills.md`.
 
+### Adding a tool family
+
+A tool family is a group of tools switched on together, such as the web tools
+(`web_fetch`, `web_search`). These rules are for review, not a framework: a new
+family follows them or its design doc says why not (see #456).
+
+**One settings key, default off.** The family registers nothing until its key
+is `true`; its other options are keys beside it in the same settings group.
+`tools.SessionTools`, `tools.ReadOnlySessionTools` and the background
+researcher (`cmd/jas/research.go`) each build their own tool set, so the
+design names which of the three offer the family.
+
+**`Kind()` is `ReadOnly` or `Mutating`; there is no third kind.** A tool that
+reads the world but not the repo is `ReadOnly`, and its output goes through
+untrusted review. `ReadOnly` promises three things:
+
+- the call changes nothing in the project or on a remote service;
+- it may run without asking, at every approve level;
+- it may run at the same time as its neighbours. A batch returns results in
+  call order but does not run in it. A lock prevents a data race, not a
+  reordering, so a call that depends on an earlier one in the same reply
+  (navigate, then snapshot) needs another answer: return the new state from
+  the first call, or have the design add ordering to the executor.
+
+Everything else is `Mutating`. `--read-only` offers only `ReadOnly` tools.
+
+**Approval is checked at each level, not inferred from `Kind()`.** At
+`mutating`, every `Mutating` tool prompts. At `shell`, only the tools `Gated`
+names do (`shell`, `task_shell`, `project`), so a new `Mutating` tool runs
+unasked there. A family that can act outside the project adds its acting tools
+to `Gated` at `shell`, and its key raises a default `approve` to `shell`, as
+`web_tools` does (`SessionApprove`). An explicit `never` is kept.
+
+**Remote text is marked untrusted.** Without a mark there is no label, no
+review, no guard check and no taint. There are two:
+
+- `UntrustedSource()` on the tool, when every result is remote text. This is
+  the default for a new family.
+- `Result.Untrusted`, when only some results are (`shell` running `curl`). It
+  counts only in a session with a guard.
+
+Set `Result.Origin` to the final URL, so the label and review name the host
+that served the text. An error result from an `UntrustedSource()` tool is not
+reviewed, so it must carry no remote text.
+
+**The guard covers the family.** The session guard is built only when
+`web_tools` is on (`sessionGuard`), and `guard_actions` scores only the tools
+`guardedTool` names. A family that reads remote text must turn the guard on by
+itself. Add to `guardedTool` every tool that can act or send data out; that
+includes reads, since a URL or search query can carry data (`web_fetch` and
+`web_search` are listed for this reason).
+`jas config doctor` reports the family's unguarded setups (`webExposure`).
+
+| | `web_fetch`, `web_search` | browser reads (planned, #458) | browser acts (planned, #458) |
+|---|---|---|---|
+| Kind | `ReadOnly` | `ReadOnly`, once ordering is settled | `Mutating` |
+| Prompts at `shell` | no; the result is reviewed | no; the result is reviewed | yes, through `Gated` |
+| Untrusted mark | `UntrustedSource()` | `UntrustedSource()` | `UntrustedSource()` |
+| Settings key | `web_tools` | `browser_tools` | `browser_tools` |
+
 ## 4. v1 (shipped)
 
 The weekend-one goal — a single binary that beats `pi --print` on cold start
