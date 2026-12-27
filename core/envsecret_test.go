@@ -95,3 +95,16 @@ func TestEnvSecrets_SkipsPathsAndEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestEnvSecrets_URLSkipsDevAndPlaceholderPasswords(t *testing.T) {
+	for _, kv := range []string{
+		"DATABASE_URL=postgres://postgres:postgres@db:5432/app",
+		"DATABASE_URL=postgres://user:password@host/db",
+		"DATABASE_URL=postgres://app:********@db/x",
+		"DATABASE_URL=postgres://app:$DB_PASSWORD@db/x",
+	} {
+		if got := EnvSecrets([]string{kv}, nil); len(got) != 0 {
+			t.Errorf("%s: got %q, want none", kv, got)
+		}
+	}
+}

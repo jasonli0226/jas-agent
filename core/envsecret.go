@@ -92,17 +92,28 @@ func urlSecrets(v string) []string {
 		return nil
 	}
 	pw, ok := u.User.Password()
-	if !ok || pw == "" {
+	raw := rawPassword(v)
+	if !ok || pw == "" || !urlPasswordIsSecret(u.User.Username(), pw, raw) {
 		return nil
 	}
 	out := []string{v}
-	raw := rawPassword(v)
 	for _, p := range []string{raw, pw} {
 		if len(p) >= envSecretMinLen && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
 	return out
+}
+
+// urlExamplePasswords are dev and docs defaults; as exact entries they would
+// mask the word everywhere.
+var urlExamplePasswords = []string{"password", "secret", "changeme", "example"}
+
+// urlPasswordIsSecret applies the pattern rule's skips (user name repeated,
+// placeholders) plus example words. No entropy gate: a short real password
+// cannot reach it.
+func urlPasswordIsSecret(user, pw, raw string) bool {
+	return pw != user && !urlPlaceholderRe.MatchString(raw) && !slices.Contains(urlExamplePasswords, strings.ToLower(pw))
 }
 
 // rawPassword is the password as written in v, before percent-decoding.

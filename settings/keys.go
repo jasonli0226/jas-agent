@@ -50,6 +50,7 @@ type KeySpec struct {
 	Summary  string // one line, at most 80 characters
 	// Union joins the comma-separated values of every layer instead of taking
 	// the most specific one, so no layer can remove what another added.
+	// Resolve ignores flags for a Union key.
 	Union bool
 }
 
