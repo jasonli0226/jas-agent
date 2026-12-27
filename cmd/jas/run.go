@@ -287,7 +287,7 @@ func redactorFor(environ, redactEnv []string, keys ...string) *core.Redactor {
 		}
 		return strings.Compare(a, b)
 	})
-	r := &core.Redactor{}
+	r := &core.Redactor{URLMasks: core.EnvURLMasks(environ, redactEnv)}
 	if len(exact) > 0 {
 		r.Exact = slices.Compact(exact)
 	}

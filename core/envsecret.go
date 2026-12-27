@@ -31,10 +31,7 @@ var gpgFingerprintRe = regexp.MustCompile(`^[0-9A-Fa-f]{40}$`)
 // variables named in extraNames (case-insensitive), and the full URL and
 // password of any value that is a URL with a password.
 func EnvSecrets(environ, extraNames []string) []string {
-	extra := map[string]bool{}
-	for _, n := range extraNames {
-		extra[strings.ToUpper(strings.TrimSpace(n))] = true
-	}
+	extra := upperSet(extraNames)
 	base := map[string]bool{}
 	for _, kv := range environ {
 		if name, v, ok := strings.Cut(kv, "="); ok && slices.Contains(envBaseNames, name) && v != "" {
@@ -52,12 +49,7 @@ func EnvSecrets(environ, extraNames []string) []string {
 		if !ok || v == "" {
 			continue
 		}
-		upper := strings.ToUpper(name)
-		switch {
-		case extra[upper] && len(v) >= envSecretMinLen:
-			add(v)
-		case upper == "GPG_KEY" && gpgFingerprintRe.MatchString(v):
-		case secretEnvName(upper) && !looksLikePath(v) && len(v) >= envSecretMinLen && shannon(v) >= assignMinEntropy:
+		if secretEnvValue(name, v, extra) {
 			add(v)
 		}
 		for _, s := range urlSecrets(v) {
@@ -65,6 +57,61 @@ func EnvSecrets(environ, extraNames []string) []string {
 		}
 	}
 	return out
+}
+
+// EnvURLMasks maps each URL with a password in environ to the same URL with
+// only the password masked. A URL that is also the value of a secret-named
+// variable, or of one in extraNames, is left out: it is redacted whole.
+func EnvURLMasks(environ, extraNames []string) map[string]string {
+	extra := upperSet(extraNames)
+	masks := map[string]string{}
+	whole := map[string]bool{}
+	for _, kv := range environ {
+		name, v, ok := strings.Cut(kv, "=")
+		if !ok || v == "" {
+			continue
+		}
+		if secretEnvValue(name, v, extra) {
+			whole[v] = true
+		}
+		if len(urlSecrets(v)) > 0 {
+			masks[v] = maskURLPassword(v)
+		}
+	}
+	for v := range whole {
+		delete(masks, v)
+	}
+	return masks
+}
+
+// maskURLPassword expects a URL urlSecrets accepts. The user name cannot hold
+// a colon, so the first match is the userinfo's password.
+func maskURLPassword(v string) string {
+	return strings.Replace(v, ":"+rawPassword(v)+"@", ":"+mark("url_password")+"@", 1)
+}
+
+func upperSet(names []string) map[string]bool {
+	set := map[string]bool{}
+	for _, n := range names {
+		set[strings.ToUpper(strings.TrimSpace(n))] = true
+	}
+	return set
+}
+
+// secretEnvValue reports whether v is redacted whole because of its
+// variable's name.
+func secretEnvValue(name, v string, extra map[string]bool) bool {
+	if len(v) < envSecretMinLen {
+		return false
+	}
+	upper := strings.ToUpper(name)
+	switch {
+	case extra[upper]:
+		return true
+	case upper == "GPG_KEY" && gpgFingerprintRe.MatchString(v):
+		return false
+	}
+	return secretEnvName(upper) && !looksLikePath(v) && shannon(v) >= assignMinEntropy
 }
 
 // secretEnvName matches whole underscore-separated components, so

@@ -50,6 +50,11 @@ func looksLikeCode(v string) bool {
 // live on ExecPolicy.RedactSkip; nothing exempts output redaction.
 type Redactor struct {
 	Exact []string
+	// URLMasks gives the replacement for an Exact value that is a URL with a
+	// password: the same URL with only the password masked. The URL must stay
+	// in Exact, since the pattern rule misses passwords with quotes, commas or
+	// braces.
+	URLMasks map[string]string
 }
 
 type redactRule struct {
@@ -102,9 +107,14 @@ func (r *Redactor) Redact(s string) string {
 		return s
 	}
 	for _, v := range r.Exact {
-		if v != "" {
-			s = strings.ReplaceAll(s, v, mark("exact"))
+		if v == "" {
+			continue
 		}
+		repl, ok := r.URLMasks[v]
+		if !ok {
+			repl = mark("exact")
+		}
+		s = strings.ReplaceAll(s, v, repl)
 	}
 	for _, rule := range redactRules {
 		s = rule.re.ReplaceAllLiteralString(s, mark(rule.kind))

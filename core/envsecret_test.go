@@ -126,3 +126,28 @@ func TestEnvSecrets_GPGFingerprint(t *testing.T) {
 		eqStrings(t, EnvSecrets([]string{kv}, nil), []string{v})
 	}
 }
+
+func TestEnvURLMasks(t *testing.T) {
+	const masked = "[REDACTED:url_password]"
+	cases := []struct{ name, url, want string }{
+		{"DATABASE_URL", "postgres://app:hunter2pass@db.prod:5432/orders", "postgres://app:" + masked + "@db.prod:5432/orders"},
+		{"DATABASE_URL", "postgres://app:p,w@db/x", "postgres://app:" + masked + "@db/x"},
+		{"REDIS_URL", "redis://:p%40ss12345@c", "redis://:" + masked + "@c"},
+		{"DATABASE_URL", "postgres://pw12:pw12x@db/pw12x", "postgres://pw12:" + masked + "@db/pw12x"},
+		{"PROXY", "http://u:a@b:c@h", "http://u:" + masked + "@h"},
+	}
+	for _, c := range cases {
+		got := EnvURLMasks([]string{c.name + "=" + c.url}, nil)
+		assert.Eq(t, len(got), 1)
+		assert.Eq(t, got[c.url], c.want)
+	}
+	assert.Eq(t, len(EnvURLMasks([]string{"HOMEPAGE=https://example.com"}, nil)), 0)
+}
+
+func TestEnvURLMasks_WholeValueSecretsAreNotMasked(t *testing.T) {
+	const db = "postgres://app:hunter2pass@db.prod:5432/orders"
+	assert.Eq(t, len(EnvURLMasks([]string{"DB_SECRET=" + db}, nil)), 0)
+	assert.Eq(t, len(EnvURLMasks([]string{"DATABASE_URL=" + db}, []string{"database_url"})), 0)
+	assert.Eq(t, len(EnvURLMasks([]string{"DB_SECRET=" + db, "DATABASE_URL=" + db}, nil)), 0)
+	assert.Eq(t, len(EnvURLMasks([]string{"DATABASE_URL=" + db, "DB_SECRET=" + db}, nil)), 0)
+}

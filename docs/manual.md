@@ -1511,8 +1511,11 @@ ways:
   fingerprint and is left alone); the value of every variable named in
   [`redact_env`](#settings) when it is at least 8 bytes (shorter values,
   such as `CI=true`, would mask that word everywhere); and, for any
-  variable holding a URL with a password (`DATABASE_URL`, `HTTPS_PROXY`), the
-  URL and its password.
+  variable holding a URL with a password (`DATABASE_URL`, `HTTPS_PROXY`), its
+  password when it is at least 8 bytes. The URL itself keeps its scheme, user,
+  host and path with only the password masked, however short
+  (`postgres://app:[REDACTED:url_password]@db/x`), unless the variable is also
+  secret-named or in `redact_env`, which redacts it whole.
 - **Patterns**: private keys, JWTs, OpenAI-style and GitHub tokens, AWS key
   ids, bearer tokens, the password in `scheme://user:password@host` (only the
   password: `postgres://app:[REDACTED:url_password]@db/x`), and long random

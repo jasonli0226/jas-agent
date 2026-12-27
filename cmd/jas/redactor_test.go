@@ -77,3 +77,23 @@ func TestErrorRedactor_RedactEnvLayers(t *testing.T) {
 	write(settings.ProfileConfigPath(home, "c"), `{broken`)
 	assert.Eq(t, errorRedactor().Redact("value-ENV value-GLOBAL"), x+" "+x)
 }
+
+func TestRedactorFor_EnvURLKeepsHost(t *testing.T) {
+	const x = "[REDACTED:url_password]"
+	for _, c := range []struct{ url, want string }{
+		{"postgres://app:hunter2pass@db.prod:5432/orders", "postgres://app:" + x + "@db.prod:5432/orders"},
+		{"postgres://app:p,w@db.prod/orders", "postgres://app:" + x + "@db.prod/orders"},
+		{"postgres://app:p'w@db.prod/orders", "postgres://app:" + x + "@db.prod/orders"},
+	} {
+		r := redactorFor([]string{"DATABASE_URL=" + c.url}, nil)
+		got := r.Redact("DATABASE_URL=" + c.url + " ok")
+		assert.Eq(t, got, "DATABASE_URL="+c.want+" ok")
+		assert.Eq(t, r.Redact(got), got)
+	}
+}
+
+func TestRedactorFor_ListedURLRedactedWhole(t *testing.T) {
+	const db = "postgres://app:hunter2pass@db.prod:5432/orders"
+	r := redactorFor([]string{"DATABASE_URL=" + db}, []string{"DATABASE_URL"})
+	assert.Eq(t, r.Redact("at "+db), "at [REDACTED:exact]")
+}
