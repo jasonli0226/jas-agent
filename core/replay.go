@@ -345,12 +345,14 @@ func (r *replayer) apply(line int, ev replayLine) {
 			})
 		}
 	case EvTaskStarted:
+		r.cutOff.taskStarted(ev.TaskID, ev.By)
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{
 			Type: EvTaskStarted, ID: ev.TaskID, Kind: ev.Kind, Label: ev.Label,
 			By: ev.By, Log: ev.Log,
 		})
 	case EvTaskFinished:
+		r.cutOff.taskFinished(ev.TaskID, ev.State)
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		outcome := ev.Outcome
 		if outcome == "" { // an old log predates outcome (#314)

@@ -50,10 +50,15 @@ is a different command.
   logs the results. A later `tool_started` of the same command removes its
   entry: the command did start again, so either its outcome is known or it is
   tracked as cut off anew. That also holds for logs from before this check.
+- A `task_shell` rerun removes the entry only when its job ends on its own: if
+  the chat closes or jas dies first, the next resume still protects the
+  command. Within the running session the normal rules apply once the job has
+  started. A background job that was not such a rerun is never tracked.
 - A command stopped by its own `timeout_seconds` is not cut off: it ends as
   `error`, and the model was told about the timeout.
 - **Match** on the command text alone, redacted on both sides. The log holds
-  the redacted command, so nothing new is stored. Commands that differ only
+  the redacted command, so nothing new is stored. Redacting it again can
+  change it, so the logged text itself matches too. Commands that differ only
   in a secret match (an extra question); a change of redaction rules between
   runs can miss one. The working directory is always the project root, which
   a resume checks; `timeout_seconds` is ignored.

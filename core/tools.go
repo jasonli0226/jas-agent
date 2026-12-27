@@ -203,13 +203,14 @@ const (
 	Granted Decision = "granted"
 	// AutoGranted runs a call nobody was asked about: the approve level does
 	// not gate it, or a standing grant covers it. No approval event is
-	// logged for it, so approval events mean someone actually decided.
+	// logged for it, except when Executor.AllowRerun let a cut-off command
+	// run again.
 	AutoGranted Decision = "auto"
 	Denied      Decision = "denied"
 	Unavailable Decision = "unavailable" // approval needed but no way to ask
 	// Refused denies the rerun of a cut-off command that nobody can be asked
 	// about, without stopping the run as Unavailable does. It is logged as
-	// denied.
+	// denied. For any other call it counts as Unavailable.
 	Refused Decision = "refused"
 )
 

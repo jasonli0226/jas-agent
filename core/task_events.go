@@ -77,6 +77,9 @@ type TaskEvent struct {
 	Via string
 }
 
+// TaskByAgent is TaskStarted.By for a job the model started.
+const TaskByAgent = "agent"
+
 // ReportSource names a researcher's report in a taint head.
 const ReportSource = "research report"
 

@@ -3,6 +3,7 @@ package core_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -35,6 +36,20 @@ func cutIDs(st core.ReplayState) string {
 	return strings.Join(ids, ",")
 }
 
+func taskStartEv(by string) [2]any {
+	return [2]any{core.EvTaskStarted, map[string]any{"task_id": 1, "kind": "shell", "label": "x", "by": by}}
+}
+
+func taskEndEv(state string) [2]any {
+	return [2]any{core.EvTaskFinished, map[string]any{"task_id": 1, "kind": "shell", "state": state, "result": ""}}
+}
+
+// backgroundRerun is a cut-off shell command started again as task 1.
+func backgroundRerun() [][2]any {
+	return [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"),
+		startEv("b", "task_shell", "x"), taskStartEv("agent"), resultEv("b", "task_shell", "ok", "")}
+}
+
 func TestReplay_CutOff(t *testing.T) {
 	resumed := [2]any{core.EvSessionResumed, map[string]any{"model": "m", "kind": "run"}}
 	for _, tc := range []struct {
@@ -49,7 +64,16 @@ func TestReplay_CutOff(t *testing.T) {
 		{"never started", [][2]any{useEv("a", "shell", "x")}, ""},
 		{"finished", [][2]any{useEv("a", "shell", "x"), startEv("a", "shell", "x"), resultEv("a", "shell", "ok", "")}, ""},
 		{"rerun finished", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("b", "shell", "x"), resultEv("b", "shell", "ok", "")}, ""},
-		{"rerun in the background", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("b", "task_shell", "x"), resultEv("b", "task_shell", "ok", "")}, ""},
+		{"background rerun finished", append(backgroundRerun(), taskEndEv("done")), ""},
+		{"background rerun failed", append(backgroundRerun(), taskEndEv("failed")), ""},
+		{"background rerun stopped when the chat closed", append(backgroundRerun(), taskEndEv("stopped")), "a=x"},
+		{"background rerun still running at a crash", backgroundRerun(), "a=x"},
+		{"background rerun never started its job", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"),
+			startEv("b", "task_shell", "x"), resultEv("b", "task_shell", "error", "limit")}, "a=x"},
+		{"foreground rerun after a killed background one", append(backgroundRerun(), startEv("c", "shell", "x"), resultEv("c", "shell", "ok", "")), ""},
+		{"owner's job does not count as the rerun", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"),
+			taskStartEv("owner"), taskEndEv("done")}, "a=x"},
+		{"unprotected background job killed", [][2]any{startEv("b", "task_shell", "x"), taskStartEv("agent"), resultEv("b", "task_shell", "ok", ""), taskEndEv("stopped")}, ""},
 		{"rerun cut off too", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("b", "shell", "x")}, "b=x"},
 		{"rerun denied", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), resultEv("b", "shell", "denied", "d")}, "a=x"},
 		{"call id reused", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("a", "shell", "y"), resultEv("a", "shell", "ok", "")}, "a=x"},
@@ -237,6 +261,42 @@ func TestRerun_MatchesThroughRedaction(t *testing.T) {
 			t.Fatalf("secret in the log: %s", raw)
 		}
 	}
+}
+
+// Redacting a logged command again can change it, so the logged text itself
+// has to match too.
+func TestRerun_MatchesWhenRedactionIsNotIdempotent(t *testing.T) {
+	redact := (&core.Redactor{Exact: []string{"password"}}).Redact
+	const cmd = "./migrate.sh postgres://app:hunter22@db/x"
+	if once := redact(cmd); redact(once) == once {
+		t.Fatal("the command no longer shows the problem")
+	}
+	r := newRerunRig(t, cmd, core.Never, "", redact)
+	for _, c := range []string{cmd, redact(cmd)} { // redact(cmd) is what a resumed model reads back
+		_, err := r.call("new", "shell", c)
+		assert.NoErr(t, err)
+	}
+	assert.Eq(t, r.shell.runs, 0)
+	assert.Eq(t, len(r.approvals()), 2)
+
+	r = newRerunRig(t, cmd, core.Never, "y\n", redact)
+	for range 2 { // the approved run ends the protection
+		_, err := r.call("new", "shell", cmd)
+		assert.NoErr(t, err)
+	}
+	assert.Eq(t, r.shell.runs, 2)
+	assert.Eq(t, len(r.approvals()), 1)
+}
+
+func TestRerun_BackgroundJobThatDidNotStartKeepsAsking(t *testing.T) {
+	r := newRerunRig(t, "x", core.Never, "y\nn\n", nil)
+	r.exec.Reg = core.NewRegistry(r.shell, &countTool{name: "task_shell", call: func(context.Context) error { return errors.New("too many tasks") }})
+	_, err := r.call("b", "task_shell", "x")
+	assert.NoErr(t, err)
+	_, err = r.call("c", "shell", "x")
+	assert.NoErr(t, err)
+	assert.Eq(t, r.shell.runs, 0)
+	assert.Eq(t, len(r.approvals()), 2)
 }
 
 func TestRerun_AllowRerunKeepsTheLevel(t *testing.T) {

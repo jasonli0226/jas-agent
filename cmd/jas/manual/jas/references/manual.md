@@ -81,7 +81,7 @@ name exits 2 before the session opens.
 | `--name T` | title for the session (not with `--resume`) |
 | `--resume REF` | continue a saved `jas run` session instead of starting one: REF is its session id, `latest`, or the path of its `events.jsonl`. The task is optional; without one jas sends a fixed "continue the task" message. See [Resuming a run](#resuming-a-run) |
 | `--allow-drift` | with `--resume`, continue although the profile or scenario hash differs from the one the session recorded; `session_resumed` records the change as `drift` |
-| `--allow-rerun` | with `--resume`, let a `shell` command that was cut off earlier run again under the normal `--approve` level; without it such a rerun asks, or is denied when no one can answer. See [Resuming a run](#resuming-a-run) |
+| `--allow-rerun` | with `--resume`, let a `shell` command that was cut off earlier run again under the normal `--approve` level; without it such a rerun asks on a terminal; with no terminal it is denied at `never` and exits 5 at `shell` or `mutating`. See [Resuming a run](#resuming-a-run) |
 | `--trust-project` | load project context without asking (no TTY: untrusted unless given) |
 | `--max-tokens N` | stop with exit 7 before a request that would cross N total tokens (cached prompt tokens count as 0.1 each, cache writes as 1.25) |
 | `--timeout D` | stop with exit 7 after wall-clock duration D (e.g. `30m`) |
@@ -189,7 +189,7 @@ interrupted or cancelled, inspect the current state before retrying it."
   against an accidental rerun and is not a security boundary: a changed
   command is a new command. `write`, `edit`, `project` and researchers'
   commands are not covered, nor are background tasks stopped when the chat
-  closed.
+  closed, unless the task was itself the rerun of a cut-off command.
 - **Same flags, fresh limits.** Settings, `--json`, `--max-turns`,
   `--max-tokens`, `--timeout`, `--compact`, `--wrap-up`, `--read-only`,
   `--no-check`, `--output-schema` and `-o` apply to the continuation alone,
@@ -1381,7 +1381,7 @@ With no terminal, a gated call cannot be answered: jas logs
 A `shell` or `task_shell` command that was cut off before the session was
 resumed (`--resume`, `--continue`, `/resume`) prompts once before it runs
 again, at every level and whatever grants you hold, with no `always`. With no
-terminal it is denied at `never` ([Resuming a run](#resuming-a-run)).
+terminal it is denied at `never` and exits 5 at `shell` or `mutating` ([Resuming a run](#resuming-a-run)).
 
 A `write` or `edit` into the active profile's `skills/` folder always
 prompts, at every level and whatever other grants you hold: every later

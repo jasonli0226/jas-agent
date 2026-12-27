@@ -382,13 +382,13 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	switch d {
 	case Granted, AutoGranted:
 	case Refused:
-		s.settle(Result{Output: rerunDeniedOutput, IsError: true}, statusDenied)
+		s.settle(Result{Output: rerunRefusedOutput, IsError: true}, statusDenied)
 		r.emitResult(s)
 		return
 	case Denied:
 		msg := "denied: the user did not approve this call"
 		if rerun {
-			msg = rerunRefusedOutput
+			msg = rerunDeniedOutput
 		}
 		s.settle(Result{Output: msg, IsError: true}, statusDenied)
 		r.emitResult(s)
@@ -413,9 +413,6 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		r.emitResult(s)
 		return
 	}
-	if rerun {
-		r.rerunStarted(cut)
-	}
 	pre, snapped, err := r.snapshot(s)
 	if err != nil {
 		s.settle(Result{Output: "not written: an edit_check applies, but the file's current content could not be read for rollback: " + err.Error(), IsError: true}, statusError)
@@ -423,6 +420,10 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		return
 	}
 	ok := r.execute(ctx, s)
+	// A task_shell call that failed started no job: the command has not run.
+	if rerun && (ok || s.call.Name != TaskShellTool) {
+		r.rerunStarted(s)
+	}
 	if ok && snapped {
 		ok = r.postWrite(ctx, s, pre)
 	}

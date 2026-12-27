@@ -12,7 +12,7 @@ import (
 	"github.com/jasonli0226/jas-agent/tools"
 )
 
-const agentBy = "agent"
+const agentBy = core.TaskByAgent
 
 // Tools returns the agent-facing background task tools backed by m;
 // task_research only when m can start researchers.

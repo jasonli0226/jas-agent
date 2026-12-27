@@ -184,8 +184,8 @@ func SummarizeTool(t Tool, args json.RawMessage) string {
 
 // SummarizeToolRedacted is SummarizeCall for a call to t, plus the command
 // it runs when t is a Commander, redacted by redact (nil is identity) and
-// then sanitized, and the note that a write into a parent profile's skills
-// is shared. args must already be redacted. Every prompt builds its summary
+// then sanitized, the note that a write into a parent profile's skills
+// is shared, and the note that a command was cut off earlier (AskRerun). args must already be redacted. Every prompt builds its summary
 // here, so the note shows once.
 func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) string) string {
 	s := SummarizeCall(t.Name(), args)

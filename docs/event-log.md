@@ -314,12 +314,13 @@ are session-wide sums.
 ### Tools
 
 **`tool_started`** — `tool`, `call_id`, `args` (object), `mutating` (bool).
-Written before the call runs, after any `approval`. A denied or cancelled call
-has a `tool_result` and no `tool_started`.
+Written before the call runs, after any `approval`. A denied call, or one
+cancelled before it started, has a `tool_result` and no `tool_started`.
 
 **`approval`** — `call_id`, `tool`, `decision` (`granted`, `denied`,
 `unavailable`). Only when someone was asked, or no one could be. Calls let
-through by the approve level or a standing grant log no `approval`. A
+through by the approve level or a standing grant log no `approval`, except a
+rerun that `--allow-rerun` let through (below). A
 `stage: "result"` approval (a fetched page or search result) may add `source`
 (`human` or `guard`) and `reason` (`human_granted`, `human_denied`,
 `no_reviewer`). `source: "guard"` with `reason: "no_reviewer"` is a denial
@@ -562,7 +563,9 @@ flowchart LR
    close killed that job.
 7. A `shell` call with a `tool_started` whose result is `interrupted`,
    `cancelled` or missing is cut off. It stays so until a later `tool_started`
-   (`shell` or `task_shell`) with the same `args.command`. Running that command
+   (`shell`) with the same `args.command`, or until a background job that a
+   `task_shell` call started for it ends on its own (`task_finished` with a
+   `state` other than `stopped`). Running that command
    again in a resumed session needs its own `approval`. Replay looks at the
    whole log for this, so a second resume or a compaction does not lose it.
 8. Two user messages in a row with no model answer between them merge into

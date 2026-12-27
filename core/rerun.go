@@ -2,6 +2,7 @@ package core
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 )
 
@@ -15,9 +16,9 @@ const (
 const (
 	rerunNote = "cut off before the session was resumed; it may have partly run and may still be running"
 
-	rerunDeniedOutput = "denied: this command was " + rerunNote +
+	rerunRefusedOutput = "denied: this command was " + rerunNote +
 		". No one is available to approve running it again. Inspect the current state; if you cannot continue without running it, stop and report that."
-	rerunRefusedOutput = "denied: the user did not approve running this command again; it was " + rerunNote + ". Inspect the current state before going on."
+	rerunDeniedOutput = "denied: the user did not approve running this command again; it was " + rerunNote + ". Inspect the current state before going on."
 
 	// cancelledRunOutput is the result of a command cancelled after it
 	// started; plain cancelledOutput means the call had no effect.
@@ -50,12 +51,19 @@ func commandArg(args json.RawMessage) string {
 }
 
 // cutOffTracker folds a whole log into the shell commands that were cut off
-// and not started again since. Unlike ReplayState.Interrupted it does not
+// and have not run again since. Unlike ReplayState.Interrupted it does not
 // depend on a missing result: a cancelled call has one, and so does an
 // interrupted call once a resume logged it.
+//
+// A background job is never cut off by itself, or every dev server would
+// ask after a resume. One that reruns a cut-off command leaves the entry in
+// place until the job ends on its own.
 type cutOffTracker struct {
-	running map[string]string // call id → command
+	running map[string]string // shell call id → command
 	cut     []CutOffCall
+
+	starting string         // command of the task_shell call being run, if cut off
+	jobs     map[int]string // task id → the cut-off command it reruns
 }
 
 func (c *cutOffTracker) started(id, tool string, args json.RawMessage) {
@@ -64,9 +72,14 @@ func (c *cutOffTracker) started(id, tool string, args json.RawMessage) {
 	}
 	c.stopped(id) // an id used again: its first call never logged a result
 	cmd := commandArg(args)
-	c.cut = slices.DeleteFunc(c.cut, func(o CutOffCall) bool { return o.Command == cmd })
-	// A task_shell call only starts a job, so it is never itself cut off.
-	if tool == "shell" && cmd != "" {
+	if tool == TaskShellTool {
+		if slices.ContainsFunc(c.cut, func(o CutOffCall) bool { return o.Command == cmd }) {
+			c.starting = cmd
+		}
+		return
+	}
+	c.clear(cmd)
+	if cmd != "" {
 		if c.running == nil {
 			c.running = map[string]string{}
 		}
@@ -74,7 +87,35 @@ func (c *cutOffTracker) started(id, tool string, args json.RawMessage) {
 	}
 }
 
+// clear drops cmd, and any job that would clear it again later.
+func (c *cutOffTracker) clear(cmd string) {
+	c.cut = slices.DeleteFunc(c.cut, func(o CutOffCall) bool { return o.Command == cmd })
+	maps.DeleteFunc(c.jobs, func(_ int, job string) bool { return job == cmd })
+}
+
+// taskStarted links a job to the task_shell call that logged it. The owner
+// can start a job of their own at the same moment.
+func (c *cutOffTracker) taskStarted(id int, by string) {
+	if c.starting == "" || by != TaskByAgent {
+		return
+	}
+	if c.jobs == nil {
+		c.jobs = map[int]string{}
+	}
+	c.jobs[id] = c.starting
+	c.starting = ""
+}
+
+func (c *cutOffTracker) taskFinished(id int, state string) {
+	cmd, ok := c.jobs[id]
+	delete(c.jobs, id)
+	if ok && state != TaskStopped {
+		c.clear(cmd)
+	}
+}
+
 func (c *cutOffTracker) finished(id, status string) {
+	c.starting = "" // no call overlaps a task_shell call
 	if status == statusInterrupted || status == statusCancelled {
 		c.stopped(id)
 		return
@@ -103,26 +144,32 @@ func (c *cutOffTracker) all() []CutOffCall {
 	return c.cut
 }
 
-// cutOffBy returns the cut-off call that s would run again. Both commands
-// are compared redacted, since the log holds no other form: two that differ
-// only in a secret match, which asks once too often rather than too rarely.
+// cutOffBy returns the cut-off call that s would run again.
 func (r *run) cutOffBy(s *slot) (CutOffCall, bool) {
 	if len(r.e.cutOff) == 0 || !ShellTool(s.call.Name) {
 		return CutOffCall{}, false
 	}
-	cmd := r.e.redact(commandArg(s.call.Input))
-	i := slices.IndexFunc(r.e.cutOff, func(c CutOffCall) bool { return r.e.redact(c.Command) == cmd })
+	i := slices.IndexFunc(r.e.cutOff, r.reruns(s))
 	if i < 0 {
 		return CutOffCall{}, false
 	}
 	return r.e.cutOff[i], true
 }
 
-// rerunStarted ends the protection of c's command: how this run of it ends
-// will be known, or a later resume finds it cut off again.
-func (r *run) rerunStarted(c CutOffCall) {
-	cmd := r.e.redact(c.Command)
-	r.e.cutOff = slices.DeleteFunc(r.e.cutOff, func(o CutOffCall) bool { return r.e.redact(o.Command) == cmd })
+// reruns matches the cut-off calls whose command s repeats. The log holds
+// only redacted commands, so s is compared redacted: two commands that
+// differ only in a secret match, which asks once too often rather than too
+// rarely. Redacting twice can differ from redacting once (a marker may hold
+// an exact secret value), so both forms of the logged command count.
+func (r *run) reruns(s *slot) func(CutOffCall) bool {
+	cmd := r.e.redact(commandArg(s.call.Input))
+	return func(c CutOffCall) bool { return c.Command == cmd || r.e.redact(c.Command) == cmd }
+}
+
+// rerunStarted ends the protection of the command s ran: how this run of it
+// ends is known, or a later resume finds it cut off again.
+func (r *run) rerunStarted(s *slot) {
+	r.e.cutOff = slices.DeleteFunc(r.e.cutOff, r.reruns(s))
 }
 
 // logRerun records the decision on s, which repeats c.
