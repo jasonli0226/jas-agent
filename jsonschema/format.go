@@ -12,6 +12,9 @@ import (
 var (
 	uuidRe      = regexp.MustCompile(`^(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	uriSchemeRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+	// emailDomainRe wants a dotted hostname: ParseAddress takes a bare "b"
+	// and any label characters, including a leading or trailing hyphen.
+	emailDomainRe = regexp.MustCompile(`^(?i)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	// dateTimeRe pins the RFC 3339 shape: time.Parse also takes a one-digit
 	// hour and a comma before fractional seconds.
 	dateTimeRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$`)
@@ -56,11 +59,20 @@ func isDateTime(s string) bool {
 	return true
 }
 
-// isEmail accepts a bare address only: ParseAddress also takes display names,
-// comments and angle brackets, which a round trip to the same string rules out.
+// isEmail accepts a bare ASCII address only: ParseAddress also takes display
+// names, comments and angle brackets, which a round trip to the same string
+// rules out, and non-ASCII, which belongs to "idn-email".
 func isEmail(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] > '~' {
+			return false
+		}
+	}
 	a, err := mail.ParseAddress(s)
-	return err == nil && a.Name == "" && a.Address == s
+	if err != nil || a.Name != "" || a.Address != s {
+		return false
+	}
+	return emailDomainRe.MatchString(s[strings.LastIndexByte(s, '@')+1:])
 }
 
 // isURI requires an absolute RFC 3986 URI: url.Parse alone accepts spaces,

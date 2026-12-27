@@ -149,8 +149,8 @@ one JSON value matching it, with no prose around it.
     a no-op; jas rejects them so a schema never checks less than it says.
   - `format` checks strings (other types pass) against `date-time`, `date`,
     `time` (RFC 3339 with a required offset; lowercase `t`/`z` accepted; a leap
-    second `:60` is rejected), `email` (a bare address: no display name or
-    comment), `uuid`, `uri` (absolute, ASCII, no spaces), `ipv4` and `ipv6`
+    second `:60` is rejected), `email` (a bare ASCII address with a dotted
+    domain: no display name, comment or IP literal), `uuid`, `uri` (absolute, ASCII, no spaces), `ipv4` and `ipv6`
     (no zone). Any other format name is exit 2, including the common
     `uri-reference`, `hostname`, `regex`, `json-pointer` and `iri`.
   - Not supported (exit 2): `unevaluatedProperties`, `dependentSchemas`,
@@ -176,8 +176,8 @@ interrupted, inspect the current state before retrying it."
   `not_run`, logged after `session_resumed`. The model decides what to redo.
 - **Same flags, fresh limits.** Settings, `--json`, `--max-turns`,
   `--max-tokens`, `--timeout`, `--compact`, `--wrap-up`, `--read-only`,
-  `--no-check` and `--output-schema` apply to the continuation alone, and the
-  exit codes are those of a new run. The model is the recorded one when it
+  `--no-check`, `--output-schema` and `-o` apply to the continuation alone,
+  and the exit codes are those of a new run. The model is the recorded one when it
   ran on the same endpoint (an explicit `--model` wins); the system prompt,
   tools and scenario come from the current setup, as in a new run.
 - **Refusals** (exit 2, before any model call): a REF that names no log; a

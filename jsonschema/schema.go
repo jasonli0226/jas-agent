@@ -378,7 +378,7 @@ func compilePatternProperties(c *compiler, n *node, raw any, ptr string) error {
 	for _, src := range sortedKeys(m) {
 		re, err := regexp.Compile(src)
 		if err != nil {
-			return compileErr(ptr, "invalid patternProperties pattern (jas uses Go RE2 syntax): %v", err)
+			return compileErr(childPtr(base, src), "invalid patternProperties pattern (jas uses Go RE2 syntax): %v", err)
 		}
 		sub, err := c.compileNode(m[src], childPtr(base, src), false)
 		if err != nil {

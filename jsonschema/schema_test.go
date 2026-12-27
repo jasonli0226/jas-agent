@@ -182,6 +182,14 @@ func TestCompile_BadPattern(t *testing.T) {
 	assert.Contains(t, err.Error(), "#: invalid pattern")
 }
 
+func TestCompile_BadPatternPropertiesPatternPointsAtItsKey(t *testing.T) {
+	_, err := Compile([]byte(`{"properties":{"a":{"patternProperties":{"x/(":{}}}}}`))
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	assert.Contains(t, err.Error(), "#/properties/a/patternProperties/x~1(: invalid patternProperties pattern")
+}
+
 func TestCompile_InvalidKeywordValues(t *testing.T) {
 	for _, schema := range []string{
 		`[]`, `1`, `{"type":"strng"}`, `{"type":5}`, `{"type":[]}`, `{"required":"a"}`,
