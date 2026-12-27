@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+
+## [1.9.0] — 2026-12-27
 ### Added
 - After a resume (`jas run --resume`, `jas --continue`, `/resume`), a `shell` command that was cut off mid-run needs a decision before the same command runs again, whatever the approval level or grants: a terminal asks y/N, `approve never` without a terminal denies it and the run continues, and `shell` or `mutating` without one exits 5. A rerun started with `task_shell` stays protected until its job ends on its own. `jas run --resume --allow-rerun` skips the check, for jobs whose commands are safe to repeat. The `approval` event carries `reason: "rerun_interrupted"`, `interrupted_call_id` and `source` (#566).
 - `jas receipt` counts guard verdicts by class: `guards` (`clean`, `unsure`, `flagged`, `unavailable`) in `--json` and a `guards:` line in the text form, only when a guard check ran, so a CI job can tell a guard that was down or pages that were denied from a clean run. Exit codes are unchanged (#565).
