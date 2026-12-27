@@ -583,6 +583,41 @@ trustworthy as the file: an unsandboxed run could rewrite its own copy in
 the jas home to claim a backend. The `--json` stream jas wrote to stdout
 cannot be rewritten by the agent, so verify that.
 
+To show later that the saved stream has not changed, sign it with a key the
+agent never sees. jas does not sign: a key given to jas can leak to the
+agent, because an unsandboxed command can read the environment jas started
+with. Sign in a separate CI job that starts on a clean machine, downloads
+the stream, runs nothing from the repository, and is the only job given the
+key (`RECEIPT_KEY` here, made once with `openssl rand -hex 32`):
+
+```sh
+# signing job: check the stream, then write its HMAC-SHA256 to run.jsonl.hmac
+set -eu
+: "${RECEIPT_KEY:?not set}"
+jas receipt verify --require-sandbox ./run.jsonl
+openssl dgst -sha256 -hmac "$RECEIPT_KEY" -r run.jsonl | cut -d' ' -f1 > run.jsonl.hmac
+```
+
+Keep `run.jsonl` and `run.jsonl.hmac` together. To check them:
+
+```sh
+set -eu
+: "${RECEIPT_KEY:?not set}"
+want=$(openssl dgst -sha256 -hmac "$RECEIPT_KEY" -r run.jsonl | cut -d' ' -f1)
+if [ "$want" = "$(cat run.jsonl.hmac)" ]; then echo valid; else echo "INVALID: changed since signing"; exit 1; fi
+```
+
+Keep the `:?` line, and keep it on its own: with an empty key `openssl` signs
+anyway, and anyone can make that signature. The key is on `openssl`'s command line, where other processes
+on the machine can see it, so run both commands only where nothing untrusted
+runs.
+
+A valid signature means **the stream has not changed since it was signed**. It
+does not prove that jas wrote it: that also depends on every open being
+sandboxed, which `--require-sandbox` checks, and on nothing changing the
+stream between the run and the signing job. Anyone who holds the key,
+including whoever checks signatures, can sign a changed stream.
+
 Exit codes: 0 OK; 1 `verify` found a failing problem or, with
 `--require-sandbox`, an open without a sandbox backend, or the summary met
 a newer event version or a file with no readable event; 2 usage error or
