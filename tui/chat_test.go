@@ -313,9 +313,11 @@ func TestChat_FollowUpKeyIdleSends(t *testing.T) {
 // A run that does not end ok (Esc) puts follow-ups back in the input after
 // any undelivered steering, instead of sending them.
 func TestChat_EscRestoresFollowUps(t *testing.T) {
-	b := newTestBackend(t, fake.Turn{Block: true})
+	started := make(chan struct{})
+	b := newTestBackend(t, fake.Turn{Block: true, OnEmit: func() { close(started) }})
 	c := newTestChat(t, b)
 	c.submit("go")
+	<-started // a run cancelled before its request starts sends none
 	c.submit("x")
 	c.typeText("y")
 	c.key("ctrl+q")

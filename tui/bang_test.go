@@ -132,8 +132,11 @@ func TestBang_OneAtATime(t *testing.T) {
 }
 
 func TestBang_RunsWhileAgentRuns(t *testing.T) {
-	c := newTestChat(t, newTestBackend(t, fake.Turn{Text: "partial", Block: true}, fake.Turn{Text: "next"}))
+	started := make(chan struct{})
+	c := newTestChat(t, newTestBackend(t,
+		fake.Turn{Text: "partial", Block: true, OnEmit: func() { close(started) }}, fake.Turn{Text: "next"}))
 	c.submit("work")
+	<-started // cancelling before the request starts would leave the Block turn for "next"
 	c.submit("! echo mid-run")
 	c.pumpBang()
 	assert.Contains(t, c.printedText(), "mid-run")
