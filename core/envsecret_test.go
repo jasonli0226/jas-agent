@@ -135,6 +135,7 @@ func TestEnvURLMasks(t *testing.T) {
 		{"REDIS_URL", "redis://:p%40ss12345@c", "redis://:" + masked + "@c"},
 		{"DATABASE_URL", "postgres://pw12:pw12x@db/pw12x", "postgres://pw12:" + masked + "@db/pw12x"},
 		{"PROXY", "http://u:a@b:c@h", "http://u:" + masked + "@h"},
+		{"PROXY", "postgres://u@h:pw@x", "postgres://u@h:" + masked + "@x"},
 	}
 	for _, c := range cases {
 		got := EnvURLMasks([]string{c.name + "=" + c.url}, nil)

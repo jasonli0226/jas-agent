@@ -84,6 +84,7 @@ func TestRedactorFor_EnvURLKeepsHost(t *testing.T) {
 		{"postgres://app:hunter2pass@db.prod:5432/orders", "postgres://app:" + x + "@db.prod:5432/orders"},
 		{"postgres://app:p,w@db.prod/orders", "postgres://app:" + x + "@db.prod/orders"},
 		{"postgres://app:p'w@db.prod/orders", "postgres://app:" + x + "@db.prod/orders"},
+		{"postgres://u@h:pw@db.prod/orders", "postgres://u@h:" + x + "@db.prod/orders"},
 	} {
 		r := redactorFor([]string{"DATABASE_URL=" + c.url}, nil)
 		got := r.Redact("DATABASE_URL=" + c.url + " ok")
