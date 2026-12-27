@@ -373,3 +373,22 @@ func TestFormatMS(t *testing.T) {
 		assert.Eq(t, FormatMS(ms), want)
 	}
 }
+
+func TestSummarize_SandboxPerOpen(t *testing.T) {
+	s := summarize(t, (&logBuilder{}).
+		add("session_started", m{"sandbox": m{"level": "required", "backend": "bwrap", "hides": []string{"home"}}}).
+		add("session_ended", m{"status": "ok"}).
+		add("session_resumed", m{"sandbox": m{"level": "off", "backend": "none"}}).
+		add("session_resumed", nil))
+	assert.Eq(t, len(s.Sandbox), 3)
+	assert.Eq(t, s.Sandbox[0], Sandbox{Level: "required", Backend: "bwrap"})
+	assert.Eq(t, s.Sandbox[1], Sandbox{Level: "off", Backend: "none"})
+	assert.Eq(t, s.Sandbox[2], Sandbox{})
+	assert.Eq(t, SandboxText(s.Sandbox), "bwrap (required); none (off); unknown")
+}
+
+func TestSandboxText_CollapsesRepeats(t *testing.T) {
+	bw := Sandbox{Level: "strict", Backend: "bwrap"}
+	assert.Eq(t, SandboxText([]Sandbox{bw, bw}), "bwrap (strict)")
+	assert.Eq(t, SandboxText(nil), "")
+}

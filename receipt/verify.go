@@ -34,6 +34,12 @@ type VerifyResult struct {
 	OK              bool      `json:"ok"`
 	Problems        []Problem `json:"problems"`
 	UnreadableLines int       `json:"unreadable_lines"`
+	Sandbox         []Sandbox `json:"sandbox"`
+	// Sandboxed is true when every open ran under a sandbox backend. It is
+	// read from the log, so it is only as trustworthy as the file: a
+	// captured --json stream, which the agent cannot rewrite, not the copy
+	// in the jas home of an unsandboxed run.
+	Sandboxed bool `json:"sandboxed"`
 }
 
 // Problem is one finding at a 1-based line of the file.
@@ -57,13 +63,13 @@ type link struct {
 // error; findings go in the result.
 func Verify(r io.Reader) (VerifyResult, error) {
 	h := sha256.New()
-	res := VerifyResult{Problems: []Problem{}}
+	res := VerifyResult{Problems: []Problem{}, Sandbox: []Sandbox{}}
 	var open lastOpen
 	var prev, before *link
 	add := func(line int, kind, format string, a ...any) {
 		res.Problems = append(res.Problems, Problem{Line: line, Kind: kind, Detail: fmt.Sprintf(format, a...)})
 	}
-	unreadable, err := eachEvent(io.TeeReader(r, h), func(line int, ev header, _ []byte) bool {
+	unreadable, err := eachEvent(io.TeeReader(r, h), func(line int, ev header, raw []byte) bool {
 		if ev.V > core.EventVersion {
 			add(line, KindNewerVersion, "event version %d; this jas reads version %d; update jas", ev.V, core.EventVersion)
 			return false
@@ -100,6 +106,9 @@ func Verify(r io.Reader) (VerifyResult, error) {
 		res.Events++
 		res.LastSeq = ev.Seq
 		open.see(ev.Type)
+		if ev.Type == core.EvSessionStarted || ev.Type == core.EvSessionResumed {
+			res.Sandbox = append(res.Sandbox, sandboxOf(raw))
+		}
 		return true
 	})
 	if err != nil {
@@ -119,6 +128,7 @@ func Verify(r io.Reader) (VerifyResult, error) {
 	res.SHA256 = hex.EncodeToString(h.Sum(nil))
 	res.Ended = open.ended
 	res.UnreadableLines = len(unreadable)
+	res.Sandboxed = allProtected(res.Sandbox)
 	res.OK = true
 	for _, p := range res.Problems {
 		if p.Fails() {

@@ -20,7 +20,7 @@ flags, keys, defaults, exit codes and event fields, read
 | `jas run "<task>"` | one-shot agent run (the CI path) |
 | `jas --continue`, `jas --name <title>` | reopen, name a saved session |
 | `jas sessions` | list this repo's sessions, across worktrees |
-| `jas receipt [verify] [--json\|--md] <id\|latest\|path>` | one outcome summary of a session log, or a Markdown transcript (`--md`); `verify` checks its `parent_id` chain and prints its SHA-256 |
+| `jas receipt [verify] [--json\|--md] <id\|latest\|path>` | one outcome summary of a session log, or a Markdown transcript (`--md`); `verify` checks its `parent_id` chain, prints its SHA-256 and each open's sandbox; `--require-sandbox` fails it when an open had no sandbox backend |
 | `jas export [--content] <id\|latest\|path>` | send one session as an OpenTelemetry trace to `OTEL_EXPORTER_OTLP_ENDPOINT`; no message text unless `--content` |
 | `jas config get/set/unset/list [--all]`, `jas config get --explain <key>`, `jas config init`, `jas config doctor [--json]` | settings in `~/.jas/config.json` (`--in-profile`: the active profile's `config.json`) |
 | `jas profile list/use/new/show` | profiles: skills, `AGENTS.md`, settings under `~/.jas/profiles/<name>/` |

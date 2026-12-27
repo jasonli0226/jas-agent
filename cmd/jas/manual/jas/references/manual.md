@@ -424,8 +424,9 @@ branch, files touched, last heartbeat. `jas bootstrap` runs are not listed.
 `jas receipt [--json] <ref>` prints one outcome summary derived from a
 session's [event log](#event-log); the log stays the record.
 `jas receipt --md <ref>` prints the same summary and a transcript as
-Markdown, to attach to an issue or PR. `jas receipt verify [--json] <ref>`
-checks that the log's chain is intact. All three only read the log.
+Markdown, to attach to an issue or PR.
+`jas receipt verify [--json] [--require-sandbox] <ref>` checks that the
+log's chain is intact. All three only read the log.
 
 `<ref>` is a session id (`$JAS_HOME/sessions/<id>/events.jsonl`), a path
 (anything with a path separator or ending in `.jsonl`, such as a saved
@@ -453,8 +454,15 @@ prints `output: valid (round N)` or `output: invalid after N rounds` from
 that last check), `scenario_hash`, `profile_hash`, `jas_version`,
 `git_head`, `git_dirty` (these three from the last open that recorded them;
 the text form prints `jas: <version>` and `git: <commit>`, marked
-`(uncommitted changes)` when dirty), `final_message`, `unreadable_lines`,
-`tool_time`, `elided`, `compactions`.
+`(uncommitted changes)` when dirty), `sandbox` (below), `final_message`,
+`unreadable_lines`, `tool_time`, `elided`, `compactions`.
+
+`sandbox` is one `{level, backend}` per open, in order, from its
+`session_started` or `session_resumed` ([Event log](#event-log)); both are
+empty for an open that recorded none (older logs, `jas bootstrap`). The
+text form prints each distinct one once: `sandbox: bwrap (required); none
+(off)`, with `unknown` for an open that recorded none. `--md` adds it to the
+`jas:` / `git:` line.
 
 `tool_time` is `{tool: {calls, ms}}`: each call's time from its
 `tool_started` to its `tool_result`, summed per tool, for finding where a
@@ -476,10 +484,17 @@ block. Context trims and resumes appear as one-line notes. Thinking, diffs,
 approvals and guard events are left out. The built-in secret patterns run
 again over all text (the log was redacted when written), HTML in log text
 is escaped and code fences are sized so log text cannot break the page.
-`--md` with `--json` or `verify` is a usage error.
+`--md` with `--json` or `verify`, and `--require-sandbox` without `verify`,
+are usage errors.
 
-`verify` reports the file's SHA-256, its event count and seq range, and
-`ended`. Each event's `parent_id` must name the event written before it and
+`verify` reports the file's SHA-256, its event count and seq range,
+`ended`, `sandbox` (as above) and `sandboxed` (`true` when the log has at
+least one open and every open ran under a sandbox backend). When
+`sandboxed` is false the text form adds a `note:` line: a shell command
+could write the jas home, where the live log was (see below). The note
+does not fail verify; `--require-sandbox` makes it fail: exit 1 naming the
+first unsandboxed open, and the text form ends `FAILED: not sandboxed`.
+`ok` stays the chain result. Each event's `parent_id` must name the event written before it and
 `seq` must increase; problems are listed by line and kind:
 
 | kind | fails verify | meaning |
@@ -516,10 +531,17 @@ For an audit-grade log in CI:
 2. Capture the `jas run --json` stream through the job's stdout, or redirect
    it to a path outside the project root and outside `sandbox_writable`.
    jas writes that stream, not the agent.
-3. In a separate step after jas exits, run `jas receipt verify --json` on
-   the saved stream and upload the stream and its SHA-256 as CI artifacts.
+3. In a separate step after jas exits, run
+   `jas receipt verify --json --require-sandbox` on the saved stream and
+   upload the stream and its SHA-256 as CI artifacts.
 
-Exit codes: 0 OK; 1 `verify` found a failing problem, or the summary met
+`sandbox` and `sandboxed` are read from the log, so they are only as
+trustworthy as the file: an unsandboxed run could rewrite its own copy in
+the jas home to claim a backend. The `--json` stream jas wrote to stdout
+cannot be rewritten by the agent, so verify that.
+
+Exit codes: 0 OK; 1 `verify` found a failing problem or, with
+`--require-sandbox`, an open without a sandbox backend, or the summary met
 a newer event version or a file with no readable event; 2 usage error or
 log not found.
 

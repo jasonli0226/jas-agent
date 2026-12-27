@@ -184,3 +184,9 @@ func TestTranscript_FenceCloseCRLFAndNBSP(t *testing.T) {
 		}
 	}
 }
+
+func TestTranscript_Sandbox(t *testing.T) {
+	out := transcript(t, (&logBuilder{}).add("session_started", m{"jas_version": "1.9.0",
+		"sandbox": m{"level": "required", "backend": "<bwrap>"}}), noRedact)
+	assert.Contains(t, out, "- jas: 1.9.0; sandbox: &lt;bwrap&gt; (required)\n")
+}

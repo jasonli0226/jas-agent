@@ -124,3 +124,23 @@ func TestVerify_NotALog(t *testing.T) {
 	assert.Eq(t, v.UnreadableLines, 2)
 	assert.Contains(t, kinds(v), KindEmpty)
 }
+
+func TestVerify_Sandboxed(t *testing.T) {
+	bw := m{"level": "required", "backend": "bwrap"}
+	v := verify(t, (&logBuilder{}).add("session_started", m{"sandbox": bw}).
+		add("session_resumed", m{"sandbox": bw}).String())
+	assert.Eq(t, v.Sandboxed, true)
+	assert.Eq(t, len(v.Sandbox), 2)
+
+	for name, second := range map[string]m{
+		"backend none": {"sandbox": m{"level": "auto", "backend": "none"}},
+		"no record":    nil,
+	} {
+		v := verify(t, (&logBuilder{}).add("session_started", m{"sandbox": bw}).add("session_resumed", second).String())
+		assert.Eq(t, v.OK, true)
+		if v.Sandboxed {
+			t.Errorf("%s: sandboxed = true", name)
+		}
+	}
+	assert.Eq(t, verify(t, lines(ev("e000001", "", 1, "turn_started"))).Sandboxed, false)
+}

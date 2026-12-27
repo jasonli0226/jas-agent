@@ -152,8 +152,10 @@ The exit code is the contract:
   For an audit-grade log, run with `--sandbox required` (or `strict`):
   with `off`, a shell command can edit the live log before jas exits.
   Save the `--json` stream outside the project root and
-  `sandbox_writable`, verify it after jas exits, and store it and its
-  SHA-256 where the run cannot write (CI artifacts).
+  `sandbox_writable`, run `jas receipt verify --require-sandbox <stream>`
+  after jas exits (exit 1 when an open had no sandbox backend), and store
+  the stream and its SHA-256 where the run cannot write (CI artifacts).
+  The receipt's `sandbox` lists each open's `level` and `backend`.
   Avoid `latest` when other jas sessions may run at the same time.
 - To continue a run that stopped (exit 3, 4, 7, 9 or 130, a crash, a
   killed job) or to send a follow-up, run

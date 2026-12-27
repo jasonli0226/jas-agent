@@ -45,6 +45,7 @@ type Summary struct {
 	JasVersion       string              `json:"jas_version,omitempty"`
 	GitHead          string              `json:"git_head,omitempty"`
 	GitDirty         *bool               `json:"git_dirty,omitempty"`
+	Sandbox          []Sandbox           `json:"sandbox"`
 	FinalMessage     string              `json:"final_message,omitempty"`
 	StructuredOutput json.RawMessage     `json:"structured_output,omitempty"`
 	OutputChecks     []OutputCheck       `json:"output_checks,omitempty"`
@@ -153,7 +154,7 @@ var ErrNoEvents = errors.New("no readable event")
 // error, an event from a newer schema version, or a file with no readable
 // event.
 func Summarize(r io.Reader) (Summary, error) {
-	s := Summary{ToolResults: map[string]int{}, ToolTime: map[string]ToolTime{}, Checks: []Check{}}
+	s := Summary{ToolResults: map[string]int{}, ToolTime: map[string]ToolTime{}, Checks: []Check{}, Sandbox: []Sandbox{}}
 	var sum tokens
 	var calls callTimer
 	var cur open
@@ -178,6 +179,7 @@ func Summarize(r io.Reader) (Summary, error) {
 			calls.reset()
 			s.OutputChecks, s.StructuredOutput = nil, nil
 			s.Opens++
+			s.Sandbox = append(s.Sandbox, sandboxOf(raw))
 			if p.SessionID != "" {
 				s.SessionID = p.SessionID
 			}

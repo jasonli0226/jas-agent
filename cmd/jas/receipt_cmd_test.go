@@ -230,3 +230,53 @@ func TestReceiptCmd_JSONToolTime(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintSummary_Sandbox(t *testing.T) {
+	var sb strings.Builder
+	printSummary(&sb, receipt.Summary{Sandbox: []receipt.Sandbox{{Level: "required", Backend: "bwrap"}, {}}})
+	assert.Contains(t, sb.String(), "sandbox: bwrap (required); unknown\n")
+	sb.Reset()
+	printSummary(&sb, receipt.Summary{})
+	assert.NotContains(t, sb.String(), "sandbox:")
+}
+
+// sandboxLog writes a two-open log whose second open recorded sandbox.
+func sandboxLog(t *testing.T, second string) string {
+	t.Helper()
+	log := `{"v":1,"id":"e1","seq":1,"ts":"2026-12-21T10:00:01Z","type":"session_started","parent_id":null,"sandbox":{"level":"required","backend":"bwrap"}}
+{"v":1,"id":"e2","seq":2,"ts":"2026-12-21T10:00:02Z","type":"session_resumed","parent_id":"e1"` + second + `}
+`
+	path := filepath.Join(t.TempDir(), "run.jsonl")
+	assert.NoErr(t, os.WriteFile(path, []byte(log), 0o600))
+	return path
+}
+
+func TestReceiptCmd_VerifySandbox(t *testing.T) {
+	env := receiptEnv(testutil.TempHome(t))
+	ok := sandboxLog(t, `,"sandbox":{"level":"required","backend":"landlock"}`)
+	out, _, code := runJas(t, env, "receipt", "verify", "--require-sandbox", ok)
+	assert.Eq(t, code, 0)
+	assert.Contains(t, out, "sandbox: bwrap (required); landlock (required)\n")
+	assert.NotContains(t, out, "note:")
+
+	bad := sandboxLog(t, `,"sandbox":{"level":"off","backend":"none"}`)
+	out, _, code = runJas(t, env, "receipt", "verify", bad)
+	assert.Eq(t, code, 0)
+	assert.Contains(t, out, "note: not every open had a sandbox backend")
+	assert.Contains(t, out, "\nok\n")
+
+	out, errOut, code := runJas(t, env, "receipt", "verify", "--require-sandbox", bad)
+	assert.Eq(t, code, 1)
+	assert.Contains(t, out, "FAILED: not sandboxed")
+	assert.Contains(t, errOut, "receipt verify failed: open 2 ran without a sandbox backend (none)")
+
+	out, errOut, code = runJas(t, env, "receipt", "verify", "--json", "--require-sandbox", sandboxLog(t, ""))
+	assert.Eq(t, code, 1)
+	v := receiptJSON(t, out)
+	assert.Eq(t, v["ok"].(bool), true)
+	assert.Eq(t, v["sandboxed"].(bool), false)
+	assert.Contains(t, errOut, "open 2 recorded no sandbox")
+
+	_, _, code = runJas(t, env, "receipt", "--require-sandbox", ok)
+	assert.Eq(t, code, 2)
+}

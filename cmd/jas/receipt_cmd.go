@@ -14,7 +14,7 @@ import (
 	"github.com/jasonli0226/jas-agent/receipt"
 )
 
-const receiptUsage = "usage: jas receipt [verify] [--json|--md] <session-id|latest|path>"
+const receiptUsage = "usage: jas receipt [--json|--md] <session-id|latest|path>\n       jas receipt verify [--json] [--require-sandbox] <session-id|latest|path>"
 
 func receiptCmd(args []string, stdout io.Writer) error {
 	verify := len(args) > 0 && args[0] == "verify"
@@ -25,7 +25,8 @@ func receiptCmd(args []string, stdout io.Writer) error {
 	fs.SetOutput(io.Discard)
 	asJSON := fs.Bool("json", false, "print one JSON object")
 	asMD := fs.Bool("md", false, "print a Markdown transcript")
-	if err := fs.Parse(args); err != nil || fs.NArg() != 1 || *asMD && (*asJSON || verify) {
+	requireSandbox := fs.Bool("require-sandbox", false, "fail verify unless every open ran under a sandbox backend")
+	if err := fs.Parse(args); err != nil || fs.NArg() != 1 || *asMD && (*asJSON || verify) || *requireSandbox && !verify {
 		return usageErr(receiptUsage)
 	}
 	home, err := settingsHome()
@@ -42,7 +43,7 @@ func receiptCmd(args []string, stdout io.Writer) error {
 	}
 	defer f.Close()
 	if verify {
-		return receiptVerify(f, path, *asJSON, stdout)
+		return receiptVerify(f, path, *asJSON, *requireSandbox, stdout)
 	}
 	s, err := receipt.Summarize(f)
 	var nv *receipt.NewerVersionError
@@ -77,7 +78,7 @@ func receiptMarkdown(f *os.File, path string, s receipt.Summary, stdout io.Write
 	return nil
 }
 
-func receiptVerify(r io.Reader, path string, asJSON bool, stdout io.Writer) error {
+func receiptVerify(r io.Reader, path string, asJSON, requireSandbox bool, stdout io.Writer) error {
 	v, err := receipt.Verify(r)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
@@ -88,9 +89,12 @@ func receiptVerify(r io.Reader, path string, asJSON bool, stdout io.Writer) erro
 			return err
 		}
 	} else {
-		printSanitized(stdout, func(w io.Writer) { printVerify(w, v) })
+		printSanitized(stdout, func(w io.Writer) { printVerify(w, v, requireSandbox) })
 	}
 	if v.OK {
+		if requireSandbox && !v.Sandboxed {
+			return &core.ExitError{Code: core.ExitFailure, Reason: core.SanitizeLine("receipt verify failed: " + unsandboxedReason(v.Sandbox))}
+		}
 		return nil
 	}
 	for _, p := range v.Problems {
@@ -163,6 +167,9 @@ func printSummary(w io.Writer, s receipt.Summary) {
 	if s.GitHead != "" {
 		fmt.Fprintf(w, "git: %s%s\n", s.GitHead, dirtyNote(s.GitDirty))
 	}
+	if st := receipt.SandboxText(s.Sandbox); st != "" {
+		fmt.Fprintf(w, "sandbox: %s\n", st)
+	}
 	if s.UnreadableLines > 0 {
 		fmt.Fprintf(w, "unreadable lines: %d\n", s.UnreadableLines)
 	}
@@ -201,16 +208,37 @@ func statusCounts(m map[string]int) string {
 	return out + ")"
 }
 
-func printVerify(w io.Writer, v receipt.VerifyResult) {
+func printVerify(w io.Writer, v receipt.VerifyResult, requireSandbox bool) {
 	fmt.Fprintf(w, "path: %s\nsha256: %s\nevents: %d (seq %d..%d)\nended: %t\n", v.Path, v.SHA256, v.Events, v.FirstSeq, v.LastSeq, v.Ended)
+	if st := receipt.SandboxText(v.Sandbox); st != "" {
+		fmt.Fprintf(w, "sandbox: %s\n", st)
+	}
+	if !v.Sandboxed {
+		fmt.Fprintln(w, "note: not every open had a sandbox backend; its shell commands could write the jas home, where the live log was")
+	}
 	for _, p := range v.Problems {
 		fmt.Fprintf(w, "line %d: %s: %s\n", p.Line, p.Kind, p.Detail)
 	}
-	if v.OK {
-		fmt.Fprintln(w, "ok")
-	} else {
+	switch {
+	case !v.OK:
 		fmt.Fprintln(w, "FAILED")
+	case requireSandbox && !v.Sandboxed:
+		fmt.Fprintln(w, "FAILED: not sandboxed")
+	default:
+		fmt.Fprintln(w, "ok")
 	}
+}
+
+func unsandboxedReason(opens []receipt.Sandbox) string {
+	for i, s := range opens {
+		switch {
+		case s.Backend == "":
+			return fmt.Sprintf("open %d recorded no sandbox", i+1)
+		case !s.Protected():
+			return fmt.Sprintf("open %d ran without a sandbox backend (%s)", i+1, s.Backend)
+		}
+	}
+	return "the log has no session_started or session_resumed"
 }
 
 func dirtyNote(dirty *bool) string {

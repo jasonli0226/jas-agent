@@ -136,6 +136,9 @@ func writeSummary(w *strings.Builder, s Summary, redact func(string) string) {
 		}
 		meta = append(meta, g)
 	}
+	if st := SandboxText(s.Sandbox); st != "" {
+		meta = append(meta, "sandbox: "+inline(st, redact))
+	}
 	if len(meta) > 0 {
 		fmt.Fprintf(w, "- %s\n", strings.Join(meta, "; "))
 	}
