@@ -492,10 +492,13 @@ absent when no check ran, including when `guard_model` is set but the
 session read nothing the guard scores. With no human to ask, every verdict
 but `clean` was a denial; otherwise a person may have let it through. The
 exit code does not reflect any of this, so a CI job that must not accept
-a degraded guard checks for it:
+a degraded guard checks for it. This prints the counts and fails when any
+check was `unavailable`:
 
 ```sh
-jas receipt --json "$log" | jq -e '(.guards.unavailable // 0) == 0'
+jas receipt --json "$log" | jq -er '
+  (.guards.unavailable // 0) as $n | "guards: \(.guards // "no check ran")" |
+  if $n > 0 then "\(.)\n" | halt_error(1) else . end'
 ```
 
 `tool_time` is `{tool: {calls, ms}}`: each call's time from its
