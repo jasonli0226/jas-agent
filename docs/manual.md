@@ -448,7 +448,8 @@ session is still open), never a pass. `--json` fields: `session_id`, `path`,
 `completion_tokens`, `cached_tokens`, `cache_write_tokens`,
 `reasoning_tokens`, `started_at`, `ended_at`, `duration_ms`, `tool_calls`
 (calls that started), `tool_results` (counts by status), `approvals`
-(`granted`, `denied`, `unavailable`), `protect_denied`, `checks` (`round`,
+(`granted`, `denied`, `unavailable`), `protect_denied`, `guards` (below;
+only when a guard check ran), `checks` (`round`,
 `cmd`, `exit_code`, `timed_out`), `output_checks` (`round`, `valid`,
 `errors`: the count; only when `--output-schema` ran), `structured_output`
 (the answer as JSON, only when the last output check passed; the text form
@@ -465,6 +466,21 @@ empty for an open that recorded none (older logs, `jas bootstrap`). The
 text form prints each distinct one once: `sandbox: bwrap (required); none
 (off)`, with `unknown` for an open that recorded none. `--md` adds it to the
 `jas:` / `git:` line.
+
+`guards` is `{clean, unsure, flagged, unavailable}`: how many
+`guard_checked` events had each class, over fetched pages, search results and
+[guard actions](#guard-actions), from the primary or the fallback guard. An
+event with a missing or unknown class counts as `unavailable`. The text form
+prints `guards: clean 3, unsure 0, flagged 1, unavailable 0`. The field is
+absent when no check ran, including when `guard_model` is set but the
+session read nothing the guard scores. With no human to ask, every verdict
+but `clean` was a denial; otherwise a person may have let it through. The
+exit code does not reflect any of this, so a CI job that must not accept
+a degraded guard checks for it:
+
+```sh
+jas receipt --json "$log" | jq -e '(.guards.unavailable // 0) == 0'
+```
 
 `tool_time` is `{tool: {calls, ms}}`: each call's time from its
 `tool_started` to its `tool_result`, summed per tool, for finding where a
@@ -1737,6 +1753,7 @@ fallback, and its token usage and cost; the following `approval` carries
 `source` (`human` or `guard`) and `reason` ([Event log](#event-log)).
 `session_started` records `guard_model` when a guard is active. Guard calls do
 not count toward `--max-tokens`; read their cost in `guard_checked`.
+[`jas receipt`](#jas-receipt) counts the verdicts by class (`guards`).
 
 ### Guard actions
 

@@ -151,6 +151,9 @@ func printSummary(w io.Writer, s receipt.Summary) {
 	}
 	fmt.Fprintf(w, "approvals: granted %d, denied %d, unavailable %d; protect denied: %d\n",
 		s.Approvals.Granted, s.Approvals.Denied, s.Approvals.Unavailable, s.ProtectDenied)
+	if g := s.Guards; g != nil {
+		fmt.Fprintf(w, "guards: clean %d, unsure %d, flagged %d, unavailable %d\n", g.Clean, g.Unsure, g.Flagged, g.Unavailable)
+	}
 	for _, c := range s.Checks {
 		fmt.Fprintf(w, "check round %d: %s → exit %d\n", c.Round, c.Cmd, c.ExitCode)
 	}
