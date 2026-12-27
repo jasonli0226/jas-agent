@@ -5,6 +5,7 @@ package tasks
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -83,6 +84,20 @@ func waitIdle(t *testing.T, m *Manager, within time.Duration) {
 			t.Fatalf("%d tasks still running after %s", m.Running(), within)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+	// A task stops counting as running before its task_finished is logged.
+	m.mu.Lock()
+	jobs := slices.Collect(maps.Values(m.jobs))
+	m.mu.Unlock()
+	for _, j := range jobs {
+		if j.done == nil { // replayed from an earlier session
+			continue
+		}
+		select {
+		case <-j.done:
+		case <-time.After(time.Until(deadline)):
+			t.Fatalf("task %d not logged as finished after %s", j.ID, within)
+		}
 	}
 }
 
