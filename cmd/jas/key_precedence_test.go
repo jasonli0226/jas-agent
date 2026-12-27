@@ -2,9 +2,6 @@ package main
 
 import (
 	"net/http"
-	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,19 +12,12 @@ import (
 	"github.com/jasonli0226/jas-agent/providers/fake"
 )
 
-// authSpy proxies to a fake backend and records the Authorization header.
-func authSpy(t *testing.T) (string, *string) {
+// authSpy starts a fake provider and records the headers of its last request.
+func authSpy(t *testing.T) (string, *http.Header) {
 	t.Helper()
-	backend, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "ok"}})
-	target, _ := url.Parse(backend)
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	var got string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got = r.Header.Get("Authorization")
-		proxy.ServeHTTP(w, r)
-	}))
-	t.Cleanup(srv.Close)
-	return srv.URL, &got
+	var got http.Header
+	url, _ := testutil.FakeOpenAIObserved(t, []fake.Turn{{Text: "ok"}}, func(h http.Header) { got = h.Clone() })
+	return url, &got
 }
 
 func TestCLI_StoredKeyBeatsJasAPIKey(t *testing.T) {
@@ -39,7 +29,7 @@ func TestCLI_StoredKeyBeatsJasAPIKey(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
-	assert.Eq(t, *got, "Bearer stored-secret")
+	assert.Eq(t, got.Get("Authorization"), "Bearer stored-secret")
 }
 
 func TestSessionRedactor_CoversEveryUsableKey(t *testing.T) {

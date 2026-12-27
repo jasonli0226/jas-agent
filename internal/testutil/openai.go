@@ -22,6 +22,15 @@ const toolArgFragments = 3
 // bodies received so far.
 func FakeOpenAI(t *testing.T, turns []fake.Turn) (string, func() [][]byte) {
 	t.Helper()
+	return FakeOpenAIObserved(t, turns, func(http.Header) {})
+}
+
+// FakeOpenAIObserved is FakeOpenAI that also passes each request's headers to
+// observe before answering. Use it rather than an httputil.ReverseProxy in
+// front of the fake: a server closes the request body once its response starts,
+// and a proxy still reading that body for EOF then drops the response midway.
+func FakeOpenAIObserved(t *testing.T, turns []fake.Turn, observe func(http.Header)) (string, func() [][]byte) {
+	t.Helper()
 	var (
 		mu     sync.Mutex
 		bodies [][]byte
@@ -30,6 +39,7 @@ func FakeOpenAI(t *testing.T, turns []fake.Turn) (string, func() [][]byte) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		mu.Lock()
+		observe(r.Header)
 		bodies = append(bodies, body)
 		i := next
 		next++

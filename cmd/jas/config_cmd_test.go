@@ -2,10 +2,6 @@ package main
 
 import (
 	"fmt"
-	"net/http"
-	"net/http/httptest"
-	"net/http/httputil"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -234,23 +230,16 @@ func TestConfig_ListShowsProviderAPI(t *testing.T) {
 }
 
 func TestCLI_KeylessCustomRunSendsNoAuthorization(t *testing.T) {
-	backend, _ := testutil.FakeOpenAI(t, []fake.Turn{{Text: "keyless ok"}})
-	target, _ := url.Parse(backend)
-	var sawAuth bool
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := r.Header["Authorization"]; ok {
-			sawAuth = true
-		}
-		proxy.ServeHTTP(w, r)
-	}))
-	defer srv.Close()
-	out, errOut, code := runJas(t, []string{"JAS_MODEL=m", "JAS_BASE_URL=" + srv.URL}, "run", "task")
+	srvURL, got := authSpy(t)
+	out, errOut, code := runJas(t, []string{"JAS_MODEL=m", "JAS_BASE_URL=" + srvURL}, "run", "task")
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, errOut)
 	}
-	assert.Contains(t, out, "keyless ok")
-	if sawAuth {
+	assert.Contains(t, out, "ok")
+	if *got == nil {
+		t.Fatal("the provider received no request")
+	}
+	if _, sent := (*got)["Authorization"]; sent {
 		t.Fatal("Authorization header sent without a key")
 	}
 }
