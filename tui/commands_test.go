@@ -495,7 +495,7 @@ func TestChat_StaleSessionIsClosed(t *testing.T) {
 func TestChat_ApprovalSetsPickerAside(t *testing.T) {
 	release := make(chan struct{})
 	b := newTestBackend(t, shellTurn("echo hi"), fake.Turn{Text: "ok"},
-		fake.Turn{Calls: []fake.Call{{Name: "shell", Args: string(shellArgs("make"))}}, OnEmit: func() { <-release }},
+		fake.Turn{Calls: []fake.Call{{Name: "shell", Args: string(shellArgs("echo bye"))}}, OnEmit: func() { <-release }},
 		fake.Turn{Text: "done"})
 	c := newTestChatOpts(t, b, Options{Level: core.ShellOnly})
 	c.grantShell()
@@ -505,7 +505,7 @@ func TestChat_ApprovalSetsPickerAside(t *testing.T) {
 	close(release)
 	c.pumpUntilApproval()
 	assert.Eq(t, c.m.picker == nil, true)
-	assert.Contains(t, c.view(), "approve shell: make?")
+	assert.Contains(t, c.view(), "approve shell: echo bye?")
 	c.submit("y")
 	var status string
 	c.pumpUntil(func(msg tea.Msg) bool {
