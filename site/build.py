@@ -400,8 +400,10 @@ class _PageInspector(HTMLParser):
             self.ids.add(attr_map["id"])
         if tag == "a" and attr_map.get("href"):
             self.links.append(attr_map["href"])
-        if tag in ("img", "script") and attr_map.get("src"):
+        if tag in ("img", "script", "video") and attr_map.get("src"):
             self.srcs.append(attr_map["src"])
+        if tag == "video" and attr_map.get("poster"):
+            self.srcs.append(attr_map["poster"])
         if tag == "link" and attr_map.get("rel") == "stylesheet" and attr_map.get("href"):
             self.srcs.append(attr_map["href"])
 

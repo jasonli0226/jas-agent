@@ -107,6 +107,17 @@ class FullSiteBuildTest(unittest.TestCase):
             robots = (out_dir / "robots.txt").read_text(encoding="utf-8")
             self.assertIn("Sitemap: https://jasonli0226.github.io/jas-agent/sitemap.xml", robots)
 
+    def test_check_site_reports_missing_video_and_poster(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = pathlib.Path(tmp)
+            (out_dir / "index.html").write_text(
+                '<video src="/jas-agent/assets/a.mp4" poster="/jas-agent/assets/a.png"></video>',
+                encoding="utf-8",
+            )
+            errors = build.check_site(out_dir, "/jas-agent")
+            self.assertIn("index.html: broken asset /jas-agent/assets/a.mp4", errors)
+            self.assertIn("index.html: broken asset /jas-agent/assets/a.png", errors)
+
 
 if __name__ == "__main__":
     unittest.main()

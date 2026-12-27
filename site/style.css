@@ -435,6 +435,25 @@ pre {
   box-shadow: var(--shadow);
 }
 
+.film-figure {
+  margin: 24px 0 0;
+}
+
+.film-figure video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  background: #0d1117;
+  box-shadow: var(--shadow);
+}
+
+.film-figure figcaption {
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-size: 13.5px;
+}
+
 .arch-figure img {
   display: block;
   width: 100%;
