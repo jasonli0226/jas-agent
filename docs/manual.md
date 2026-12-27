@@ -1448,6 +1448,31 @@ a parent profile's shared skills, a scenario project tool with
 profile's own skill folders gets a skill grant. Prompts for calls with no
 grant show `[y/N]`; `always` typed there allows the call once.
 
+### Redaction
+
+Tool output, the event log, `--json`, the terminal and anything sent to the
+model pass through redaction, which replaces a secret with
+`[REDACTED:<kind>]` so a reader can tell a value was removed. It works in two
+ways:
+
+- **Exact values**, replaced wherever they appear (`[REDACTED:exact]`): every
+  API key jas resolved; the value of any environment variable whose name has
+  a `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `CREDENTIAL`, `APIKEY` or `KEY`
+  part, or contains `API_KEY` or `PRIVATE_KEY` (`GITHUB_TOKEN`,
+  `AWS_SECRET_ACCESS_KEY`; not `TOKENS_PER_MINUTE`), when the value is at
+  least 8 bytes and looks random; the value of every variable named in
+  [`redact_env`](#settings) when it is at least 4 bytes; and, for any
+  variable holding a URL with a password (`DATABASE_URL`, `HTTPS_PROXY`), the
+  URL and its password.
+- **Patterns**: private keys, JWTs, OpenAI-style and GitHub tokens, AWS key
+  ids, bearer tokens, the password in `scheme://user:password@host` (only the
+  password: `postgres://app:[REDACTED:url_password]@db/x`), and long random
+  values assigned to secret-named keys.
+
+A variable with a neutral name and a non-URL value (`SENTRY_DSN`,
+`STRIPE_LIVE`) is only caught when listed in `redact_env`. Pattern redaction
+can miss a secret; exact values cannot, once jas knows them.
+
 ### Shell sandbox
 
 By default **the `shell` tool is not sandboxed**: path confinement and the
