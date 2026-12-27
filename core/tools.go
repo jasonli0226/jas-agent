@@ -207,6 +207,10 @@ const (
 	AutoGranted Decision = "auto"
 	Denied      Decision = "denied"
 	Unavailable Decision = "unavailable" // approval needed but no way to ask
+	// Refused denies the rerun of a cut-off command that nobody can be asked
+	// about, without stopping the run as Unavailable does. It is logged as
+	// denied.
+	Refused Decision = "refused"
 )
 
 // Gate decides whether a mutating call may run.

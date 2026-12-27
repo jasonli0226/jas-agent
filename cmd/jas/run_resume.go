@@ -12,7 +12,7 @@ import (
 	"github.com/jasonli0226/jas-agent/receipt"
 )
 
-const resumeNudge = "Continue the task from where it stopped. If a tool call shows as interrupted, inspect the current state before retrying it."
+const resumeNudge = "Continue the task from where it stopped. If a tool call shows as interrupted or cancelled, inspect the current state before retrying it."
 
 // runKind marks a jas run log on session_started; only such logs resume
 // headlessly, since a chat log can hold ! output and task results that

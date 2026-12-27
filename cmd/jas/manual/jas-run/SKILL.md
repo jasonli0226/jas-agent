@@ -173,6 +173,11 @@ The exit code is the contract:
   open in another jas, a different project root, or a changed profile or
   scenario hash; pass `--allow-drift` to accept the change, which
   `session_resumed.drift` records. `--name` cannot be combined with it.
+  A `shell` command that was cut off (crash, signal, `--timeout`) is denied
+  if the model tries the same command again at `--approve never` (exit 5 at
+  `shell` or `mutating`), logged as `approval` with
+  `reason: "rerun_interrupted"`. Pass `--allow-rerun` when the job's commands
+  are safe to repeat, such as tests; leave it out for deploys or migrations.
 - `session_started.sandbox` records the shell sandbox the run had:
   `level`, `backend` (`none` when off or none fits), `hides`, `writable`
   and a `note` on why a stronger backend was not used.

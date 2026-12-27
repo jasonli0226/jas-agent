@@ -73,6 +73,14 @@ type Executor struct {
 	// means never.
 	Done func() bool
 
+	// AllowRerun leaves the rerun of a cut-off command to the approve level
+	// instead of always asking; each one is still logged.
+	AllowRerun bool
+
+	// cutOff is what ResumeSession found cut off in the log. Only
+	// runMutating touches it afterwards, one call at a time.
+	cutOff []CutOffCall
+
 	// taint is the session's untrusted-content state; its zero value is ready.
 	taint taintState
 
@@ -341,6 +349,10 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 			}
 		}
 	}
+	cut, rerun := r.cutOffBy(s)
+	if rerun && !r.e.AllowRerun {
+		t = AskRerun(t)
+	}
 	d, err := gate.Allow(ctx, t, s.call.Input, r.preview(ctx, s))
 	if err != nil {
 		if ctx.Err() != nil {
@@ -352,15 +364,33 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		r.emitResult(s)
 		return
 	}
-	if d != AutoGranted { // only a decision someone made is an approval event
+	if rerun && d == AutoGranted && !r.e.AllowRerun {
+		d = Refused // a gate that never asks must not let it through
+	}
+	switch {
+	case rerun && d == Refused:
+		r.logRerun(s, cut, Denied, SourcePolicy)
+	case rerun && (d == Granted || d == Denied):
+		r.logRerun(s, cut, d, SourceHuman)
+	case rerun && d == Unavailable:
+		r.logRerun(s, cut, d, "")
+	case d != AutoGranted: // only a decision someone made is an approval event
 		r.noteLogErr(r.e.Log.Append(EvApproval, map[string]any{
 			"call_id": s.call.ToolUseID, "tool": s.call.Name, "decision": string(d),
 		}))
 	}
 	switch d {
 	case Granted, AutoGranted:
+	case Refused:
+		s.settle(Result{Output: rerunDeniedOutput, IsError: true}, statusDenied)
+		r.emitResult(s)
+		return
 	case Denied:
-		s.settle(Result{Output: "denied: the user did not approve this call", IsError: true}, statusDenied)
+		msg := "denied: the user did not approve this call"
+		if rerun {
+			msg = rerunRefusedOutput
+		}
+		s.settle(Result{Output: msg, IsError: true}, statusDenied)
 		r.emitResult(s)
 		return
 	default: // Unavailable or anything unrecognised: stop the turn
@@ -374,11 +404,17 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		r.emitResult(s)
 		return
 	}
+	if rerun && d == AutoGranted {
+		r.logRerun(s, cut, Granted, SourceFlag)
+	}
 	// Durable intent record before any side effect (design §3).
 	if err := r.emitStarted(s, true, true); err != nil {
 		s.settle(Result{Output: "event log write failed, call not run: " + err.Error(), IsError: true}, statusError)
 		r.emitResult(s)
 		return
+	}
+	if rerun {
+		r.rerunStarted(cut)
 	}
 	pre, snapped, err := r.snapshot(s)
 	if err != nil {
@@ -428,7 +464,7 @@ func (r *run) execute(ctx context.Context, s *slot) bool {
 	}()
 	switch {
 	case err != nil && ctx.Err() != nil:
-		s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+		s.settle(Result{Output: cancelledAfterStart(s.call.Name), IsError: true}, statusCancelled)
 	case err != nil:
 		s.settle(Result{Output: err.Error(), IsError: true}, statusError)
 	case res.IsError && res.Denied:

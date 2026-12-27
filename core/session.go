@@ -137,6 +137,9 @@ func ResumeSession(c SessionConfig, st ReplayState) (*Session, error) {
 	if st.Tainted && c.Exec != nil {
 		c.Exec.restoreTaint(st.TaintHeads)
 	}
+	if c.Exec != nil {
+		c.Exec.cutOff = slices.Clone(st.CutOff)
+	}
 	if err := s.open(EvSessionResumed); err != nil {
 		return nil, err
 	}

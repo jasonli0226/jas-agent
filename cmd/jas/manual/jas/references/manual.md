@@ -81,6 +81,7 @@ name exits 2 before the session opens.
 | `--name T` | title for the session (not with `--resume`) |
 | `--resume REF` | continue a saved `jas run` session instead of starting one: REF is its session id, `latest`, or the path of its `events.jsonl`. The task is optional; without one jas sends a fixed "continue the task" message. See [Resuming a run](#resuming-a-run) |
 | `--allow-drift` | with `--resume`, continue although the profile or scenario hash differs from the one the session recorded; `session_resumed` records the change as `drift` |
+| `--allow-rerun` | with `--resume`, let a `shell` command that was cut off earlier run again under the normal `--approve` level; without it such a rerun asks, or is denied when no one can answer. See [Resuming a run](#resuming-a-run) |
 | `--trust-project` | load project context without asking (no TTY: untrusted unless given) |
 | `--max-tokens N` | stop with exit 7 before a request that would cross N total tokens (cached prompt tokens count as 0.1 each, cache writes as 1.25) |
 | `--timeout D` | stop with exit 7 after wall-clock duration D (e.g. `30m`) |
@@ -169,11 +170,26 @@ with an answer and needs a follow-up. It reopens the same
 `~/.jas/sessions/<id>/events.jsonl`, appends `session_resumed`, replays the
 conversation, and sends the task argument, or without one:
 "Continue the task from where it stopped. If a tool call shows as
-interrupted, inspect the current state before retrying it."
+interrupted or cancelled, inspect the current state before retrying it."
 
 - **At most once.** A tool call with `tool_started` but no result is not run
   again: it gets an `interrupted` result, and a call that never started gets
   `not_run`, logged after `session_resumed`. The model decides what to redo.
+- **A cut-off command asks before it runs again.** When a `shell` command
+  started and jas stopped before it finished (a crash, Ctrl+C, a killed job,
+  `--timeout`), the same command after a resume needs a decision, whatever
+  the approval level or grants. A terminal shows a y/N prompt. Without one,
+  `--approve never` denies the call and the run continues, and `shell` or
+  `mutating` exits 5. An approval covers one run of the command; after that
+  the level decides again. A command that never ran again stays protected on
+  every later resume.
+  `--allow-rerun` skips this check for jobs whose commands are safe to repeat,
+  such as a test suite that hit `--timeout`; it does not change `--approve`.
+  Matching is on the exact command text, with secrets redacted, so this guards
+  against an accidental rerun and is not a security boundary: a changed
+  command is a new command. `write`, `edit`, `project` and researchers'
+  commands are not covered, nor are background tasks stopped when the chat
+  closed.
 - **Same flags, fresh limits.** Settings, `--json`, `--max-turns`,
   `--max-tokens`, `--timeout`, `--compact`, `--wrap-up`, `--read-only`,
   `--no-check`, `--output-schema` and `-o` apply to the continuation alone,
@@ -1361,6 +1377,11 @@ does not rate the call clean.
 A denied call returns `status: denied` to the model and the run continues.
 With no terminal, a gated call cannot be answered: jas logs
 `approval: unavailable` and exits 5.
+
+A `shell` or `task_shell` command that was cut off before the session was
+resumed (`--resume`, `--continue`, `/resume`) prompts once before it runs
+again, at every level and whatever grants you hold, with no `always`. With no
+terminal it is denied at `never` ([Resuming a run](#resuming-a-run)).
 
 A `write` or `edit` into the active profile's `skills/` folder always
 prompts, at every level and whatever other grants you hold: every later
@@ -2599,7 +2620,7 @@ one bumps `v`.
 | `assistant_message` | text, content (may carry `thinking` blocks from an `anthropic-messages` model), final, finish_reason |
 | `usage` | prompt_tokens, completion_tokens, cached_tokens; cache_write_tokens (part of prompt_tokens) and reasoning_tokens (hidden thinking, part of completion_tokens) only when the provider reports them |
 | `tool_started` | tool, call_id, args, mutating |
-| `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); `stage: "result"` when it answers a fetched page or search result rather than a call, `stage: "action"` when it answers a [guard actions](#guard-actions) check (source, reason; also written for an automatic denial); otherwise only when someone was asked, not for calls the approve level or a standing grant lets through |
+| `approval` | call_id, tool, decision (`granted` \| `denied` \| `unavailable`); `stage: "result"` when it answers a fetched page or search result rather than a call, `stage: "action"` when it answers a [guard actions](#guard-actions) check (source, reason; also written for an automatic denial); `reason: "rerun_interrupted"` with `interrupted_call_id` and `source` (`human` \| `policy` \| `flag`) when the call repeats a command that was cut off before a resume; otherwise only when someone was asked, not for calls the approve level or a standing grant lets through |
 | `guard_checked` | a guard classified a fetched page or search result, or (`stage: "action"`) a proposed action, written before its `approval`: call_id, tool, stage (`result` \| `action`), class (`clean` \| `unsure` \| `flagged` \| `unavailable`), reason, scores, guard_model, source (`guard` \| `guard_fallback`), usage (input_tokens, cost); truncated, error when set. A result-stage `approval` may add source (`human` \| `guard`) and reason (`human_granted`, `human_denied`, `no_reviewer`) |
 | `tool_result` | call_id, tool, status (`ok` \| `error` \| `denied` \| `cancelled` \| `interrupted` \| `not_run`), output; optional diff, unchanged (a repeated `read` answered with a note) |
 | `loop_note` | kind (`repeat` \| `denied` \| `poll` \| `reread`), count, text: the note added to a tool-results message when the agent makes the same failing call with the same error 3 times, gets 3 denials in a row, only polls background tasks 3 times in a row, or re-reads 10 results that elision dropped; see [Loop stop](#loop-stop) |

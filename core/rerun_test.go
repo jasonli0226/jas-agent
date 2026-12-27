@@ -1,0 +1,268 @@
+package core_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/jasonli0226/jas-agent/core"
+	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
+	"github.com/jasonli0226/jas-agent/providers"
+)
+
+func cmdArgs(cmd string) map[string]any { return map[string]any{"command": cmd} }
+
+func useEv(id, tool, cmd string) [2]any {
+	return [2]any{core.EvAssistantMessage, map[string]any{"text": "", "final": false, "content": []map[string]any{
+		{"type": "tool_use", "tool_use_id": id, "name": tool, "input": cmdArgs(cmd)}}}}
+}
+
+func startEv(id, tool, cmd string) [2]any {
+	return [2]any{core.EvToolStarted, map[string]any{"call_id": id, "tool": tool, "args": cmdArgs(cmd), "mutating": true}}
+}
+
+func resultEv(id, tool, status, out string) [2]any {
+	return [2]any{core.EvToolResult, map[string]any{"call_id": id, "tool": tool, "status": status, "output": out}}
+}
+
+func cutIDs(st core.ReplayState) string {
+	var ids []string
+	for _, c := range st.CutOff {
+		ids = append(ids, c.ID+"="+c.Command)
+	}
+	return strings.Join(ids, ",")
+}
+
+func TestReplay_CutOff(t *testing.T) {
+	resumed := [2]any{core.EvSessionResumed, map[string]any{"model": "m", "kind": "run"}}
+	for _, tc := range []struct {
+		name string
+		evs  [][2]any
+		want string
+	}{
+		{"started, no result", [][2]any{useEv("a", "shell", "x"), startEv("a", "shell", "x")}, "a=x"},
+		{"interrupted, logged by an earlier resume", [][2]any{useEv("a", "shell", "x"), startEv("a", "shell", "x"), resumed, resultEv("a", "shell", "interrupted", "i")}, "a=x"},
+		{"started then cancelled", [][2]any{useEv("a", "shell", "x"), startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "cancelled")}, "a=x"},
+		{"cancelled before it started", [][2]any{useEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "cancelled")}, ""},
+		{"never started", [][2]any{useEv("a", "shell", "x")}, ""},
+		{"finished", [][2]any{useEv("a", "shell", "x"), startEv("a", "shell", "x"), resultEv("a", "shell", "ok", "")}, ""},
+		{"rerun finished", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("b", "shell", "x"), resultEv("b", "shell", "ok", "")}, ""},
+		{"rerun in the background", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("b", "task_shell", "x"), resultEv("b", "task_shell", "ok", "")}, ""},
+		{"rerun cut off too", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("b", "shell", "x")}, "b=x"},
+		{"rerun denied", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), resultEv("b", "shell", "denied", "d")}, "a=x"},
+		{"call id reused", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"), startEv("a", "shell", "y"), resultEv("a", "shell", "ok", "")}, "a=x"},
+		{"write is not tracked", [][2]any{startEv("a", "write", "x")}, ""},
+		{"survives compaction", [][2]any{startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "c"),
+			{core.EvUserMessage, userMsg("more", nil)}, {core.EvCompaction, map[string]any{"summary": "s", "first_kept_id": "e000004"}}}, "a=x"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := replayEvents(t, "run", tc.evs...)
+			assert.Eq(t, len(st.Notices), 0)
+			assert.Eq(t, cutIDs(st), tc.want)
+		})
+	}
+}
+
+func TestReplay_OldCancelledCommandSaysItMayHaveRun(t *testing.T) {
+	last := func(evs ...[2]any) string {
+		st := replayEvents(t, "run", evs...)
+		return st.Messages[len(st.Messages)-1].Content[0].Text
+	}
+	assert.Contains(t, last(useEv("a", "shell", "x"), startEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "cancelled")), "may have partly run")
+	assert.Eq(t, last(useEv("a", "shell", "x"), resultEv("a", "shell", "cancelled", "cancelled")), "cancelled")
+	assert.Eq(t, last(useEv("a", "write", "x"), startEv("a", "write", "x"), resultEv("a", "write", "cancelled", "cancelled")), "cancelled")
+}
+
+// countTool is a shell stand-in that counts its runs.
+type countTool struct {
+	name string
+	runs int
+	call func(context.Context) error
+}
+
+func (c *countTool) Name() string            { return c.name }
+func (c *countTool) Description() string     { return "" }
+func (c *countTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (c *countTool) Kind() core.Kind         { return core.Mutating }
+func (c *countTool) Call(ctx context.Context, _ core.ExecPolicy, _ json.RawMessage) (core.Result, error) {
+	c.runs++
+	if c.call != nil {
+		return core.Result{}, c.call(ctx)
+	}
+	return core.Result{Output: "ran"}, nil
+}
+
+type rerunRig struct {
+	exec  *core.Executor
+	shell *countTool
+	path  string
+	log   core.EventLog
+	out   strings.Builder
+	t     *testing.T
+}
+
+// newRerunRig resumes a session whose shell call "old" ran cmd and was cut off.
+func newRerunRig(t *testing.T, cmd string, level core.Level, answers string, redact func(string) string) *rerunRig {
+	t.Helper()
+	r := newRig(t, nil)
+	log, err := core.OpenEventLog(r.logPath+".rerun", nil, redact)
+	assert.NoErr(t, err)
+	for _, e := range [][2]any{
+		{core.EvSessionStarted, map[string]any{"model": "m", "root": r.root}},
+		useEv("old", "shell", cmd), startEv("old", "shell", cmd),
+	} {
+		assert.NoErr(t, log.Append(e[0].(string), e[1]))
+	}
+	st, err := core.Replay(r.logPath + ".rerun")
+	assert.NoErr(t, err)
+	rr := &rerunRig{t: t, shell: &countTool{name: "shell"}, path: r.logPath + ".rerun", log: log}
+	rr.exec = &core.Executor{
+		Reg: core.NewRegistry(rr.shell, &countTool{name: "task_shell"}), Log: log, Redact: redact,
+		Gate: &core.Approver{Level: level, In: strings.NewReader(answers), Out: &rr.out, Interactive: answers != ""},
+	}
+	c := r.sessionConfig()
+	c.Log, c.Exec = log, rr.exec
+	_, err = core.ResumeSession(c, st)
+	assert.NoErr(t, err)
+	return rr
+}
+
+func (r *rerunRig) call(id, tool, cmd string) (providers.ContentBlock, error) {
+	raw, _ := json.Marshal(map[string]any{"command": cmd, "timeout_seconds": 7})
+	out, err := r.exec.Run(context.Background(), []providers.ContentBlock{
+		{Type: providers.BlockToolUse, ToolUseID: id, Name: tool, Input: raw}})
+	return out[0], err
+}
+
+func (r *rerunRig) approvals() []map[string]any {
+	r.t.Helper()
+	var out []map[string]any
+	for _, e := range testutil.ReadEvents(r.t, r.path) {
+		if e["type"] == core.EvApproval {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (r *rerunRig) assertApproval(i int, callID, decision, source string) {
+	r.t.Helper()
+	a := r.approvals()[i]
+	assert.Eq(r.t, a["call_id"], any(callID))
+	assert.Eq(r.t, a["decision"], any(decision))
+	assert.Eq(r.t, a["reason"], any("rerun_interrupted"))
+	assert.Eq(r.t, a["interrupted_call_id"], any("old"))
+	if source == "" {
+		assert.Eq(r.t, a["source"], nil)
+		return
+	}
+	assert.Eq(r.t, a["source"], any(source))
+}
+
+func TestRerun_UnattendedNeverIsDeniedAndRunContinues(t *testing.T) {
+	r := newRerunRig(t, "./migrate.sh", core.Never, "", nil)
+	for _, tool := range []string{"shell", "task_shell"} {
+		res, err := r.call("new", tool, "./migrate.sh")
+		assert.NoErr(t, err)
+		assert.Contains(t, res.Text, "may still be running")
+		if strings.Contains(res.Text, "user") {
+			t.Fatalf("denial blames the user: %s", res.Text)
+		}
+	}
+	assert.Eq(t, r.shell.runs, 0)
+	r.assertApproval(0, "new", "denied", "policy")
+
+	res, err := r.call("other", "shell", "./migrate.sh --status")
+	assert.NoErr(t, err)
+	assert.Eq(t, res.Text, "ran")
+	assert.Eq(t, len(r.approvals()), 2)
+
+	// The denied rerun never started, so the next resume still protects it.
+	st, err := core.Replay(r.path)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(st.Interrupted), 0)
+	assert.Eq(t, cutIDs(st), "old=./migrate.sh")
+}
+
+func TestRerun_UnattendedGatedLevelStops(t *testing.T) {
+	r := newRerunRig(t, "./migrate.sh", core.ShellOnly, "", nil)
+	_, err := r.call("new", "shell", "./migrate.sh")
+	assert.Eq(t, exitCode(t, err), core.ExitApprovalNeeded)
+	r.assertApproval(0, "new", "unavailable", "")
+}
+
+func TestRerun_PromptApprovalCoversOneRun(t *testing.T) {
+	r := newRerunRig(t, "./migrate.sh", core.Never, "n\ny\n", nil)
+	res, err := r.call("n1", "shell", "./migrate.sh")
+	assert.NoErr(t, err)
+	assert.Contains(t, res.Text, "did not approve")
+	assert.Contains(t, res.Text, "Inspect the current state")
+	assert.Contains(t, r.out.String(), "approve shell: ./migrate.sh (")
+	assert.Contains(t, r.out.String(), "may still be running")
+	r.assertApproval(0, "n1", "denied", "human")
+
+	_, err = r.call("n2", "shell", "./migrate.sh")
+	assert.NoErr(t, err)
+	assert.Eq(t, r.shell.runs, 1)
+	r.assertApproval(1, "n2", "granted", "human")
+
+	// Its outcome is known now: the level (never) decides again.
+	_, err = r.call("n3", "shell", "./migrate.sh")
+	assert.NoErr(t, err)
+	assert.Eq(t, r.shell.runs, 2)
+	assert.Eq(t, len(r.approvals()), 2)
+}
+
+func TestRerun_NoGateFailsClosed(t *testing.T) {
+	r := newRerunRig(t, "x", core.Never, "", nil)
+	r.exec.Gate = nil
+	_, err := r.call("new", "shell", "x")
+	assert.NoErr(t, err)
+	assert.Eq(t, r.shell.runs, 0)
+}
+
+func TestRerun_MatchesThroughRedaction(t *testing.T) {
+	redact := (&core.Redactor{Exact: []string{"s3cret-one", "s3cret-two"}}).Redact
+	r := newRerunRig(t, "TOK=s3cret-one ./pay.sh", core.Never, "", redact)
+	for _, cmd := range []string{"TOK=s3cret-one ./pay.sh", "TOK=s3cret-two ./pay.sh", "TOK=[REDACTED:exact] ./pay.sh"} {
+		_, err := r.call("new", "shell", cmd)
+		assert.NoErr(t, err)
+	}
+	assert.Eq(t, r.shell.runs, 0)
+	for _, e := range testutil.ReadEvents(t, r.path) {
+		raw, _ := json.Marshal(e)
+		if strings.Contains(string(raw), "s3cret") {
+			t.Fatalf("secret in the log: %s", raw)
+		}
+	}
+}
+
+func TestRerun_AllowRerunKeepsTheLevel(t *testing.T) {
+	r := newRerunRig(t, "x", core.Never, "", nil)
+	r.exec.AllowRerun = true
+	_, err := r.call("new", "shell", "x")
+	assert.NoErr(t, err)
+	assert.Eq(t, r.shell.runs, 1)
+	r.assertApproval(0, "new", "granted", "flag")
+
+	r = newRerunRig(t, "x", core.ShellOnly, "", nil)
+	r.exec.AllowRerun = true
+	_, err = r.call("new", "shell", "x")
+	assert.Eq(t, exitCode(t, err), core.ExitApprovalNeeded)
+	assert.Eq(t, r.shell.runs, 0)
+}
+
+func TestExec_CancelledCommandSaysItMayHaveRun(t *testing.T) {
+	for tool, want := range map[string]string{"shell": "may have partly run", "write": "cancelled"} {
+		ctx, cancel := context.WithCancel(context.Background())
+		r := newRerunRig(t, "x", core.Never, "", nil)
+		r.exec.Reg = core.NewRegistry(&countTool{name: tool, call: func(ctx context.Context) error { cancel(); return ctx.Err() }})
+		out, _ := r.exec.Run(ctx, []providers.ContentBlock{
+			{Type: providers.BlockToolUse, ToolUseID: "c", Name: tool, Input: json.RawMessage(`{"command":"other"}`)}})
+		assert.Contains(t, out[0].Text, want)
+		evs := testutil.ReadEvents(t, r.path)
+		assert.Eq(t, evs[len(evs)-1]["status"], any("cancelled"))
+	}
+}

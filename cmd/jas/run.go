@@ -45,6 +45,7 @@ type runArgs struct {
 
 	resume     string // --resume: session id, "latest" or log path to continue
 	allowDrift bool   // --allow-drift: resume although the profile or scenario changed
+	allowRerun bool   // --allow-rerun: a command cut off before the resume may run again unasked
 }
 
 const readOnlyNote = "This run is read-only: you have no tools that write files or run commands. Report findings and proposed changes instead of making them."
@@ -144,6 +145,7 @@ func runCmd(ctx context.Context, args []string) error {
 			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive, Redact: red.Redact,
 		},
 		Log: log, Filter: red.Filter, Redact: red.Redact, Guard: e.sessionGuard(), GuardActions: e.guardActionsOn(),
+		AllowRerun: ra.allowRerun,
 	}
 	guardMemory(exec, e.mem, !e.interactive, red.Redact)
 	e.wireScenario(exec, log)
@@ -213,7 +215,7 @@ func runCmd(ctx context.Context, args []string) error {
 var coreRun = core.Run
 
 // runOnlyFlags are jas run flags that are not stored settings.
-var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true, "output-schema": true, "output": true, "o": true, "resume": true, "allow-drift": true}
+var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true, "output-schema": true, "output": true, "o": true, "resume": true, "allow-drift": true, "allow-rerun": true}
 
 // tools is the run's toolset: the scenario toolset, or with --read-only only
 // the read-only and opted-in web tools.
@@ -310,6 +312,7 @@ func parseRun(args []string) (runArgs, error) {
 	fs.StringVar(&ra.output, "o", "", "shorthand for --output")
 	fs.StringVar(&ra.resume, "resume", "", "continue a saved jas run session: its id, latest, or its events.jsonl path")
 	fs.BoolVar(&ra.allowDrift, "allow-drift", false, "with --resume, continue although the profile or scenario changed since the session was recorded")
+	fs.BoolVar(&ra.allowRerun, "allow-rerun", false, "with --resume, let a shell command that was cut off run again under the normal approval level")
 	for _, k := range settings.Keys {
 		if k.Flag {
 			fs.String(strings.ReplaceAll(k.Name, "_", "-"), "", k.Name+" (overrides "+k.EnvName()+" and stored config)")
@@ -350,6 +353,9 @@ func checkRunArgs(fs *flag.FlagSet, ra runArgs) error {
 	if ra.resume == "" {
 		if ra.allowDrift {
 			return usageErr("--allow-drift needs --resume")
+		}
+		if ra.allowRerun {
+			return usageErr("--allow-rerun needs --resume")
 		}
 		if fs.NArg() != 1 || strings.TrimSpace(fs.Arg(0)) == "" {
 			return usageErr(`expected exactly one task argument: jas run [flags] "task"`)

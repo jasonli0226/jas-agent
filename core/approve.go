@@ -96,7 +96,7 @@ func AskAlways(t Tool) Tool { return mustAsk{t} }
 // grant cover it, nor record one for it.
 func MustAsk(t Tool) bool {
 	switch t.(type) {
-	case mustAsk, sharedAsk, skillAsk:
+	case mustAsk, sharedAsk, skillAsk, rerunAsk:
 		return true
 	}
 	return false
@@ -143,6 +143,18 @@ func MustAskSkill(t Tool) string {
 	return ""
 }
 
+// rerunAsk is a must-ask call that repeats a command cut off before the
+// session was resumed.
+type rerunAsk struct{ mustAsk }
+
+// AskRerun returns t marked as such a call; its prompt says so.
+func AskRerun(t Tool) Tool { return rerunAsk{mustAsk{t}} }
+
+func isRerun(t Tool) bool {
+	_, ok := t.(rerunAsk)
+	return ok
+}
+
 // Commander is a tool whose call runs a command not written in its args (the
 // scenario's project tool); the prompt shows it as shell prompts show theirs.
 // Command returns "" when the args name no command.
@@ -158,6 +170,8 @@ func unwrapAsk(t Tool) Tool {
 	case sharedAsk:
 		return w.Tool
 	case skillAsk:
+		return w.Tool
+	case rerunAsk:
 		return w.Tool
 	}
 	return t
@@ -185,6 +199,9 @@ func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) str
 	}
 	if owner := MustAskShared(t); owner != "" {
 		s += " (in profile " + Sanitize(owner) + "'s skills, shared with every profile that extends it)"
+	}
+	if isRerun(t) {
+		s += " (" + rerunNote + ")"
 	}
 	return s
 }
@@ -226,6 +243,11 @@ func (a *Approver) Allow(ctx context.Context, t Tool, args json.RawMessage, prev
 		return AutoGranted, nil
 	}
 	if !a.Interactive {
+		// At never the caller chose a run that is not gated: only this call
+		// is refused, and the exit code stays the run's own.
+		if isRerun(t) && a.Level == Never {
+			return Refused, nil
+		}
 		return Unavailable, nil
 	}
 	prompt := diffBlock(t.Name(), preview) + fmt.Sprintf("approve %s: %s? [y/N] ", t.Name(), SummarizeToolRedacted(t, args, a.Redact))

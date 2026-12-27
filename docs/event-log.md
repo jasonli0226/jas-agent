@@ -328,6 +328,12 @@ An `approval` with `stage: "action"` answers a proposed action the guard did
 not rate clean (see `guard_checked`); it carries `source` and `reason` the same
 way. `source: "guard"` with `no_reviewer` is a denial because no human could
 answer. A denied action has no `tool_started`.
+An `approval` with `reason: "rerun_interrupted"` answers a `shell` or
+`task_shell` call that repeats a command cut off before a resume.
+`interrupted_call_id` is the `call_id` of the cut-off call, and `source` is
+`human`, `policy` (denied because no one could be asked at approve level
+`never`) or `flag` (allowed by `jas run --allow-rerun`). `unavailable` has no
+`source`.
 
 **`guard_checked`** — `call_id`, `tool`, `stage` (`result` for a fetched page
 or search result, `action` for a proposed action under `guard_actions`; a
@@ -554,11 +560,20 @@ flowchart LR
    payload whole) for the resume reprint, and appends a `task_finished`
    `stopped` for a `task_started` with no `task_finished`, since the chat's
    close killed that job.
-7. Two user messages in a row with no model answer between them merge into
+7. A `shell` call with a `tool_started` whose result is `interrupted`,
+   `cancelled` or missing is cut off. It stays so until a later `tool_started`
+   (`shell` or `task_shell`) with the same `args.command`. Running that command
+   again in a resumed session needs its own `approval`. Replay looks at the
+   whole log for this, so a second resume or a compaction does not lose it.
+8. Two user messages in a row with no model answer between them merge into
    one.
 
 This is at-most-once for tool calls, not atomicity. A crash during a shell
-command can leave it half done; the result text says so.
+command can leave it half done; the result text says so. A command cancelled
+after it started has status `cancelled` and a `tool_started`; its output says
+it may have partly run (logs written before this wording hold just
+`cancelled`, and replay gives the model the newer text). `cancelled` without a
+`tool_started` had no effect.
 
 ## Keeping this file honest
 

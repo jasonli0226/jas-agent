@@ -34,6 +34,12 @@ func TestParseRun_ResumeArgs(t *testing.T) {
 	assert.Eq(t, exitCodeOf(err), core.ExitUsage)
 	_, err = parseRun([]string{"--allow-drift", "task"})
 	assert.Eq(t, exitCodeOf(err), core.ExitUsage)
+	_, err = parseRun([]string{"--allow-rerun", "task"})
+	assert.Eq(t, exitCodeOf(err), core.ExitUsage)
+	ra, err = parseRun([]string{"--resume", "x", "--allow-rerun"})
+	assert.NoErr(t, err)
+	assert.Eq(t, ra.allowRerun, true)
+	assert.Eq(t, len(ra.flags), 0)
 	_, err = parseRun(nil)
 	assert.Eq(t, exitCodeOf(err), core.ExitUsage)
 }

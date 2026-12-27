@@ -46,6 +46,10 @@ type ReplayState struct {
 	// Interrupted lists tool calls with no logged result, which replay
 	// answered with interruptedOutput. ResumeSession logs them as results.
 	Interrupted []InterruptedCall
+	// CutOff lists the shell commands, over the whole log, that started,
+	// never finished and were not started again. ResumeSession makes the
+	// executor ask before running one of them again.
+	CutOff []CutOffCall
 	// PendingShell lists the ! commands logged after the last user message:
 	// their output was waiting for the next message when the session stopped.
 	PendingShell []ShellRun
@@ -85,6 +89,7 @@ type replayLine struct {
 	ID       string    `json:"id"`
 	Type     string    `json:"type"`
 	TS       time.Time `json:"ts"`
+	Tool     string    `json:"tool"`
 	Model    string    `json:"model"`
 	BaseURL  string    `json:"base_url"`
 	Provider string    `json:"provider"`
@@ -99,11 +104,12 @@ type replayLine struct {
 	Scenario    *struct {
 		Hash string `json:"hash"`
 	} `json:"scenario"`
-	Content []wireBlock `json:"content"`
-	CallID  string      `json:"call_id"`
-	Status  string      `json:"status"`
-	Output  string      `json:"output"`
-	Text    string      `json:"text"`
+	Content []wireBlock     `json:"content"`
+	CallID  string          `json:"call_id"`
+	Status  string          `json:"status"`
+	Args    json.RawMessage `json:"args"`
+	Output  string          `json:"output"`
+	Text    string          `json:"text"`
 	// compaction payload
 	Summary     string `json:"summary"`
 	FirstKeptID string `json:"first_kept_id"`
@@ -179,6 +185,7 @@ func Replay(path string) (ReplayState, error) {
 		rp.notef("stopped reading after line %d: %v", n, err)
 	}
 	rp.stopRunningTasks()
+	rp.st.CutOff = rp.cutOff.all()
 	rp.flushResults(true)
 	if !rp.started {
 		return ReplayState{}, fmt.Errorf("session %s has no session_started event", path)
@@ -221,6 +228,7 @@ type replayer struct {
 	firstID  string                            // event id of the first result seen
 	ran      map[string]bool                   // tool_use ids with a tool_started event
 	injected []string                          // injected texts for the pending results message
+	cutOff   cutOffTracker
 
 	taintedTasks map[int]bool // from the pre-pass: task ids whose task_finished carried tainted
 }
@@ -317,10 +325,12 @@ func (r *replayer) apply(line int, ev replayLine) {
 	case EvCompaction:
 		r.compact(line, ev)
 	case EvToolStarted:
+		r.cutOff.started(ev.CallID, ev.Tool, ev.Args)
 		if slices.Contains(r.order, ev.CallID) {
 			r.ran[ev.CallID] = true
 		}
 	case EvToolResult:
+		r.cutOff.finished(ev.CallID, ev.Status)
 		r.noteTaint(ev)
 		r.recordResult(ev)
 	case EvInjected, EvLoopNote:
@@ -511,6 +521,11 @@ func (r *replayer) recordResult(ev replayLine) {
 	}
 	if r.firstID == "" {
 		r.firstID = ev.ID
+	}
+	// Logs written before cancelledRunOutput existed told the model that a
+	// stopped command had no effect.
+	if ev.Status == statusCancelled && ev.Output == cancelledOutput && r.ran[ev.CallID] && runsCommand(r.names[ev.CallID]) {
+		ev.Output = cancelledRunOutput
 	}
 	r.results[ev.CallID] = providers.ContentBlock{
 		Type: providers.BlockToolResult, ToolUseID: ev.CallID, Text: ev.Output, IsError: ev.Status != statusOK,
