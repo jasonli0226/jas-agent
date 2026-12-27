@@ -22,9 +22,9 @@
 - **内联聊天（`jas`）** — 由**你**主导时使用。回复与 diff 直接流式输出到终端自身的滚动历史（非全屏 TUI，原生滚动、复制粘贴与 tmux 照常工作）。
 - **一次性任务（`jas run`）** — 由**脚本、CI 或其他代理**调用时使用。提供稳定退出码、流式 `--json` 事件、`--output-schema` JSON 校验，以及可审计的运行回执。
 
-[![jas 短片：同一任务分别由内联聊天与 jas run 完成，并各自留下通过校验的回执](site/static/jas-two-doors-poster.png)](https://jasonli0226.github.io/jas-agent/#film)
+[![jas 短片：同一任务分别由内联聊天与 jas run 完成，并各自留下通过校验的回执](docs/assets/jas-two-doors.svg)](https://jasonli0226.github.io/jas-agent/#film)
 
-**[▶ 观看 20 秒短片（有声）](https://jasonli0226.github.io/jas-agent/#film)**
+**[▶ 观看有声版](https://jasonli0226.github.io/jas-agent/#film)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">

@@ -21,9 +21,9 @@ Most coding agents optimize for either interactive terminal UI or ad-hoc scripti
 - **Inline chat (`jas`)** when **you** are driving — replies and diffs stream directly into your terminal's own scrollback (no fullscreen TUI takeover, so native scroll, copy/paste, and tmux keep working).
 - **One-shot jobs (`jas run`)** when a **script, CI pipeline, or another agent** is driving — deterministic exit codes, streaming `--json` events, `--output-schema` validation, and an auditable receipt at the end.
 
-[![jas film: one task fixed in inline chat and with jas run, each ending in a verified receipt](site/static/jas-two-doors-poster.png)](https://jasonli0226.github.io/jas-agent/#film)
+[![jas film: one task fixed in inline chat and with jas run, each ending in a verified receipt](docs/assets/jas-two-doors.svg)](https://jasonli0226.github.io/jas-agent/#film)
 
-**[▶ Watch the 20-second film (with sound)](https://jasonli0226.github.io/jas-agent/#film)**
+**[▶ Watch with sound](https://jasonli0226.github.io/jas-agent/#film)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">

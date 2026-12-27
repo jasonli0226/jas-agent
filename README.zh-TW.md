@@ -22,9 +22,9 @@
 - **內聯聊天（`jas`）** — 由**你**主導時使用。回覆與 diff 直接串流輸出到終端自身的捲動歷史（非全螢幕 TUI，原生捲動、複製貼上與 tmux 照常運作）。
 - **一次性任務（`jas run`）** — 由**腳本、CI 或其他代理**呼叫時使用。提供穩定退出碼、串流 `--json` 事件、`--output-schema` JSON 驗證，以及可稽核的執行回執。
 
-[![jas 短片：同一任務分別由內聯聊天與 jas run 完成，並各自留下通過驗證的回執](site/static/jas-two-doors-poster.png)](https://jasonli0226.github.io/jas-agent/#film)
+[![jas 短片：同一任務分別由內聯聊天與 jas run 完成，並各自留下通過驗證的回執](docs/assets/jas-two-doors.svg)](https://jasonli0226.github.io/jas-agent/#film)
 
-**[▶ 觀看 20 秒短片（有聲）](https://jasonli0226.github.io/jas-agent/#film)**
+**[▶ 觀看有聲版](https://jasonli0226.github.io/jas-agent/#film)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
