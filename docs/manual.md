@@ -1461,7 +1461,8 @@ ways:
   part, or contains `API_KEY` or `PRIVATE_KEY` (`GITHUB_TOKEN`,
   `AWS_SECRET_ACCESS_KEY`; not `TOKENS_PER_MINUTE`), when the value is at
   least 8 bytes and looks random; the value of every variable named in
-  [`redact_env`](#settings) when it is at least 4 bytes; and, for any
+  [`redact_env`](#settings) when it is at least 8 bytes (shorter values,
+  such as `CI=true`, would mask that word everywhere); and, for any
   variable holding a URL with a password (`DATABASE_URL`, `HTTPS_PROXY`), the
   URL and its password.
 - **Patterns**: private keys, JWTs, OpenAI-style and GitHub tokens, AWS key
@@ -1471,7 +1472,10 @@ ways:
 
 A variable with a neutral name and a non-URL value (`SENTRY_DSN`,
 `STRIPE_LIVE`) is only caught when listed in `redact_env`. Pattern redaction
-can miss a secret; exact values cannot, once jas knows them.
+can miss a secret; exact values cannot, once jas knows them. `redact_env`
+applies to live sessions; `jas receipt --md` and `jas profile show
+--resolved` use the other rules only (the event log was redacted when it was
+written).
 
 ### Shell sandbox
 

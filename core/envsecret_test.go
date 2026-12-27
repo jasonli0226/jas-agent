@@ -35,8 +35,8 @@ func TestEnvSecrets_Gates(t *testing.T) {
 }
 
 func TestEnvSecrets_Extra(t *testing.T) {
-	got := EnvSecrets([]string{"SENTRY_DSN=abcd", "STRIPE_LIVE=abc"}, []string{"sentry_dsn", "STRIPE_LIVE"})
-	eqStrings(t, got, []string{"abcd"})
+	got := EnvSecrets([]string{"SENTRY_DSN=abcd1234", "STRIPE_LIVE=abc", "CI=true"}, []string{"sentry_dsn", "STRIPE_LIVE", "CI"})
+	eqStrings(t, got, []string{"abcd1234"})
 }
 
 func TestEnvSecrets_URL(t *testing.T) {

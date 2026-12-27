@@ -6,12 +6,9 @@ import (
 	"strings"
 )
 
-const (
-	envSecretMinLen = 8
-	// envExtraMinLen is lower because the user named the variable, but a
-	// one- to three-byte value would still mask unrelated text everywhere.
-	envExtraMinLen = 4
-)
+// envSecretMinLen applies to redact_env names too: exact values are replaced
+// everywhere, so a short value such as CI=true would mask every "true".
+const envSecretMinLen = 8
 
 var envSecretComponents = []string{"TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "APIKEY", "KEY"}
 
@@ -52,7 +49,7 @@ func EnvSecrets(environ, extraNames []string) []string {
 		}
 		upper := strings.ToUpper(name)
 		switch {
-		case extra[upper] && len(v) >= envExtraMinLen:
+		case extra[upper] && len(v) >= envSecretMinLen:
 			add(v)
 		case secretEnvName(upper) && !looksLikePath(v) && len(v) >= envSecretMinLen && shannon(v) >= assignMinEntropy:
 			add(v)
