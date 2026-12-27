@@ -138,7 +138,8 @@ func looksLikePath(v string) bool {
 
 // urlSecrets returns v and its password, as written and percent-decoded,
 // when v is a URL with a non-empty password; short passwords are left to
-// the URL's own entry and the pattern rule.
+// the URL's own entry and the pattern rule. So is one that decodes to a
+// placeholder, which as an entry would mask template text everywhere.
 func urlSecrets(v string) []string {
 	user, pw, ok := urlUserinfo(v)
 	raw := rawPassword(v)
@@ -147,7 +148,7 @@ func urlSecrets(v string) []string {
 	}
 	out := []string{v}
 	for _, p := range []string{raw, pw} {
-		if len(p) >= envSecretMinLen && !slices.Contains(out, p) {
+		if len(p) >= envSecretMinLen && !isPlaceholder(p) && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
@@ -195,8 +196,11 @@ var urlTemplateRe = regexp.MustCompile(`^(?:\$\{[^{}]*\}|\{\{[^{}]*\}\}|\{[A-Za-
 // placeholders) plus templates and example words. No entropy gate: a short real password
 // cannot reach it.
 func urlPasswordIsSecret(user, pw, raw string) bool {
-	return pw != user && !urlPlaceholderRe.MatchString(raw) && !urlTemplateRe.MatchString(raw) &&
-		!slices.Contains(urlExamplePasswords, strings.ToLower(pw))
+	return pw != user && !isPlaceholder(raw) && !slices.Contains(urlExamplePasswords, strings.ToLower(pw))
+}
+
+func isPlaceholder(p string) bool {
+	return urlPlaceholderRe.MatchString(p) || urlTemplateRe.MatchString(p)
 }
 
 // rawPassword is the password as written in v, before percent-decoding.

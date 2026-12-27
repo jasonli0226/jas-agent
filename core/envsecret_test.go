@@ -184,3 +184,19 @@ func TestEnvSecrets_URLParseRejectsWithoutPassword(t *testing.T) {
 		}
 	}
 }
+
+// The decoded placeholder is template text that may appear anywhere; the URL
+// keeps its entry, since someone encoded the password on purpose.
+func TestEnvSecrets_URLEncodedPlaceholderIsNotAnEntry(t *testing.T) {
+	for raw, decoded := range map[string]string{
+		"%7Bpassword%7D": "{password}", "%24%7BDB_PASSWORD%7D": "${DB_PASSWORD}",
+		"%24DB_PASSWORD": "$DB_PASSWORD", "%7B%7B.Password%7D%7D": "{{.Password}}",
+	} {
+		db := "postgres://app:" + raw + "@db/x"
+		env := []string{"DATABASE_URL=" + db}
+		got := EnvSecrets(env, nil)
+		assert.Eq(t, slices.Contains(got, decoded), false)
+		assert.Eq(t, slices.Contains(got, db), true)
+		assert.Eq(t, EnvURLMasks(env, nil)[db], "postgres://app:[REDACTED:url_password]@db/x")
+	}
+}

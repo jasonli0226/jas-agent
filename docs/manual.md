@@ -152,8 +152,9 @@ one JSON value matching it, with no prose around it.
     `time` (RFC 3339 with a required offset; lowercase `t`/`z` accepted; a leap
     second `:60` is rejected), `email` (a bare ASCII address with a dotted
     domain: no display name, comment or IP literal), `uuid`, `uri` (absolute,
-    ASCII, no spaces), `ipv4` and `ipv6` (no zone). Any other format name is exit 2, including the common
-    `uri-reference`, `hostname`, `regex`, `json-pointer` and `iri`.
+    ASCII, no spaces), `ipv4` and `ipv6` (no zone). Any other format name is
+    exit 2, including the common `uri-reference`, `hostname`, `regex`,
+    `json-pointer` and `iri`.
   - Not supported (exit 2): `unevaluatedProperties`, `dependentSchemas`,
     `contains`, the draft-07 array form of `items` and `additionalItems`,
     and remote `$ref`.

@@ -72,7 +72,8 @@ type cutOffTracker struct {
 // approved notes that call id may repeat the cut-off call interrupted. The
 // repeat can be logged under other text (see reruns), so the approval is what
 // links the two. An interrupted id that names two commands links nothing:
-// asking again is the safe side.
+// asking again is the safe side. For the same reason an approval that links
+// nothing also discards an earlier one whose call has not started.
 func (c *cutOffTracker) approved(id, interrupted string) {
 	c.approvedID, c.approvedCmd = "", ""
 	cmd := ""
