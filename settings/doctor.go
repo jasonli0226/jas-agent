@@ -108,6 +108,7 @@ func checkResolved(in DoctorInput) []Finding {
 			}
 		}
 	}
+	out = append(out, webExposure(e)...)
 	run, err := probe.Build()
 	switch {
 	case errors.Is(err, ErrNoModel):
@@ -132,6 +133,27 @@ func checkResolved(in DoctorInput) []Finding {
 		out = append(out, Finding{Level: LevelWarn, Key: "model", File: string(e["model"].Source),
 			Message: fmt.Sprintf("unknown context window for this model; jas assumes %d tokens", window),
 			Fix:     "jas config set models.<id>.context_window <tokens> (id: jas config get model)"})
+	}
+	return out
+}
+
+// webExposure notes valid setups that leave a session open to injected web
+// content. approve=never with sandbox=off is the default, so it is reported
+// only with web tools on, where never must have been set explicitly.
+func webExposure(e Effective) []Finding {
+	if e["web_tools"].Raw != "true" {
+		return nil
+	}
+	var out []Finding
+	if e.SessionApprove() == "never" && e["sandbox"].Raw == "off" {
+		out = append(out, Finding{Level: LevelInfo, Key: "sandbox", File: string(e["sandbox"].Source),
+			Message: "web tools are on and shell commands run unasked and unconfined, so a web page can steer them",
+			Fix:     "jas config set sandbox auto (or jas config set approve shell)"})
+	}
+	if strings.TrimSpace(e["guard_model"].Raw) == "" {
+		out = append(out, Finding{Level: LevelInfo, Key: "guard_model", File: string(e["guard_model"].Source),
+			Message: "web tools are on and no guard checks fetched pages for prompt injection",
+			Fix:     "jas config set guard_model <provider>/<model> (manual: Guard)"})
 	}
 	return out
 }

@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+### Added
+- `jas config doctor` adds an `info` line when `web_tools=true` runs with an explicit `approve=never` and `sandbox=off`, and when no `guard_model` is set. The exit code is unchanged (#593).
 ### Changed
 - A URL with a password held in an environment variable such as `DATABASE_URL` is redacted to `postgres://app:[REDACTED:url_password]@db.prod:5432/orders` instead of `[REDACTED:exact]`, so the host and database stay readable. A variable that is secret-named or listed in `redact_env` is still redacted whole (#586).
 ### Fixed
