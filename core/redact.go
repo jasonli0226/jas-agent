@@ -67,6 +67,12 @@ var redactRules = []redactRule{
 	{"bearer", regexp.MustCompile(`Bearer [A-Za-z0-9._~+/-]{20,}=*`)},
 }
 
+// urlPasswordRe captures a URL's password (group 1). Only the password is
+// replaced so scheme, user and host stay readable; no /?#@ in the userinfo
+// keeps host:port/path@x untouched, and no [ ] (RFC 3986 userinfo) keeps a
+// redaction marker from being read as userinfo.
+var urlPasswordRe = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#@:\[\]]*:([^\s/?#@\[\]]+)@`)
+
 // assignRe captures: 1 key, 2 separator, 3 quote/space, 4 value (replaced).
 // The value stops at &, whitespace and quotes. After the trigger word the key
 // may continue with a snake/kebab suffix or one of a few camelCase tails
@@ -97,7 +103,23 @@ func (r *Redactor) Redact(s string) string {
 	for _, rule := range redactRules {
 		s = rule.re.ReplaceAllLiteralString(s, mark(rule.kind))
 	}
-	return redactAssignments(s)
+	return redactAssignments(redactURLPasswords(s))
+}
+
+func redactURLPasswords(s string) string {
+	idx := urlPasswordRe.FindAllStringSubmatchIndex(s, -1)
+	if idx == nil {
+		return s
+	}
+	var b strings.Builder
+	last := 0
+	for _, m := range idx {
+		b.WriteString(s[last:m[2]])
+		b.WriteString(mark("url_password"))
+		last = m[3]
+	}
+	b.WriteString(s[last:])
+	return b.String()
 }
 
 // redactAssignments replaces high-entropy values of secret-named keys.
