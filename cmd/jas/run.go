@@ -272,10 +272,26 @@ func homeDenyPattern(home string) string {
 }
 
 // newRedactor builds the process-wide secret redactor: the resolved API
-// keys, from every source, plus the built-in patterns.
+// keys, from every source, the secret values in the environment, plus the
+// built-in patterns.
 func newRedactor(keys ...string) *core.Redactor {
+	return redactorFor(os.Environ(), nil, keys...)
+}
+
+// redactorFor is newRedactor over environ, also redacting the variables
+// named in redactEnv. Exact values go longest first so a value containing
+// another is replaced whole.
+func redactorFor(environ, redactEnv []string, keys ...string) *core.Redactor {
+	exact := append(slices.Clone(keys), core.EnvSecrets(environ, redactEnv)...)
+	exact = slices.DeleteFunc(exact, func(s string) bool { return s == "" })
+	slices.SortFunc(exact, func(a, b string) int {
+		if len(a) != len(b) {
+			return len(b) - len(a)
+		}
+		return strings.Compare(a, b)
+	})
 	r := &core.Redactor{}
-	if exact := slices.DeleteFunc(keys, func(s string) bool { return s == "" }); len(exact) > 0 {
+	if len(exact) > 0 {
 		r.Exact = slices.Compact(exact)
 	}
 	return r

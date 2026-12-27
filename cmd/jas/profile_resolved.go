@@ -42,7 +42,7 @@ func profileShowResolved(home, name string, src settings.Source) error {
 	if err != nil {
 		return err
 	}
-	redact := sessionRedactor(os.Getenv(settings.EnvAPIKey), auth).Redact
+	redact := sessionRedactor(os.Getenv(settings.EnvAPIKey), auth, nil).Redact
 	text, mergeWarns := profileAgentsMerge(prof, redact)
 	if text != "" {
 		fmt.Println(text)

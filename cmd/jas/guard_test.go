@@ -125,7 +125,7 @@ func TestBuildGuard_KeyRedacted(t *testing.T) {
 		http.Error(w, "bad key sk-or-guard-key", http.StatusUnauthorized)
 	}))
 	defer srv.Close()
-	red := sessionRedactor("session-key", nil)
+	red := sessionRedactor("session-key", nil, nil)
 	assert.Eq(t, red.Redact("x sk-or-guard-key y") == "x sk-or-guard-key y", false)
 	g, err := buildGuard(t.TempDir(), guardCfg("openrouter/typesafe/jev-1.13", "decisions"), settings.File{}, nil, red)
 	assert.NoErr(t, err)

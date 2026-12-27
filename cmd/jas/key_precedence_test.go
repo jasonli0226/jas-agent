@@ -45,7 +45,7 @@ func TestCLI_StoredKeyBeatsJasAPIKey(t *testing.T) {
 func TestSessionRedactor_CoversEveryUsableKey(t *testing.T) {
 	t.Setenv("JAS_API_KEY", "jas-env-key-XYZ123456")
 	t.Setenv("OPENAI_API_KEY", "sk-openai-ABC987654")
-	r := sessionRedactor("sk-openai-ABC987654", nil)
+	r := sessionRedactor("sk-openai-ABC987654", nil, nil)
 	out := r.Redact("leak jas-env-key-XYZ123456 and sk-openai-ABC987654")
 	if strings.Contains(out, "jas-env-key") || strings.Contains(out, "sk-openai") {
 		t.Fatalf("unredacted: %q", out)

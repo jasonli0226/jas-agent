@@ -256,7 +256,7 @@ func resolveEnv(flags map[string]string, in setupInput) (*env, error) {
 	}
 
 	policy.MaxOutput, policy.RedactSkip = cfg.MaxToolOutput, cfg.RedactSkipPaths
-	red := sessionRedactor(key, auth)
+	red := sessionRedactor(key, auth, cfg.RedactEnv)
 	reportRedactor = red
 	e := &env{
 		cfg: cfg, layers: layers, files: files, settingsTrusted: in.trusted, flags: flags, level: level, key: key, auth: auth,
@@ -340,10 +340,10 @@ func authKeys(auth map[string]settings.AuthEntry, env func(string) string) []str
 	return keys
 }
 
-// sessionRedactor redacts the resolved API key and every key the auth file
-// can put in a request.
-func sessionRedactor(key string, auth map[string]settings.AuthEntry) *core.Redactor {
-	return newRedactor(append([]string{key}, authKeys(auth, os.Getenv)...)...)
+// sessionRedactor redacts the resolved API key, every key the auth file
+// can put in a request, and the environment's secrets including redactEnv.
+func sessionRedactor(key string, auth map[string]settings.AuthEntry, redactEnv []string) *core.Redactor {
+	return redactorFor(os.Environ(), redactEnv, append([]string{key}, authKeys(auth, os.Getenv)...)...)
 }
 
 // failingProvider fails every request with err.
