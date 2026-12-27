@@ -322,3 +322,64 @@ func TestDoctor_UnknownWindowHidesModel(t *testing.T) {
 	f := one(t, resolved(nil, nil, "provider", "ollama", "model", pasted), "model")
 	assert.NotContains(t, fmt.Sprintf("%+v", f), "ZzYyXx")
 }
+
+// webSetup is a setup with nothing to report, plus kv.
+func webSetup(env map[string]string, kv ...string) []Finding {
+	return resolved(env, nil, append([]string{"provider", "ollama", "model", CatalogModels()[0]}, kv...)...)
+}
+
+func TestDoctor_WebToolsUnaskedUnconfinedShell(t *testing.T) {
+	f := one(t, webSetup(nil, "web_tools", "true", "approve", "never"), "sandbox")
+	assert.Eq(t, f.Level, LevelInfo)
+	assert.Contains(t, f.Fix, "jas config set sandbox auto")
+
+	fromEnv := webSetup(map[string]string{"JAS_WEB_TOOLS": "true", "JAS_APPROVE": "never"})
+	assert.Eq(t, one(t, fromEnv, "sandbox").Level, LevelInfo)
+}
+
+// approve=never with sandbox=off is the default setup, and web_tools raises
+// a default approve to shell, so neither is reported.
+func TestDoctor_NoShellFindingWhenAskedConfinedOrOffline(t *testing.T) {
+	for name, kv := range map[string][]string{
+		"web tools off":    {"approve", "never"},
+		"approve raised":   {"web_tools", "true"},
+		"approve shell":    {"web_tools", "true", "approve", "shell"},
+		"approve mutating": {"web_tools", "true", "approve", "mutating"},
+		"sandbox auto":     {"web_tools", "true", "approve", "never", "sandbox", "auto"},
+		"approve invalid":  {"web_tools", "true", "approve", "nope"},
+	} {
+		if fs := about(webSetup(nil, kv...), "sandbox"); len(fs) != 0 {
+			t.Errorf("%s: want no sandbox finding, got %+v", name, fs)
+		}
+	}
+	// The file check already reports an invalid level.
+	f := one(t, webSetup(nil, "web_tools", "true", "approve", "never", "sandbox", "nope"), "sandbox")
+	assert.Eq(t, f.Level, LevelFail)
+}
+
+func TestDoctor_WebToolsWithoutGuard(t *testing.T) {
+	f := one(t, webSetup(nil, "web_tools", "true"), "guard_model")
+	assert.Eq(t, f.Level, LevelInfo)
+	assert.Contains(t, f.Fix, "guard_model")
+}
+
+func TestDoctor_NoGuardFindingWhenSetOrOffline(t *testing.T) {
+	for name, kv := range map[string][]string{
+		"web tools off": nil,
+		"guard set":     {"web_tools", "true", "guard_model", "g"},
+		"guard set, bad thresholds": {"web_tools", "true", "guard_model", "g",
+			"guard_deny_at", "0.5", "guard_allow_below", "0.7"},
+	} {
+		if fs := about(webSetup(nil, kv...), "guard_model"); len(fs) != 0 {
+			t.Errorf("%s: want no guard_model finding, got %+v", name, fs)
+		}
+	}
+}
+
+// The web findings do not depend on a working endpoint.
+func TestDoctor_WebFindingsWithoutModel(t *testing.T) {
+	fs := resolved(nil, nil, "web_tools", "true", "approve", "never")
+	one(t, fs, "model")
+	one(t, fs, "sandbox")
+	one(t, fs, "guard_model")
+}

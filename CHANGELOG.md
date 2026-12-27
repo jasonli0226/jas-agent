@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+### Added
+- `jas config doctor` adds an `info` line when `web_tools=true` runs with an explicit `approve=never` and `sandbox=off`, and when no `guard_model` is set. The exit code is unchanged (#593).
 ### Fixed
 - Chat scrollback, including the banner and tool output, now respects `NO_COLOR=1` and the terminal's colour palette (#581). Thanks @Pybsama.
 - A cut-off `shell` command whose approved rerun was logged under different redacted text is no longer asked about again on every later resume (#570).

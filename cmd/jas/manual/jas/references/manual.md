@@ -301,8 +301,11 @@ there is one:
   context window.
 - `info`: a retired key still stored (`farm_bell`,
   `cached_token_weight`, `cache_write_weight`), a project whose files
-  are not trusted yet (their values are still checked), or `sandbox=auto`
-  with no backend on this machine.
+  are not trusted yet (their values are still checked), `sandbox=auto`
+  with no backend on this machine, or either of these with `web_tools=true`:
+  an explicit `approve=never` with `sandbox=off` (a web page can steer shell
+  commands that run unasked and unconfined), or no `guard_model`
+  ([Guard](#guard)).
 
 It reads the stored trust decision without asking, changes no setting and
 no trust decision (like any session, it may create the empty `default`
