@@ -15,6 +15,11 @@ const (
 
 var envSecretComponents = []string{"TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL", "APIKEY", "KEY"}
 
+// envLocatorSuffixes end names that hold where a secret lives, not the secret
+// (SSH_KEY_PATH, ACTIONS_ID_TOKEN_REQUEST_URL); a URL password is still
+// caught by urlSecrets.
+var envLocatorSuffixes = []string{"PATH", "FILE", "DIR", "SOCK", "URL", "HOST"}
+
 // envBaseNames are variables whose values (paths, locale, user name) appear
 // in ordinary output; a secret-named variable holding the same value is skipped.
 var envBaseNames = []string{"PATH", "HOME", "USER", "LANG", "TERM", "TMPDIR", "PWD", "SHELL"}
@@ -49,7 +54,7 @@ func EnvSecrets(environ, extraNames []string) []string {
 		switch {
 		case extra[upper] && len(v) >= envExtraMinLen:
 			add(v)
-		case secretEnvName(upper) && len(v) >= envSecretMinLen && shannon(v) >= assignMinEntropy:
+		case secretEnvName(upper) && !looksLikePath(v) && len(v) >= envSecretMinLen && shannon(v) >= assignMinEntropy:
 			add(v)
 		}
 		for _, s := range urlSecrets(v) {
@@ -62,15 +67,23 @@ func EnvSecrets(environ, extraNames []string) []string {
 // secretEnvName matches whole underscore-separated components, so
 // TOKENS_PER_MINUTE and SECRETS_DIR do not match.
 func secretEnvName(upper string) bool {
+	parts := strings.Split(upper, "_")
+	if slices.Contains(envLocatorSuffixes, parts[len(parts)-1]) {
+		return false
+	}
 	if strings.Contains(upper, "API_KEY") || strings.Contains(upper, "PRIVATE_KEY") {
 		return true
 	}
-	for _, c := range strings.Split(upper, "_") {
+	for _, c := range parts {
 		if slices.Contains(envSecretComponents, c) {
 			return true
 		}
 	}
 	return false
+}
+
+func looksLikePath(v string) bool {
+	return strings.HasPrefix(v, "/") || strings.HasPrefix(v, "~/") || strings.HasPrefix(v, "./")
 }
 
 // urlSecrets returns v and its password, as written and percent-decoded,

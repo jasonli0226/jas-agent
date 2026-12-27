@@ -67,11 +67,17 @@ var redactRules = []redactRule{
 	{"bearer", regexp.MustCompile(`Bearer [A-Za-z0-9._~+/-]{20,}=*`)},
 }
 
-// urlPasswordRe captures a URL's password (group 1). Only the password is
-// replaced so scheme, user and host stay readable; no /?#@ in the userinfo
-// keeps host:port/path@x untouched, and no [ ] (RFC 3986 userinfo) keeps a
-// redaction marker from being read as userinfo.
-var urlPasswordRe = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#@:\[\]]*:([^\s/?#@\[\]]+)@`)
+// urlPasswordRe captures a URL's user (group 1) and password (group 2). Only
+// the password is replaced so scheme, user and host stay readable. No /?# in
+// the userinfo keeps host:port/path@x untouched; no [ ] keeps a redaction
+// marker from being read as userinfo; no quotes, commas or braces keeps a
+// match inside one JSON string or template. The password may hold an
+// unescaped @ so its tail does not leak.
+var urlPasswordRe = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9+.-]*://([^\s/?#@:\[\]"'<>\x60\\,{}]*):([^\s/?#\[\]"'<>\x60\\,{}]+)@`)
+
+// urlPlaceholderRe matches passwords that are format verbs, variables or
+// masks in source and examples, not secrets.
+var urlPlaceholderRe = regexp.MustCompile(`^(?:%[a-z]|\$[A-Za-z_][A-Za-z0-9_]*|\*+|[xX]+)$`)
 
 // assignRe captures: 1 key, 2 separator, 3 quote/space, 4 value (replaced).
 // The value stops at &, whitespace and quotes. After the trigger word the key
@@ -114,9 +120,13 @@ func redactURLPasswords(s string) string {
 	var b strings.Builder
 	last := 0
 	for _, m := range idx {
-		b.WriteString(s[last:m[2]])
+		user, pw := s[m[2]:m[3]], s[m[4]:m[5]]
+		if pw == user || urlPlaceholderRe.MatchString(pw) {
+			continue
+		}
+		b.WriteString(s[last:m[4]])
 		b.WriteString(mark("url_password"))
-		last = m[3]
+		last = m[5]
 	}
 	b.WriteString(s[last:])
 	return b.String()

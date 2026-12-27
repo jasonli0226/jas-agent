@@ -80,3 +80,18 @@ func eqStrings(t *testing.T, got, want []string) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
+
+func TestEnvSecrets_SkipsPathsAndEndpoints(t *testing.T) {
+	for _, kv := range []string{
+		"SSH_KEY_PATH=/home/jason/.ssh/id_ed25519",
+		"TLS_KEY_FILE=/etc/ssl/private/server.key",
+		"PASSWORD_STORE_DIR=/home/jason/.password-store",
+		"ACTIONS_ID_TOKEN_REQUEST_URL=https://pipelines.actions.githubusercontent.com/abc123XYZ/idtoken",
+		"API_KEY=~/keys/" + hiEntropy,
+		"MY_SECRET=./" + hiEntropy,
+	} {
+		if got := EnvSecrets([]string{kv}, nil); len(got) != 0 {
+			t.Errorf("%s: got %q, want none", kv, got)
+		}
+	}
+}

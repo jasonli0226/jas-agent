@@ -154,3 +154,26 @@ func TestRedact_Idempotent(t *testing.T) {
 		assert.Eq(t, r.Redact(once), once)
 	}
 }
+
+func TestRedact_URLPasswordLeavesJSONAndPlaceholders(t *testing.T) {
+	r := &Redactor{}
+	for _, in := range []string{
+		`{"url":"https://example.com","email":"bob@example.com"}`,
+		`{"homepage":"http://localhost:3000","author":"x@y.com"}`,
+		`fmt.Sprintf("postgres://%s:%s@%s/%s", u, p, h, d)`,
+		`f"mysql://{user}:{password}@{host}/{db}"`,
+		`redis://:${REDIS_PASSWORD}@redis:6379`,
+		`redis://:$REDIS_PASSWORD@redis:6379`,
+		`postgres://user:<password>@host/db`,
+		`postgres://app:****@db/x`,
+		`postgres://app:xxxx@db/x`,
+		`postgres://postgres:postgres@db:5432/app`,
+	} {
+		assert.Eq(t, r.Redact(in), in)
+	}
+}
+
+func TestRedact_URLPasswordWithAt(t *testing.T) {
+	got := (&Redactor{}).Redact("dial postgres://app:p@ssw0rd@db/x failed")
+	assert.Eq(t, got, "dial postgres://app:[REDACTED:url_password]@db/x failed")
+}
