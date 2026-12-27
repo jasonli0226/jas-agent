@@ -133,6 +133,7 @@ func newRerunRig(t *testing.T, cmd string, level core.Level, answers string, red
 	r := newRig(t, nil)
 	log, err := core.OpenEventLog(r.logPath+".rerun", nil, redact)
 	assert.NoErr(t, err)
+	t.Cleanup(func() { _ = log.Close() }) // Windows cannot remove an open file
 	for _, e := range [][2]any{
 		{core.EvSessionStarted, map[string]any{"model": "m", "root": r.root}},
 		useEv("old", "shell", cmd), startEv("old", "shell", cmd),
