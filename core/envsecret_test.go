@@ -2,6 +2,7 @@ package core
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -106,5 +107,22 @@ func TestEnvSecrets_URLSkipsDevAndPlaceholderPasswords(t *testing.T) {
 		if got := EnvSecrets([]string{kv}, nil); len(got) != 0 {
 			t.Errorf("%s: got %q, want none", kv, got)
 		}
+	}
+}
+
+// GPG_KEY is a public fingerprint in the official Python images; anything
+// else, there or under another GPG name, is still a secret.
+func TestEnvSecrets_GPGFingerprint(t *testing.T) {
+	const fingerprint = "7169605F62C751356D054A26A821E680E5FA6305"
+	for _, v := range []string{fingerprint, "7169605f62c751356d054a26a821e680e5fa6305"} {
+		assert.Eq(t, len(EnvSecrets([]string{"GPG_KEY=" + v}, nil)), 0)
+	}
+	eqStrings(t, EnvSecrets([]string{"GPG_KEY=" + fingerprint}, []string{"GPG_KEY"}), []string{fingerprint})
+	for _, kv := range []string{
+		"GPG_KEY=" + hiEntropy, "GPG_KEY=" + fingerprint + "00", "GPG_PRIVATE_KEY=" + fingerprint,
+		"GPG_PASSWORD=" + hiEntropy, "SIGNING_KEY=" + fingerprint,
+	} {
+		_, v, _ := strings.Cut(kv, "=")
+		eqStrings(t, EnvSecrets([]string{kv}, nil), []string{v})
 	}
 }

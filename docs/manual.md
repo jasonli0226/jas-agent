@@ -264,6 +264,8 @@ trusted)`. Values a session drops for other reasons are marked too: an
 endpoint or vendor preset in a project file, a key a profile may not set, or
 a context window of 0 or less. With `web_tools` on and `approve` at its
 default, the default row reads `(raised to shell: web_tools=true)`.
+For [`redact_env`](#settings), whose layers add up, every contributing row is
+marked `<- merged` instead and the first line reads `(merged)`.
 The flag line reads `(per run)` because `get` cannot see a run's flags. It
 also takes `models.<name>.context_window` and `providers.<name>.base_url|api`.
 Values are redacted and control characters escaped. An unknown key is exit 2
@@ -1460,7 +1462,8 @@ ways:
   a `TOKEN`, `SECRET`, `PASSWORD`, `PASSWD`, `CREDENTIAL`, `APIKEY` or `KEY`
   part, or contains `API_KEY` or `PRIVATE_KEY` (`GITHUB_TOKEN`,
   `AWS_SECRET_ACCESS_KEY`; not `TOKENS_PER_MINUTE`), when the value is at
-  least 8 bytes and looks random; the value of every variable named in
+  least 8 bytes and looks random (a 40-digit hex `GPG_KEY` is a public key
+  fingerprint and is left alone); the value of every variable named in
   [`redact_env`](#settings) when it is at least 8 bytes (shorter values,
   such as `CI=true`, would mask that word everywhere); and, for any
   variable holding a URL with a password (`DATABASE_URL`, `HTTPS_PROXY`), the
@@ -1472,10 +1475,17 @@ ways:
 
 A variable with a neutral name and a non-URL value (`SENTRY_DSN`,
 `STRIPE_LIVE`) is only caught when listed in `redact_env`. Pattern redaction
-can miss a secret; exact values cannot, once jas knows them. `redact_env`
-applies to live sessions; `jas receipt --md` and `jas profile show
---resolved` use the other rules only (the event log was redacted when it was
-written).
+can miss a secret. An exact value is caught verbatim wherever it appears whole,
+but not in an encoded form (base64, JSON- or percent-escaped) or split across
+streamed chunks. A `/`, `?` or `#` in a URL password must be percent-encoded, as
+URLs require: `mysql://root:pa/ss99@h` is not recognized as holding a password.
+
+Outside a session (`jas receipt --md`, `jas export`, `jas profile show
+--resolved`, and errors printed before the settings load), `redact_env` is read from
+`JAS_REDACT_ENV`, the global file and the profile chain (for `show`, the chain
+shown). Names set only in a project's files apply just to its sessions, since
+those files need a trust decision; its event log was redacted when it was
+written.
 
 ### Shell sandbox
 

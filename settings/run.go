@@ -131,11 +131,7 @@ func (e Effective) Build() (Run, error) {
 			r.RedactSkipPaths = append(r.RedactSkipPaths, p)
 		}
 	}
-	for _, n := range strings.Split(e["redact_env"].Raw, ",") {
-		if n = strings.TrimSpace(n); n != "" && !slices.Contains(r.RedactEnv, n) {
-			r.RedactEnv = append(r.RedactEnv, n)
-		}
-	}
+	r.RedactEnv = e.RedactEnv()
 	if r.Model == "" {
 		return r, ErrNoModel
 	}
@@ -143,6 +139,18 @@ func (e Effective) Build() (Run, error) {
 		return r, ErrNoBaseURL
 	}
 	return r, nil
+}
+
+// RedactEnv is the redact_env names without blanks or repeats. It needs no
+// model or endpoint, so commands outside a session can use it.
+func (e Effective) RedactEnv() []string {
+	var names []string
+	for _, n := range strings.Split(e["redact_env"].Raw, ",") {
+		if n = strings.TrimSpace(n); n != "" && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	return names
 }
 
 // sandboxKeys alone are validated by SandboxRun, so a broken model or

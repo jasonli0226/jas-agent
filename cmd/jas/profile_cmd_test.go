@@ -280,3 +280,15 @@ func TestProfileShow_ResolvedPrintsSkillWarnings(t *testing.T) {
 	ok(t, code == 0, out)
 	assert.Contains(t, se, `exclude names "ghost"`)
 }
+
+// The shown chain's redact_env names apply, whichever profile is active, and
+// the merged value lists every profile that adds names.
+func TestProfileShow_ResolvedRedactEnv(t *testing.T) {
+	userHome, _ := chainHome(t, map[string]string{"config.json": `{"redact_env":"V_PARENT"}`},
+		map[string]string{"config.json": `{"redact_env":"V_CHILD"}`, "AGENTS.md": "use value-child and value-parent"})
+	env := append(jasEnv(userHome, "http://127.0.0.1:1"), "V_CHILD=value-child", "V_PARENT=value-parent")
+	out, se, code := runJas(t, env, "profile", "show", "c", "--resolved")
+	ok(t, code == 0, se)
+	assert.Contains(t, out, "use [REDACTED:exact] and [REDACTED:exact]")
+	assert.Contains(t, out, "redact_env  V_CHILD,V_PARENT  (c, p)")
+}

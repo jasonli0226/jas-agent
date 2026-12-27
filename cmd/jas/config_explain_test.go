@@ -109,3 +109,16 @@ func TestCLI_ConfigGetExplainSanitizesKey(t *testing.T) {
 	out, _, _ := runJas(t, nil, "config", "get", "--explain", "models.a\x1b[31mX.context_window")
 	assert.NotContains(t, out, "\x1b")
 }
+
+func TestCLI_ConfigGetExplainUnion(t *testing.T) {
+	home := t.TempDir()
+	writeGlobal(t, home, `{"redact_env":"SENTRY_DSN"}`)
+	out, errOut, code := runJas(t, []string{"JAS_HOME=" + home, "JAS_REDACT_ENV=STRIPE_LIVE"}, "config", "get", "--explain", "redact_env")
+	assert.Eq(t, code, 0)
+	assert.Eq(t, errOut, "")
+	assert.Contains(t, out, "redact_env = STRIPE_LIVE,SENTRY_DSN   (merged)")
+	assert.NotContains(t, out, "wins")
+	if lineWith(out, "env", "STRIPE_LIVE", "<- merged") == "" || lineWith(out, "global", "SENTRY_DSN", "<- merged") == "" {
+		t.Fatalf("a contributing layer is not marked:\n%s", out)
+	}
+}

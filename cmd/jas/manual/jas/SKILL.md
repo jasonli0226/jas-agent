@@ -141,7 +141,7 @@ repository and the global default for personal ones.
 - cap thinking tokens: `jas config set reasoning_effort low`
 - a local model's window: `jas config set models.<id>.context_window <n>`
 - a self-hosted endpoint: `jas config set providers.<name>.base_url <url>`
-- where a value comes from: `jas config get --explain <key>` (every layer, the winner marked), `jas config list`
+- where a value comes from: `jas config get --explain <key>` (every layer, the winner marked; `redact_env` merges them), `jas config list`
 - is the config broken or ignored: `jas config doctor` (exit 2 on a failure)
 
 ## Approval and safety

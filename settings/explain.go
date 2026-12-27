@@ -17,6 +17,7 @@ type ExplainRow struct {
 	Note   string // "per run", or "ignored: <reason>" for a value a session drops
 	Source Source // the label Resolve gives this layer; "" for the flag row
 	Wins   bool
+	Merged bool // one of the values a union key joins
 }
 
 // Explanation is every layer's value for one key and which one a session uses.
@@ -25,6 +26,7 @@ type Explanation struct {
 	Source     Source
 	Summary    string
 	Live       bool
+	Merged     bool // a union key: Value joins every row marked Merged
 	Rows       []ExplainRow
 }
 
@@ -39,8 +41,9 @@ type ExplainInput struct {
 
 const untrustedReason = "project not trusted"
 
-// Explain lists key's value in every layer, marking the one a session started
-// with in's trust decision would use. It never judges a value: doctor does.
+// Explain lists key's value in every layer, marking the one (for a union key,
+// each one) a session started with in's trust decision would use. It never
+// judges a value: doctor does.
 func Explain(key string, in ExplainInput) (Explanation, error) {
 	env := in.Env
 	if env == nil {
@@ -49,9 +52,9 @@ func Explain(key string, in ExplainInput) (Explanation, error) {
 	view, _ := in.Layers.ForProject(in.Trusted)
 	ex := Explanation{Key: key}
 	var head, tail []ExplainRow
-	plain := false
+	plain, union := false, false
 	if k, ok := LookupKey(key); ok {
-		plain = true
+		plain, union = true, k.Union
 		ex.Summary, ex.Live = k.Summary, k.Live
 		if k.Flag {
 			head = append(head, ExplainRow{Layer: "flag", Where: "--" + k.Name, Note: "per run"})
@@ -100,6 +103,11 @@ func Explain(key string, in ExplainInput) (Explanation, error) {
 	rows := append(head, in.fileRows(key, plain)...)
 	rows = append(rows, tail...)
 	for i := range rows {
+		if union {
+			rows[i].Merged = rows[i].Set && rows[i].Note == ""
+			ex.Merged = ex.Merged || rows[i].Merged
+			continue
+		}
 		// An ignored value is absent from view, so it can never be the source.
 		rows[i].Wins = rows[i].Source != "" && rows[i].Source == ex.Source && rows[i].Note == ""
 	}

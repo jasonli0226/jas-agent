@@ -216,7 +216,7 @@ func ancestorHas(byFolder [][]skills.Skill, i int, name string) bool {
 // a set now overrides and an unset reveals. "" for any other scope, a key
 // a profile may not set, or a key no parent sets.
 func inheritedNote(l settings.Layers, scope settings.Scope, key string, unset bool) string {
-	if scope != settings.ScopeProfile || settings.CheckWriteScope(key, scope) != nil {
+	if scope != settings.ScopeProfile || isUnionKey(key) || settings.CheckWriteScope(key, scope) != nil {
 		return ""
 	}
 	for _, p := range l.ProfileParents {

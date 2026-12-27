@@ -149,16 +149,33 @@ func usageErr(format string, a ...any) error {
 }
 
 // errorRedactor is the session's redactor, or before setup built one, a
-// redactor over the env keys and the keys stored in auth.json, so an error
-// that quotes a stored key is masked too. An unreadable auth.json is skipped:
-// the error being reported matters more than a complete key list.
+// redactor over the environment's secrets, the variables userRedactEnv names
+// and the keys stored in auth.json, so an error that quotes one is masked
+// too. An unreadable auth.json is skipped: the error being reported matters
+// more than a complete key list.
 func errorRedactor() *core.Redactor {
 	if reportRedactor != nil {
 		return reportRedactor
 	}
 	var auth map[string]settings.AuthEntry
+	var redactEnv []string
 	if home, err := settingsHome(); err == nil {
 		auth, _ = settings.LoadAuth(filepath.Join(home, authFile))
+		redactEnv = userRedactEnv(home)
 	}
-	return newRedactor(authKeys(auth, os.Getenv)...)
+	return sessionRedactor("", auth, redactEnv)
+}
+
+// userRedactEnv is redact_env from JAS_REDACT_ENV, the global file and the
+// profile chain they select. Project files are left out: they need a trust
+// decision, which a command outside a session does not make. A file that does
+// not load is skipped, as in errorRedactor.
+func userRedactEnv(home string) []string {
+	global, _ := settings.LoadFile(settings.GlobalConfigPath(home))
+	layers := settings.Layers{Global: global}
+	name, src := settings.ResolveProfile(nil, os.Getenv, layers)
+	if prof, _, err := loadProfile(home, name, src); err == nil {
+		layers = layers.WithProfileChain(prof.name, prof.layer, prof.parentFiles())
+	}
+	return settings.Resolve(nil, os.Getenv, layers).RedactEnv()
 }

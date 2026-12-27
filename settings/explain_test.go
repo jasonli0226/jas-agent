@@ -245,3 +245,38 @@ func TestExplain_ZeroWindowIgnored(t *testing.T) {
 		t.Fatalf("winner %+v value %q", w, ex.Value)
 	}
 }
+
+// A union key has no single winner: every layer a session reads contributes.
+func TestExplain_UnionMarksEverySetLayer(t *testing.T) {
+	l := Layers{Global: vals("redact_env", "G"), Project: vals("redact_env", "P"), Local: vals()}.
+		WithProfileChain("ds", vals("redact_env", "C"), []ProfileFile{{"base", vals("redact_env", "B")}})
+	env := func(k string) string {
+		if k == "JAS_REDACT_ENV" {
+			return "E"
+		}
+		return ""
+	}
+	merged := func(ex Explanation) string {
+		var out []string
+		for _, r := range ex.Rows {
+			if r.Merged {
+				out = append(out, r.Value)
+			}
+			if r.Wins {
+				t.Errorf("union row wins: %+v", r)
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	ex := explain(t, "redact_env", ExplainInput{Layers: l, Trusted: true, HasRoot: true, Env: env})
+	if got := merged(ex); got != "E,P,C,B,G" || ex.Value != got || !ex.Merged {
+		t.Fatalf("merged rows %q, value %q, merged %v", got, ex.Value, ex.Merged)
+	}
+	ex = explain(t, "redact_env", ExplainInput{Layers: l, HasRoot: true, Env: env})
+	if got := merged(ex); got != "E,C,B,G" || ex.Value != got {
+		t.Fatalf("untrusted: merged rows %q, value %q", got, ex.Value)
+	}
+	if ex = explain(t, "redact_env", ExplainInput{}); ex.Merged || merged(ex) != "" {
+		t.Fatalf("unset: %+v", ex)
+	}
+}

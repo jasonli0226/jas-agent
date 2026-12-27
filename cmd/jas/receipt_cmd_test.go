@@ -280,3 +280,15 @@ func TestReceiptCmd_VerifySandbox(t *testing.T) {
 	_, _, code = runJas(t, env, "receipt", "--require-sandbox", ok)
 	assert.Eq(t, code, 2)
 }
+
+func TestReceiptCmd_MDRedactEnv(t *testing.T) {
+	log := `{"v":1,"id":"e1","seq":1,"ts":"2026-12-21T10:00:01Z","type":"session_started","parent_id":null,"session_id":"s"}
+{"v":1,"id":"e2","seq":2,"ts":"2026-12-21T10:00:02Z","type":"user_message","parent_id":"e1","content":[{"type":"text","text":"use plain-value-1"}]}
+`
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	assert.NoErr(t, os.WriteFile(path, []byte(log), 0o600))
+	env := append(receiptEnv(testutil.TempHome(t)), "JAS_REDACT_ENV=NEUTRAL", "NEUTRAL=plain-value-1")
+	out, _, code := runJas(t, env, "receipt", "--md", path)
+	assert.Eq(t, code, 0)
+	assert.Contains(t, out, "use [REDACTED:exact]")
+}

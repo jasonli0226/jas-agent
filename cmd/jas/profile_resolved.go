@@ -42,7 +42,13 @@ func profileShowResolved(home, name string, src settings.Source) error {
 	if err != nil {
 		return err
 	}
-	redact := sessionRedactor(os.Getenv(settings.EnvAPIKey), auth, nil).Redact
+	global, err := settings.LoadFile(settings.GlobalConfigPath(home))
+	if err != nil {
+		return err
+	}
+	layers := settings.Layers{Global: global}.WithProfileChain(prof.name, prof.layer, prof.parentFiles())
+	redactEnv := settings.Resolve(nil, os.Getenv, layers).RedactEnv()
+	redact := sessionRedactor(os.Getenv(settings.EnvAPIKey), auth, redactEnv).Redact
 	text, mergeWarns := profileAgentsMerge(prof, redact)
 	if text != "" {
 		fmt.Println(text)
@@ -68,14 +74,22 @@ func profileShowResolved(home, name string, src settings.Source) error {
 }
 
 // printResolvedSettings prints the chain's merged plain settings, each with
-// the profile that sets it (the nearest one to the active profile wins).
+// the profile that sets it (the nearest one to the active profile wins; a
+// union key joins them all, nearest first, as a session does).
 // Keys a profile may not set, and keys that are no longer settings, are left
 // out, as the session ignores them.
 func printResolvedSettings(prof profileState) {
 	value, owner := map[string]string{}, map[string]string{}
 	for _, p := range prof.parts() { // root first, so a child overrides
 		for k, v := range p.layer.Values {
-			if _, known := settings.LookupKey(k); !known || settings.CheckWriteScope(k, settings.ScopeProfile) != nil {
+			spec, known := settings.LookupKey(k)
+			if !known || settings.CheckWriteScope(k, settings.ScopeProfile) != nil {
+				continue
+			}
+			if spec.Union && value[k] != "" {
+				if v != "" {
+					value[k], owner[k] = v+","+value[k], p.name+", "+owner[k]
+				}
 				continue
 			}
 			value[k], owner[k] = v, p.name

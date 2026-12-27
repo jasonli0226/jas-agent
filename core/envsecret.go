@@ -2,6 +2,7 @@ package core
 
 import (
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -20,6 +21,10 @@ var envLocatorSuffixes = []string{"PATH", "FILE", "DIR", "SOCK", "URL", "HOST"}
 // envBaseNames are variables whose values (paths, locale, user name) appear
 // in ordinary output; a secret-named variable holding the same value is skipped.
 var envBaseNames = []string{"PATH", "HOME", "USER", "LANG", "TERM", "TMPDIR", "PWD", "SHELL"}
+
+// gpgFingerprintRe matches a v4 key fingerprint. The official Python images
+// publish the release signer's in GPG_KEY; it is public, not a secret.
+var gpgFingerprintRe = regexp.MustCompile(`^[0-9A-Fa-f]{40}$`)
 
 // EnvSecrets returns the values in environ to redact exactly: values of
 // secret-named variables that are long and random enough, values of the
@@ -51,6 +56,7 @@ func EnvSecrets(environ, extraNames []string) []string {
 		switch {
 		case extra[upper] && len(v) >= envSecretMinLen:
 			add(v)
+		case upper == "GPG_KEY" && gpgFingerprintRe.MatchString(v):
 		case secretEnvName(upper) && !looksLikePath(v) && len(v) >= envSecretMinLen && shannon(v) >= assignMinEntropy:
 			add(v)
 		}

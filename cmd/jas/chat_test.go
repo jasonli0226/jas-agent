@@ -621,3 +621,14 @@ func TestChatBackend_RunCheck(t *testing.T) {
 	assert.Eq(t, runs[0]["round"], any(1.0))
 	assert.Eq(t, runs[0]["exit_code"], any(3.0))
 }
+
+// Layers of a union key add up, so no write to one is overridden by, or
+// overrides, another.
+func TestSettingNotes_UnionKeyHasNone(t *testing.T) {
+	for _, unset := range []bool{false, true} {
+		assert.Eq(t, overrideNote(settings.Value{Raw: "A,B", Source: settings.SourceLocal}, settings.ScopeGlobal, "redact_env", "B", unset, "work"), "")
+		l := settings.Layers{}.WithProfileChain("c", settings.File{},
+			[]settings.ProfileFile{{Name: "p", File: settings.File{Values: map[string]string{"redact_env": "A"}}}})
+		assert.Eq(t, inheritedNote(l, settings.ScopeProfile, "redact_env", unset), "")
+	}
+}

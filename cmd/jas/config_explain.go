@@ -47,6 +47,8 @@ func configExplain(home, root string, trusted bool, layers settings.Layers, key 
 	}
 	key = clean(key) // argv can carry repository text when an agent runs this
 	switch {
+	case ex.Merged:
+		fmt.Fprintf(out, "%s = %s   (merged)\n", key, clean(ex.Value))
 	case ex.Value != "":
 		fmt.Fprintf(out, "%s = %s   (%s)\n", key, clean(ex.Value), clean(string(ex.Source)))
 	case ex.Source != "" && ex.Source != settings.SourceDefault:
@@ -69,7 +71,7 @@ func configExplain(home, root string, trusted bool, layers settings.Layers, key 
 }
 
 // explainCell is a row's value column: the value or why there is none, then
-// an ignore note or the winner mark.
+// an ignore note or the winner or merged mark.
 func explainCell(r settings.ExplainRow, clean func(string) string) string {
 	var parts []string
 	switch {
@@ -84,6 +86,8 @@ func explainCell(r settings.ExplainRow, clean func(string) string) string {
 	}
 	if r.Note != "" {
 		parts = append(parts, "("+r.Note+")")
+	} else if r.Merged {
+		parts = append(parts, "<- merged")
 	} else if r.Wins && r.Set {
 		parts = append(parts, "<- wins")
 	}

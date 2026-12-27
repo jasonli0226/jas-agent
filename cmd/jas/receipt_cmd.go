@@ -68,9 +68,9 @@ func receiptMarkdown(f *os.File, path string, s receipt.Summary, stdout io.Write
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}
-	// The log was redacted when written; the built-in patterns run again
+	// The log was redacted when written; redaction runs again
 	// because the transcript is meant to leave the machine.
-	md, err := receipt.Transcript(f, s, newRedactor().Redact)
+	md, err := receipt.Transcript(f, s, errorRedactor().Redact)
 	if err != nil {
 		return fmt.Errorf("read %s: %w", path, err)
 	}

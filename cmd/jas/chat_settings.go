@@ -232,9 +232,10 @@ func scopeFlag(src settings.Source) string {
 // scope adds when eff, the effective value after it, comes from a narrower
 // layer: the change is stored but not what this session uses. active is the
 // chat's profile: --in-profile writes only its config.json, so an unset there
-// cannot remove a value a parent profile sets.
+// cannot remove a value a parent profile sets. A union key gets no note: its
+// layers add up.
 func overrideNote(eff settings.Value, scope settings.Scope, key, value string, unset bool, active string) string {
-	if sourceRank(eff.Source) >= sourceRank(scopeSource[scope]) {
+	if isUnionKey(key) || sourceRank(eff.Source) >= sourceRank(scopeSource[scope]) {
 		return ""
 	}
 	flag := scopeFlag(eff.Source)
@@ -253,6 +254,11 @@ func overrideNote(eff settings.Value, scope settings.Scope, key, value string, u
 		note += fmt.Sprintf("; /settings --%s %s %s to change it there", flag, key, value)
 	}
 	return note
+}
+
+func isUnionKey(key string) bool {
+	k, ok := settings.LookupKey(key)
+	return ok && k.Union
 }
 
 func parseWriteScope(scope, def string) (settings.Scope, error) {
