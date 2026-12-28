@@ -56,3 +56,96 @@ jobs:
             dist/jas_*.zip
             dist/checksums.txt
           generate_release_notes: true
+
+      - name: Update Homebrew formula
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HOMEBREW_TAP_TOKEN:-}" ]; then
+            echo "HOMEBREW_TAP_TOKEN not set; skipping Homebrew tap update."
+            exit 0
+          fi
+          VERSION="${GITHUB_REF_NAME#v}"
+          case "${VERSION}" in
+            *-*)
+              echo "Skipping Homebrew tap update for prerelease ${VERSION}."
+              exit 0
+              ;;
+          esac
+
+          sha_for() {
+            awk -v f="$1" '$2 == f { print $1 }' dist/checksums.txt
+          }
+          DARWIN_ARM64_SHA="$(sha_for "jas_${VERSION}_darwin_arm64.tar.gz")"
+          DARWIN_AMD64_SHA="$(sha_for "jas_${VERSION}_darwin_amd64.tar.gz")"
+          LINUX_ARM64_SHA="$(sha_for "jas_${VERSION}_linux_arm64.tar.gz")"
+          LINUX_AMD64_SHA="$(sha_for "jas_${VERSION}_linux_amd64.tar.gz")"
+          for s in "${DARWIN_ARM64_SHA}" "${DARWIN_AMD64_SHA}" "${LINUX_ARM64_SHA}" "${LINUX_AMD64_SHA}"; do
+            if [ -z "${s}" ]; then
+              echo "Missing SHA256 checksum for version ${VERSION}" >&2
+              exit 1
+            fi
+          done
+
+          cat > dist/jas.rb <<EOF
+          class Jas < Formula
+            desc "Inline Go coding-agent harness for terminal chat and verifiable CI runs"
+            homepage "https://jasonli0226.github.io/jas-agent/"
+            version "${VERSION}"
+            license "MIT"
+
+            on_macos do
+              on_arm do
+                url "https://github.com/jasonli0226/jas-agent/releases/download/v#{version}/jas_#{version}_darwin_arm64.tar.gz"
+                sha256 "${DARWIN_ARM64_SHA}"
+              end
+
+              on_intel do
+                url "https://github.com/jasonli0226/jas-agent/releases/download/v#{version}/jas_#{version}_darwin_amd64.tar.gz"
+                sha256 "${DARWIN_AMD64_SHA}"
+              end
+            end
+
+            on_linux do
+              on_arm do
+                url "https://github.com/jasonli0226/jas-agent/releases/download/v#{version}/jas_#{version}_linux_arm64.tar.gz"
+                sha256 "${LINUX_ARM64_SHA}"
+              end
+
+              on_intel do
+                url "https://github.com/jasonli0226/jas-agent/releases/download/v#{version}/jas_#{version}_linux_amd64.tar.gz"
+                sha256 "${LINUX_AMD64_SHA}"
+              end
+            end
+
+            def install
+              bin.install "jas"
+            end
+
+            test do
+              assert_match "jas #{version}", shell_output("#{bin}/jas --version")
+            end
+          end
+          EOF
+
+          export GH_TOKEN="${HOMEBREW_TAP_TOKEN}"
+          EXISTING_SHA="$(gh api repos/jasonli0226/homebrew-tap/contents/Formula/jas.rb --jq .sha 2>/dev/null || true)"
+          CONTENT_B64="$(base64 -w 0 < dist/jas.rb)"
+          if [ -n "${EXISTING_SHA}" ]; then
+            EXISTING_B64="$(gh api repos/jasonli0226/homebrew-tap/contents/Formula/jas.rb --jq '.content | gsub("\n"; "")')"
+            if [ "${CONTENT_B64}" = "${EXISTING_B64}" ]; then
+              echo "Homebrew formula already up to date for ${VERSION}."
+              exit 0
+            fi
+            gh api -X PUT repos/jasonli0226/homebrew-tap/contents/Formula/jas.rb \
+              -f message="chore: bump jas to ${VERSION}" \
+              -f content="${CONTENT_B64}" \
+              -f sha="${EXISTING_SHA}" \
+              --jq .commit.html_url
+          else
+            gh api -X PUT repos/jasonli0226/homebrew-tap/contents/Formula/jas.rb \
+              -f message="chore: add jas ${VERSION}" \
+              -f content="${CONTENT_B64}" \
+              --jq .commit.html_url
+          fi
