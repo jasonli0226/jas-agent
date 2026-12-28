@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"unicode/utf8"
 
@@ -72,7 +74,49 @@ func (m *Model) onPaste(msg tea.PasteMsg) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
-	return cmd
+	if m.ask != nil || m.approval != nil || m.deliver != nil {
+		return cmd
+	}
+	// A file drop arrives as an ordinary paste. Keep filesystem checks off
+	// the event loop and leave the user's text (including quoting) intact.
+	root, gen := m.o.Root, m.gen
+	return tea.Batch(cmd, func() tea.Msg {
+		rows := pastedFileRows(root, msg.Content)
+		if len(rows) == 0 {
+			return nil
+		}
+		return pastedFilesMsg{gen: gen, rows: rows}
+	})
+}
+
+type pastedFilesMsg struct {
+	gen  int
+	rows []string
+}
+
+func pastedFileRows(root, text string) []string {
+	var rows []string
+	for _, line := range strings.Split(strings.TrimSpace(text), "\n") {
+		path := strings.TrimSpace(line)
+		if len(path) >= 2 && (path[0] == '\'' || path[0] == '"') && path[0] == path[len(path)-1] {
+			path = path[1 : len(path)-1]
+		}
+		if path == "" || strings.Contains(path, "://") || strings.HasPrefix(path, "//") || strings.HasPrefix(path, "\\\\") {
+			return nil
+		}
+		if filepath.Separator == '/' {
+			path = strings.ReplaceAll(path, "\\ ", " ")
+		}
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(root, path)
+		}
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			return nil
+		}
+		rows = append(rows, "📎 "+filepath.Base(path))
+	}
+	return rows
 }
 
 // submitText is the trimmed input with paste markers expanded: what a submit sends.

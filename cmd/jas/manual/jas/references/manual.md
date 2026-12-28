@@ -975,6 +975,12 @@ profile (`profile` in the global config) and switches to it.
 On native Windows, Shift+Enter works even when the terminal collapses it to
 Enter (jas probes the physical Shift key; not under WSL or SSH).
 
+When a terminal sends a dropped file as a paste, chat shows a row such as
+`📎 notes.txt` above the input. You can also paste local file paths, one per
+line. Each path must name a regular file. Relative paths start at the project
+folder. The row confirms the path was pasted. It leaves the text editable and
+doesn't read or send file contents.
+
 A paste of more than 10 lines or 1000 characters goes into the input as one
 marker, `[paste #N +L lines]` (or `[paste #N C chars]`), so the cursor and the
 rest of your message stay easy to edit. Backspace or Delete next to a marker

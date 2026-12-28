@@ -149,6 +149,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.quitting && m.picker == nil {
 			return m, m.onPaste(msg)
 		}
+	case pastedFilesMsg:
+		if msg.gen == m.gen && !m.quitting {
+			return m, m.notice(msg.rows...)
+		}
 	case hintMsg:
 		m.tip(msg.id, msg.text)
 		return m, nil
