@@ -129,22 +129,26 @@ jobs:
           EOF
 
           export GH_TOKEN="${HOMEBREW_TAP_TOKEN}"
-          EXISTING_SHA="$(gh api repos/jasonli0226/homebrew-tap/contents/Formula/jas.rb --jq .sha 2>/dev/null || true)"
+          API_PATH="repos/jasonli0226/homebrew-tap/contents/Formula/jas.rb"
           CONTENT_B64="$(base64 -w 0 < dist/jas.rb)"
-          if [ -n "${EXISTING_SHA}" ]; then
-            EXISTING_B64="$(gh api repos/jasonli0226/homebrew-tap/contents/Formula/jas.rb --jq '.content | gsub("\n"; "")')"
+          if gh api "${API_PATH}" >dist/tap-formula.json 2>dist/tap-formula.err; then
+            EXISTING_SHA="$(jq -r .sha dist/tap-formula.json)"
+            EXISTING_B64="$(jq -r '.content | gsub("\n"; "")' dist/tap-formula.json)"
             if [ "${CONTENT_B64}" = "${EXISTING_B64}" ]; then
               echo "Homebrew formula already up to date for ${VERSION}."
               exit 0
             fi
-            gh api -X PUT repos/jasonli0226/homebrew-tap/contents/Formula/jas.rb \
+            gh api -X PUT "${API_PATH}" \
               -f message="chore: bump jas to ${VERSION}" \
               -f content="${CONTENT_B64}" \
               -f sha="${EXISTING_SHA}" \
               --jq .commit.html_url
-          else
-            gh api -X PUT repos/jasonli0226/homebrew-tap/contents/Formula/jas.rb \
+          elif grep -q 'HTTP 404' dist/tap-formula.err; then
+            gh api -X PUT "${API_PATH}" \
               -f message="chore: add jas ${VERSION}" \
               -f content="${CONTENT_B64}" \
               --jq .commit.html_url
+          else
+            cat dist/tap-formula.err >&2
+            exit 1
           fi

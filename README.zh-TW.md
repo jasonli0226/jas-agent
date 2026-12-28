@@ -9,7 +9,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 繁體中文 · [文件網站](https://jasonli0226.github.io/jas-agent/)
 
-> 本文是英文版的摘要翻譯，以[英文版](README.md)為準（基於 `2b81585`）。
+> 本文是英文版的摘要翻譯，以[英文版](README.md)為準（基於 `7953f27`）。
 
 *儲存庫名為 `jas-agent`，安裝後的命令列工具是 `jas`。*
 
