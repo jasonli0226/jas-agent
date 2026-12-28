@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 ### Added
+- Homebrew tap (`brew install jasonli0226/tap/jas`) for macOS and Linux, with automatic formula updates on stable tag releases when `HOMEBREW_TAP_TOKEN` is configured.
 - `jas config doctor` adds an `info` line when `web_tools=true` runs with an explicit `approve=never` and `sandbox=off`, and when no `guard_model` is set. The exit code is unchanged (#593).
 ### Changed
 - A URL with a password held in an environment variable such as `DATABASE_URL` is redacted to `postgres://app:[REDACTED:url_password]@db.prod:5432/orders` instead of `[REDACTED:exact]`, so the host and database stay readable. A variable that is secret-named or listed in `redact_env` is still redacted whole (#586).

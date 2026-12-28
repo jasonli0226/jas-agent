@@ -286,6 +286,12 @@ pre {
   opacity: 0.92;
 }
 
+.install-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .install-bar {
   display: flex;
   align-items: center;

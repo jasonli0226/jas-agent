@@ -14,9 +14,15 @@
         <a class="btn" href="{{REPO_URL}}">View jas-agent on GitHub</a>
         <a class="btn" href="{{REPO_URL}}/releases">Prebuilt Binaries</a>
       </div>
-      <div class="install-bar" aria-label="Install jas-agent with Go">
-        <code><span class="prompt-sigil">$</span>go install github.com/jasonli0226/jas-agent/cmd/jas@latest</code>
-        <button class="copy-btn" type="button" data-copy="go install github.com/jasonli0226/jas-agent/cmd/jas@latest">Copy</button>
+      <div class="install-stack">
+        <div class="install-bar" aria-label="Install jas-agent with Homebrew">
+          <code><span class="prompt-sigil">$</span>brew install jasonli0226/tap/jas</code>
+          <button class="copy-btn" type="button" data-copy="brew install jasonli0226/tap/jas">Copy</button>
+        </div>
+        <div class="install-bar" aria-label="Install jas-agent with Go">
+          <code><span class="prompt-sigil">$</span>go install github.com/jasonli0226/jas-agent/cmd/jas@latest</code>
+          <button class="copy-btn" type="button" data-copy="go install github.com/jasonli0226/jas-agent/cmd/jas@latest">Copy</button>
+        </div>
       </div>
     </div>
   </section>

@@ -61,7 +61,13 @@ check round 1: go test ./... → exit 0
 
 ## Install
 
-**Prebuilt binaries (recommended)** — static (`CGO_ENABLED=0`) builds for Linux (amd64, arm64), macOS (amd64, arm64), and Windows (amd64), with `checksums.txt`, are published on [GitHub Releases](https://github.com/jasonli0226/jas-agent/releases).
+**Homebrew (macOS & Linux):**
+
+```sh
+brew install jasonli0226/tap/jas
+```
+
+**Prebuilt binaries** — static (`CGO_ENABLED=0`) builds for Linux (amd64, arm64), macOS (amd64, arm64), and Windows (amd64), with `checksums.txt`, are published on [GitHub Releases](https://github.com/jasonli0226/jas-agent/releases).
 
 **With Go 1.27+:**
 

@@ -62,7 +62,13 @@ check round 1: go test ./... → exit 0
 
 ## 安裝
 
-**預編譯二進位制（推薦）** — Linux（amd64、arm64）、macOS（amd64、arm64）與 Windows（amd64）的靜態建置（`CGO_ENABLED=0`）及 `checksums.txt` 發佈在 [GitHub Releases](https://github.com/jasonli0226/jas-agent/releases)。
+**Homebrew（macOS 與 Linux）：**
+
+```sh
+brew install jasonli0226/tap/jas
+```
+
+**預編譯二進位制** — Linux（amd64、arm64）、macOS（amd64、arm64）與 Windows（amd64）的靜態建置（`CGO_ENABLED=0`）及 `checksums.txt` 發佈在 [GitHub Releases](https://github.com/jasonli0226/jas-agent/releases)。
 
 **使用 Go 1.27+：**
 
