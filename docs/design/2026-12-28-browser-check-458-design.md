@@ -5,6 +5,28 @@ made while writing this document and have not been discussed.
 
 Facts and sources: `docs/research/browser-driver.md`.
 
+## Update 2026-12-31: move the skill to its own project
+
+The owner proposed building browser use as a separate project that any coding
+agent can install, instead of a skill built into jas. Not settled yet; to be
+discussed.
+
+- **Why.** Browser use helps web development, but many jobs never need it: a
+  security audit, a CI run, a refactor. Keeping it out of jas keeps the core
+  small, and Claude Code, Pi, Codex and jas could all use the same package.
+- **Shape.** Mostly a skill that wraps an existing browser CLI (Playwright CLI,
+  as picked below), not a new browser app. It adds what those CLIs lack:
+  localhost or allowed hosts only, a throwaway profile, page text treated as
+  untrusted, one flow per command, always closing the browser, and short notes
+  per agent (for jas, its sandbox). A CLI of its own only if a real gap shows
+  up.
+- **What jas keeps.** Installing it with `jas skill install <git repo>`, and
+  optionally `shell` marking browser CLI output as untrusted, as it does for
+  `curl` (see Marking the output).
+- **Effect on this document.** The skill described below would live in that
+  project rather than in `cmd/jas/manual/browser-check/`. #458 would then be
+  parked with a pointer to it.
+
 ## Why
 
 After changing a frontend, the agent can run tests and `curl` the page, but it
