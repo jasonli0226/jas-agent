@@ -164,22 +164,6 @@ func TestChat_ModelPicker(t *testing.T) {
 	assert.Eq(t, c.m.picker == nil, true)
 }
 
-// A model on another provider needs a new session: the provider and its
-// key are wired at session start, so switching a live session across
-// providers is refused instead of sending the new id to the old endpoint.
-func TestChat_ModelSwitchAcrossProvidersRefused(t *testing.T) {
-	b := newTestBackend(t)
-	b.provider = "vllm"
-	c := newTestChat(t, b)
-	c.m.live.Provider = "openrouter"
-	c.submit("/model m2")
-	assert.Contains(t, c.printedText(), "runs on vllm")
-	assert.Eq(t, c.m.live.Model, "m")
-	before, err := os.ReadFile(c.m.live.Path)
-	assert.NoErr(t, err)
-	assert.NotContains(t, string(before), "model_changed")
-}
-
 // Ctrl+S in the /model picker also stores the choice as the config default.
 func TestChat_ModelPickerCtrlSSetsDefault(t *testing.T) {
 	b := newTestBackend(t)
@@ -191,20 +175,6 @@ func TestChat_ModelPickerCtrlSSetsDefault(t *testing.T) {
 	assert.Eq(t, strings.Join(b.defaults, ","), "m2")
 	assert.Contains(t, c.printedText(), "default model m2")
 	assert.Eq(t, c.m.picker == nil, true)
-}
-
-// Ctrl+S refuses a cross-provider default for the same reason Enter does:
-// the default would send the new model's id to the old endpoint.
-func TestChat_ModelDefaultAcrossProvidersRefused(t *testing.T) {
-	b := newTestBackend(t)
-	b.provider = "vllm"
-	c := newTestChat(t, b)
-	c.m.live.Provider = "openrouter"
-	c.submit("/model")
-	c.typeText("2")
-	c.key("ctrl+s")
-	assert.Eq(t, len(b.defaults), 0)
-	assert.Contains(t, c.printedText(), "runs on vllm")
 }
 
 // Regression: /model with a qualified reference ("openrouter/m2") sent
@@ -815,19 +785,6 @@ func TestChat_SettingsModelSwitchesLiveSession(t *testing.T) {
 	log, err := os.ReadFile(c.m.live.Path)
 	assert.NoErr(t, err)
 	assert.Contains(t, string(log), "model_changed")
-}
-
-// A /settings model on another provider keeps the live session on its
-// model (the provider is wired at start) but /new opens on the new one.
-func TestChat_SettingsModelAcrossProvidersWaitsForNew(t *testing.T) {
-	b := newTestBackend(t)
-	b.provider = "vllm"
-	c := newTestChat(t, b)
-	c.m.live.Provider = "openrouter"
-	c.submit("/settings model m2")
-	assert.Contains(t, c.printedText(), "runs on vllm")
-	assert.Eq(t, c.m.live.Model, "m")
-	assert.Eq(t, c.m.model, "m2")
 }
 
 func TestChat_SettingsHintsApplyLive(t *testing.T) {

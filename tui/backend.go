@@ -47,9 +47,12 @@ type Backend interface {
 	// starts on it. The chat calls it from the /model picker's Ctrl+S.
 	SetDefaultModel(model string) error
 	// ProviderOf names the provider a model reference resolves to; ""
-	// when unknown. The chat uses it to refuse switching a live session
-	// to another provider.
+	// when unknown. The chat uses it to start a new session for a model on
+	// another provider.
 	ProviderOf(model string) string
+	// CheckModel says why a session on model could not open: its provider
+	// does not resolve or has no key. It makes no request.
+	CheckModel(model string) error
 	// BareModel is the model id a reference resolves to on the provider it
 	// names; the reference itself when it names none. Switching models
 	// stores this, not the reference, so requests never carry a provider

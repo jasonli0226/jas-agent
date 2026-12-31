@@ -13,8 +13,8 @@ import (
 	"github.com/jasonli0226/jas-agent/tui"
 )
 
-// ProviderOf names the provider a model reference resolves to: for the
-// picker's cross-provider refusal. Bare ids resolve to the default provider.
+// ProviderOf names the provider a model reference resolves to. Bare ids
+// resolve to the default provider.
 func (b *chatBackend) ProviderOf(model string) string {
 	name, _, _, err := b.providerFor(model)
 	if err != nil {

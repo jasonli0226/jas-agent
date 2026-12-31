@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/providers"
 	"github.com/jasonli0226/jas-agent/settings"
 	"github.com/jasonli0226/jas-agent/tui"
@@ -121,4 +124,32 @@ func (b *chatBackend) qualified(model string) string {
 		return model
 	}
 	return qualify(b.e.cfg.Provider, []string{model})[0]
+}
+
+// CheckModel says why a session on model could not open, without a request.
+func (b *chatBackend) CheckModel(model string) error {
+	name, baseURL, _, err := b.providerFor(model)
+	if err != nil {
+		return err
+	}
+	if baseURL == "" {
+		return fmt.Errorf("no base_url for provider %q", name)
+	}
+	_, _, err = settings.ResolveKey(name, os.Getenv, b.e.auth)
+	return err
+}
+
+// resumeModel picks the model reference a saved session continues on. A
+// session held on a provider that is still configured at the same URL stays
+// there, whatever the default is now: resuming must not send its history to
+// another vendor. Otherwise core.ResumeModel decides.
+func (b *chatBackend) resumeModel(st core.ReplayState) (model, notice string) {
+	if st.Model != "" && st.Provider != "" && st.Provider != b.e.cfg.Provider {
+		ref := st.Provider + "/" + st.Model
+		name, baseURL, _, err := b.providerFor(ref)
+		if err == nil && name == st.Provider && strings.TrimRight(baseURL, "/") == strings.TrimRight(st.BaseURL, "/") {
+			return ref, ""
+		}
+	}
+	return core.ResumeModel(st, b.e.cfg.BaseURL, b.e.cfg.Model)
 }

@@ -29,6 +29,8 @@ type Model struct {
 	gen       int            // generation of live; output tagged otherwise is dropped
 	lastGen   int            // the newest generation handed out
 	model     string         // used by /new; follows /model and /resume
+	nextModel string         // what /new starts on instead of model; "" is model
+	openModel string         // what the /new in progress opens on
 	window    int
 	relief    int       // the window compaction measures against (Budget.EffWindow); 0 = window
 	branch    string    // git branch of the root, refreshed per session, run and branchRefresh mid-run

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -23,7 +24,7 @@ var commands = map[string]func(*Model, string) tea.Cmd{
 	"help": (*Model).cmdHelp,
 	"quit": (*Model).cmdQuit,
 	"new": func(m *Model, _ string) tea.Cmd {
-		return m.confirmStopTasks("start a new conversation", m.newSession)
+		return m.startNew(cmp.Or(m.nextModel, m.model))
 	},
 	"model":    (*Model).cmdModel,
 	"name":     (*Model).cmdName,

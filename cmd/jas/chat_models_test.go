@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
+	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/settings"
 )
 
@@ -93,4 +95,46 @@ func TestModelSources_SkipsKeylessPresetAndAnthropic(t *testing.T) {
 	b.e.layers.Global.Providers["groq"] = settings.ProviderEntry{API: settings.APIOpenAICompletions}
 	b.e.layers.Global.Providers["kimi"] = settings.ProviderEntry{BaseURL: "http://k", API: settings.APIAnthropicMessages}
 	assert.Eq(t, strings.Join(sourceNames(b), ","), "er")
+}
+
+func TestChatBackend_CheckModel(t *testing.T) {
+	b := modelsBackend(t, settings.ProviderCustom, "http://er/v1", false)
+	assert.NoErr(t, b.CheckModel("er/x"))
+	err := b.CheckModel("openrouter/x")
+	if err == nil {
+		t.Fatal("want an error without an OpenRouter key")
+	}
+	assert.Contains(t, err.Error(), "no API key for openrouter")
+	if b.CheckModel("x") == nil {
+		t.Fatal("want an error for custom without a base_url")
+	}
+}
+
+// A conversation goes back to the provider it was held on, also when the
+// default provider serves a model of the same id: its history must not move
+// to another vendor.
+func TestChatBackend_ResumeStaysOnRecordedProvider(t *testing.T) {
+	for _, defModel := range []string{"other", "z/m"} {
+		t.Run(defModel, func(t *testing.T) {
+			b := modelsBackend(t, "er", "http://er/v1", true)
+			b.e.cfg.Model, b.e.cfg.BaseURL = defModel, "http://er/v1"
+			saved, err := b.NewSession("openrouter/z/m", core.NewQuietUI(), core.AllowAll{})
+			assert.NoErr(t, err)
+			assert.NoErr(t, saved.Close("ok", 0))
+			live, notices, err := b.Resume(saved.Path, core.NewQuietUI(), core.AllowAll{})
+			assert.NoErr(t, err)
+			assert.NoErr(t, live.Close("ok", 0))
+			assert.Eq(t, live.Provider, settings.ProviderOpenRouter)
+			assert.Eq(t, live.Model, "openrouter/z/m")
+			assert.NotContains(t, strings.Join(notices, "\n"), "another provider")
+			var resumed map[string]any
+			for _, ev := range testutil.ReadEvents(t, saved.Path) {
+				if ev["type"] == core.EvSessionResumed {
+					resumed = ev
+				}
+			}
+			assert.Eq(t, resumed["base_url"].(string), "https://openrouter.ai/api/v1")
+			assert.Eq(t, resumed["model"].(string), "z/m")
+		})
+	}
 }

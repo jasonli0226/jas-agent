@@ -114,7 +114,7 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	if err != nil {
 		return nil, nil, errors.Join(err, log.Close())
 	}
-	model, notice := core.ResumeModel(st, b.e.cfg.BaseURL, b.e.cfg.Model)
+	model, notice := b.resumeModel(st)
 	provName, baseURL, bare, err := b.providerFor(model)
 	if err != nil {
 		return nil, nil, errors.Join(err, log.Close())
