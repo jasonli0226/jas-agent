@@ -1003,9 +1003,9 @@ in the transcript is the full text the model gets.
 | `/settings unset <key>` | remove a setting from global (`--global`, the default) or `--in-profile` / `--project` / `--local`; when a narrower layer still sets it, the confirmation says which and how to remove it there |
 | `/memory` | show the memory mode, the profile and project memory dirs, index size against the cap and note counts; says why when the dir is ignored. See [Memory](#memory) |
 | `/check` | run the scenario `check` (`check:` in a trusted `.jas/scenario.yaml`) now and print a one-line verdict: `check passed: <cmd> (<time>)` or `check failed: <cmd> (exit N)`; a failure asks `send the output to the model? [y/N]`, and `y` sends the output tail as the next message, worded as `jas run`'s fix round (Ctrl-O shows the tail); if a turn ran since the check, or the chat is busy, `y` says so and sends nothing (`/check` again). Without a check it prints `no check: add check: to .jas/scenario.yaml`. While a check runs, `/check` again (or Esc) stops it and prints `check stopped`. Logs `check_ran` with `round` 1 |
-| `/bg <prompt>` | start a background researcher on the prompt (`by: owner`): a read-only agent whose report goes to the agent when it ends. Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
+| `/bg <prompt>` | start a background read-only subagent on the prompt (`by: owner`, active profile): its report goes to the agent when it ends. Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
 | `/bg ! <command>` | start a shell command as a background task (`by: owner`, no approval, no deny floor, like `!`). Bare `/bg` hints both forms; `/bg !!` is refused (a task's result always goes to the agent). Chat only; works while a reply runs. See [Background tasks](#background-tasks) |
-| `/tasks [n \| stop n]` | list background tasks (one line each, as `task_status`, or `no background tasks`, or `background tasks are unavailable in this session` when the session has none); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview), or the first 40 lines of a researcher's report laid out like a reply (a longer one ends with a note naming its file, `tasks/<n>.md`); `/tasks stop <n>` stops it |
+| `/tasks [n \| stop n]` | list tasks and subagents (one line each, as `task_status`, or `no background tasks`, or `background tasks are unavailable in this session` when the session has none); `/tasks <n>` prints the tail of task n's log (redacted, capped like a `!` preview), or the first 40 lines of a subagent's report laid out like a reply (a longer one ends with a note naming its file, `tasks/<n>.md`); `/tasks stop <n>` stops it |
 | `/session` | session file, tokens used, context use |
 | `/cost` | token breakdown for the session and the last turn: `in N (C cached, P%; W cache write) · out N (R reasoning) tokens`; cached, cache-write and reasoning parts show only when the provider reported them. A background task that finishes during the last turn adds its in and out tokens to that turn's line. Tokens only, no prices |
 | `/thinking` | show or hide the model's thinking |
@@ -1079,31 +1079,11 @@ results ride it. Every result the agent receives is marked as untrusted
 data, so a hostile shell output or researcher report cannot steer the
 model on its own.
 
-**Researchers.** `/bg <prompt>` and the agent's `task_research` start a
-background researcher: an agent on the chat's provider and model, with
-`read`, `ls`, `grep`, `shell` and (with `web_tools=true`) `web_fetch` and
-`web_search` only, the chat's file confinement, deny floor and redaction,
-and no `write`, `edit`, memory writes or task tools. It is told not to change
-files, but its `shell` calls can, so they are gated at your approval level as
-usual. It has its own budget of 200k tokens (cached prompt tokens count as
-0.1 each and cache writes as 1.25, as for `jas run --max-tokens`) and `max_turns` turns; the request
-that would cross either asks for its final answer (wrap-up).
-Researchers count toward the 4 running tasks. Its events go to
-`~/.jas/sessions/<id>/tasks/<n>.events.jsonl` (not to the transcript) and its
-report to `tasks/<n>.md`; the report, redacted, is the result that goes to the
-agent. The transcript prints `▸ research#2 started: <first line>` and the end
-line as for shell tasks.
+**Subagents.** The agent's `subagent` tool (and `/bg <prompt>` for owner-started background lookups on the active profile) delegates a self-contained task to a subagent with its own clean context window, depth 1 (never receives `subagent`, `task_*`, or memory-write grants), its own 200k-token budget (cached prompt tokens count as 0.1 each and cache writes as 1.25, as for `jas run --max-tokens`) and `max_turns` turns (wrapping up before crossing either), and token spend rolled into the parent chat's `/cost` and `task_finished`.
 
-A researcher's approval prompt reads `[research#2] approve shell: …`. The main
-agent's prompts always go first: a researcher's prompt opens only when no
-reply runs, no other prompt is open, the input box is empty and no key was
-pressed for 1.5 seconds (so it never takes the box while you type), and the
-oldest waiting prompt opens first. While it waits, the task
-shows `waiting` in `/tasks` and the status line (`· 2 tasks (1 waiting)`).
-Answers work as for the main agent (`y`, `n`, `a`/`always`, with always
-grants shared with it), except that free text denies the call and steers
-**that researcher**, not the main agent. The one command it takes is
-`/tasks stop <n>`; stopping that researcher withdraws its prompt.
+- **Modes & concurrency.** `mode: "read_only"` (default) grants `read`, `ls`, `grep`, `shell` (gated at the effective approval level) and `web_fetch`/`web_search` when enabled; foreground read-only subagents in one assistant message run in parallel, and `background: true` runs asynchronously inside the 4-slot background limit. `mode: "edit"` adds `write`, `edit`, and trusted scenario `project` tools; it is **foreground only** (`background: true` is refused) and **serialized** as a barrier in `core.Executor` so two writers never race. Foreground `edit` subagents enforce scenario `edit_check` and protected paths, refuse writes to profile skills and memory, forward touched files to the parent session (triggering `scenario_check: turn`), and keep separate `FileStamps` (so the parent must re-read a file a subagent modified before overwriting it).
+- **Profile delegation & monotonic safety.** Passing `profile` loads any user profile under `~/.jas/profiles/` (unless it sets `subagent: false`, or sets `read_only: true` in its chain while `mode: "edit"` is requested). A subagent inherits the parent's live `(provider, base_url, model)` unless the target profile sets its own, and can specialize `AGENTS.md`, `skills/` and `model` or tighten safety — never loosen `approve`, `sandbox`, `guard`, `guard_actions`, `web_tools`, `max_turns`, `max_output_tokens`, or the deny floor. Delegating to a different profile on the same `(provider, base_url)` asks once at `shell`/`mutating` with a per-profile `always` grant; delegating across a different `(provider, base_url)` always asks (even at `approve=never`).
+- **Logs & approval prompts.** Each subagent writes its own events to `~/.jas/sessions/<id>/tasks/<n>.events.jsonl` (not forwarded to the transcript) and its redacted report to `tasks/<n>.md`. The transcript prints `▸ subagent#2 started (edit, go-dev): <first line>` and `✓ subagent#2 done (18s, 21.0k tok) — /tasks 2 to view` (replaying historical `kind: research` logs identically). Inner approval prompts read `[subagent#2] approve …`: foreground subagent prompts open immediately inline during the active turn, while background subagent prompts park until no reply runs, no other prompt is open, the input box is empty and no key was pressed for 1.5 seconds (oldest first; shown as `waiting` in `/tasks` and the status line). Answers work as for the main agent (`y`, `n`, `a`/`always`, with `always` grants shared), except free text denies the call and steers **that subagent**, and `/tasks stop <n>` withdraws its prompt.
 
 Lifecycle: with tasks running, `/quit`, `/new`, `/resume`
 and `/profile` ask before stopping them; Ctrl-C twice stops them and quits.
@@ -1148,8 +1128,8 @@ from the next start).
 ### Approval prompts
 
 `approve <tool>: <call>? [y/N/always]`, or `[y/N]` when the call can't get
-an [always grant](#always-grants) (a researcher's prompt starts with
-`[research#N]`):
+an [always grant](#always-grants) (a subagent's prompt starts with
+`[subagent#N]`):
 
 | answer | does |
 |---|---|
@@ -1492,8 +1472,8 @@ The page is redacted first. A `web_search` prompt shows the query and offers
 | any other text | deny, and pass the text to the model as steering |
 | Esc | cancel the call and stop the run (the model never sees the text). On a researcher's review it only denies that call and the researcher keeps running |
 
-A researcher's review shows as `[research#N] review ...` and waits until the
-chat is idle before it asks.
+A subagent's review shows as `[subagent#N] review ...` (immediately inline for
+a foreground subagent, or parked until idle for a background subagent).
 
 A `web: <host>` grant covers later fetches from that host only, not its
 subdomains, and is never saved. It does not skip any other approval.
@@ -1846,8 +1826,9 @@ jas config set --local guard_actions true
 
 An action is scored when all of these hold: a guard and `guard_actions=true`;
 the session is tainted (below); the tool is `shell`, `task_shell`, `project`,
-`write`, `edit`, `web_fetch`, `web_search` or `task_research` (its prompt is
-what the guard reads: a researcher could carry data out); and the call would
+`write`, `edit`, `web_fetch`, `web_search` or `subagent` (its mode, profile,
+background flag and prompt are what the guard reads: a subagent could carry
+data out or edit files); and the call would
 otherwise run without a prompt. Calls that already prompt keep that prompt and are not
 scored. Calls refused earlier (deny floor, protected paths, memory-write
 refusal) are refused as before and never reach the guard. A session that has
@@ -1866,11 +1847,11 @@ action leaves no `tool_started`.
 
 Which tools reach the check depends on the level. At `shell` the chat's and the
 terminal's level already prompts for `shell`, `task_shell` and `project`, so
-only `write`, `edit` (unless granted), the web tools and `task_research` reach
-it. At `mutating` every mutating call already prompts, so only the web tools,
-`task_research` and grant-covered mutating calls reach it. At `never` all eight
-tools do. The web tools and `task_research` never prompt, so they always
-qualify.
+only `write`, `edit` (unless granted), the web tools and unprompted `subagent`
+calls reach it. At `mutating` every mutating call already prompts, so only the
+web tools, unprompted `subagent` calls and grant-covered mutating calls reach
+it. At `never` all eight tools do. The web tools and same-profile `subagent`
+calls never prompt, so they always qualify.
 
 | verdict | chat at `shell`/`mutating` | chat at `never`; `jas run` with no terminal or at `never` | `jas run` on a terminal (`shell`+) |
 |---|---|---|---|
@@ -1890,23 +1871,28 @@ would otherwise be shown (a level prompt, a skill write that must ask). A
 `web_fetch` is checked before it runs and its page again after it returns; the
 two checks ask different questions.
 
-Background researchers are scored too, under the same rules: a researcher
-that has read an untrusted web result has its unasked guarded calls checked,
-with its research prompt as the task. A non-clean verdict parks a
-`[research#N] review <tool> after untrusted content: … allow this call? [y/N]`
-prompt that opens when the chat is idle, like a researcher's other prompts; at
-`never` it is denied. An `always` grant given in the main session covers a
-researcher's `unsure` calls too. Its notices (`checked <tool>: clean …`, the allowed-once
-answer to `a`) carry the same `[research#N]` prefix. When the guard denied any of its calls with no one to
-review them, the report delivered to the agent carries
-`[guard denied N call(s) in this research]` after its header line.
+Subagents are scored too, under the same rules: taint flows bidirectionally
+between parent and child (including mid-turn across a `read_only` subagent
+followed by a serialized `edit` subagent), so a tainted subagent has its
+unasked guarded calls checked with its subagent prompt as the task. A
+non-clean verdict shows a
+`[subagent#N] review <tool> after untrusted content: … allow this call? [y/N]`
+prompt (immediately inline for a foreground subagent, or parked until idle for
+a background subagent); at `never` it is denied. An `always` grant given in
+the main session covers a subagent's `unsure` calls too. Its notices
+(`checked <tool>: clean …`, the allowed-once answer to `a`) carry the same
+`[subagent#N]` prefix. When the guard denied any of its calls with no one to
+review them, its report carries `[guard denied N call(s) in this subagent]`
+after its header line.
 
 Taint is what makes a session subject to action checks. The session is tainted
 once the model has been given an untrusted web result (one the page guard
-passed or you allowed), or a delivered `task_research` report (or a
-`task_output` of one) whose researcher was given at least one. It is judged per
-assistant message: a result that arrives while one message's calls run does not
-taint the rest of those calls, since the model proposed them before seeing it.
+passed or you allowed), or a foreground or delivered `subagent` report (or
+historical `task_research` / `task_output` report) whose subagent was given at
+least one. It is judged per assistant message, except that serialized
+`subagent` (`mode: "edit"`) barriers re-snapshot taint before starting so an
+earlier `read_only` subagent in the same turn cannot launder taint into a
+sibling `edit` subagent.
 The rules:
 
 - Taint clears on your next chat prompt, typed at the input when no turn is
@@ -1974,7 +1960,7 @@ to TokenBreak-style text perturbation. Containment stays with the
 | `task_status` | list background tasks, or show one (chat only) | — |
 | `task_output` | read a background task's log so far (chat only) | — |
 | `task_stop` | stop a running background task (chat only) | `mutating` |
-| `task_research` | start a background researcher on a question (chat only): it returns at once with the task id; the researcher's report goes to the agent when it ends. Researchers count toward the 4 running tasks; see [Background tasks](#background-tasks) | — (the researcher's own `shell` calls are gated as usual) |
+| `subagent` | delegate a self-contained task to a depth-1 subagent (`mode`: `read_only` default \| `edit`, `background`: `false` default \| `true` in chat for `read_only`, optional `profile` under `~/.jas/profiles/`; chat only for now). Foreground `read_only` calls run in parallel; `edit` calls run serialized in the foreground with `edit_check`, `Touched` forwarding and separate `FileStamps`. See [Background tasks](#background-tasks) | same profile: inner calls gated at effective level; different profile on same provider: `shell`/`mutating` (with per-profile `always` grant); cross-provider profile: always asks |
 
 File tools are confined to the project and a deny floor: `.env*`, `secrets/**`,
 `*.pem`, `id_rsa*`, `*.p12`, `.git-credentials`, session files, `~/.ssh`,
@@ -2699,9 +2685,9 @@ one bumps `v`.
 | `bootstrap_result` | jas bootstrap's result, the last event of its own session log: types, stacks, fields, path, wrote_draft_file, dry_run (always false: a dry run writes no log), llm_used (a `submit_draft` was accepted), fallback_reason (empty, or a value from the [`jas bootstrap`](#jas-bootstrap) table), model_added (count of `# model:` values), agents_md (`none`, `written`, `declined`, `not_written_headless`, `refused_symlink`) |
 | `injected` | text added to a tool-results message: finished background task results in the chat (tasks: their ids); older builds' farm wrote it too |
 | `shell_ran` | your `!` / `!!` command finished: command, output, exit code, error, cancelled, truncated, local (`!!`) |
-| `task_started` | a background task began (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), label (the command or the prompt's first line, redacted), by (`agent` \| `owner`), log (log or report file path) |
-| `task_finished` | a background task ended (chat only, never in `jas run`): task_id, kind (`shell` \| `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code (always present, `null` when the task ended without one), stop_reason (`stopped-by-user` \| `timeout` \| `session-ended`, only when there is no exit code), outcome (`done` \| `failed` \| `unconfirmed` — whether the task reached a confirmed result), duration_ms, reason (why a researcher failed, e.g. `tokens`), in_tokens and out_tokens (a researcher's token use), result (the text handed to the agent), tainted (a researcher that read untrusted content; omitted when false) |
-| `task_delivered` | a finished task's result reached the agent (chat only, never in `jas run`): task_id, via (`inject` \| `message`); tainted (true when a researcher's report counts as untrusted content for [guard actions](#guard-actions)) |
+| `task_started` | a background task or foreground subagent began (chat only): task_id, kind (`shell` \| `subagent` \| historical `research`), label (the command or the prompt's first line, redacted), by (`agent` \| `owner`), log (log or report file path); optional `mode` (`read_only` \| `edit`), `profile`, `model`, `background` (bool), `events` (child `events.jsonl` path) |
+| `task_finished` | a background task or foreground subagent ended (chat only): task_id, kind (`shell` \| `subagent` \| historical `research`), state (`done` \| `failed` \| `stopped` \| `timed_out`), exit_code (always present, `null` when the task ended without one), stop_reason (`stopped-by-user` \| `timeout` \| `session-ended`, only when there is no exit code), outcome (`done` \| `failed` \| `unconfirmed` — whether the task reached a confirmed result), duration_ms, reason (why a subagent failed, e.g. `tokens`), in_tokens and out_tokens (a subagent's token use), result (the text handed to the agent), tainted (a subagent that read untrusted content; omitted when false) |
+| `task_delivered` | a finished background task's result reached the agent (chat only): task_id, via (`inject` \| `message`); tainted (true when the report counts as untrusted content for [guard actions](#guard-actions)) |
 | `budget_stop` | reason (`tokens` \| `timeout`); for tokens: pool, limit, used (cached prompt tokens as 0.1 each, cache writes as 1.25; raw counts are on `usage`), want |
 | `wrap_up` | reason (`timeout` \| `turn_cap` \| `tokens` \| `stuck`), max_tokens, forced (`true` on the retry with `tool_choice: none` after a wrap-up reply called tools): `--wrap-up` asked for the final answer at the turn cap, before the token cap leaves less than one output cap, once `--timeout` leaves less than its time reserve, or when the loop stop ends the message (exit 4); a cut-off `tokens` reply ends at the token cap (exit 7) |
 | `check_ran` | cmd, dir, exit_code, duration_ms, timed_out, output tail; round (1, or 2 after the fix round) on `jas run`'s scenario check and 1 on the chat's (`/check`, `scenario_check: turn`) |

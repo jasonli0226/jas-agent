@@ -82,8 +82,8 @@ show it.
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session |
 | `/memory` | memory mode, memory dirs, index size and note counts (same as `jas memory`) |
 | `/check` | run the scenario `check` now (again, or Esc, stops it); on failure, offer to send its output to the model |
-| `/bg <prompt>`, `/bg ! <command>` | start a read-only background researcher on the prompt (its report goes to the agent), or run a shell command as a background task (no approval, like `!`) |
-| `/tasks [n \| stop n]` | list background tasks, show task n's log tail or a researcher's report start, or stop it |
+| `/bg <prompt>`, `/bg ! <command>` | start a read-only background subagent on the prompt (its report goes to the agent), or run a shell command as a background task (no approval, like `!`) |
+| `/tasks [n \| stop n]` | list tasks and subagents, show task n's log tail or a subagent's report start, or stop it |
 | `/session` | session file, tokens used, context use |
 | `/cost` | token breakdown (cached, cache write, reasoning) for the session and last turn |
 | `/thinking` | show or hide thinking |
@@ -167,14 +167,15 @@ repository and the global default for personal ones.
   same review and label (`web content via shell`) and taints the session.
 - Guard actions: `guard_actions=true` (needs `guard_model` and
   `web_tools=true`) also scores `shell`, `task_shell`, `project`, `write`,
-  `edit`, `web_fetch`, `web_search` and `task_research` calls that would run
+  `edit`, `web_fetch`, `web_search` and `subagent` calls that would run
   without a prompt, once the session has read untrusted content (taint clears
   only on a prompt you type at an idle chat input; a `jas run` stays tainted).
   Non-clean actions ask `[y/N]` in the chat at `shell`/`mutating` and a
   terminal `jas run` at `shell`+, and are denied otherwise; six denials in a
   row trigger the loop stop (`stuck:`). Costs one guard call per check.
-  Researchers' calls are scored too (a `[research#N] review` prompt when the
-  chat is idle; denied at `never`).
+  Subagents' calls are scored too (`[subagent#N] review` inline for foreground
+  or parked until idle for background; denied at `never`), and taint flows
+  bidirectionally between parent and child.
 - Deny floor, always on for file tools: `.env*` (except the templates
   `.env.example`, `.env.sample`, `.env.template`), `secrets/**`, `*.pem`,
   `id_rsa*`, `*.p12`, `.git-credentials`, `~/.aws/**`, `~/.ssh/**`,
