@@ -27,6 +27,7 @@ func (m *Model) toggleTaskPanel() tea.Cmd {
 		m.taskInspectTail = false
 		if m.steerTaskID != 0 {
 			m.exitSteer()
+			return m.openPrompts()
 		}
 		return nil
 	}
@@ -427,17 +428,18 @@ func (m *Model) submitSteer() tea.Cmd {
 	id := m.steerTaskID
 	text := strings.TrimSpace(m.submitText())
 	m.exitSteer()
+	open := m.openPrompts()
 	if text == "" {
-		return nil
+		return open
 	}
 	tk := m.liveTasks()
 	if tk == nil {
-		return m.notice(tasksOffHint)
+		return tea.Batch(m.notice(tasksOffHint), open)
 	}
 	// Steer is non-blocking and never writes to the session log.
 	if err := tk.Steer(id, text); err != nil {
-		return m.print(errStyle.Render(m.clean(err.Error())))
+		return tea.Batch(m.print(errStyle.Render(m.clean(err.Error()))), open)
 	}
 	m.hint = fmt.Sprintf("steered subagent #%d", id)
-	return nil
+	return open
 }

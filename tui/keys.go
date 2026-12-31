@@ -63,14 +63,14 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 			return m.submitSteer()
 		case "esc":
 			m.exitSteer()
-			return nil
+			return m.openPrompts()
 		case "ctrl+c":
 			if m.input.Value() != "" {
 				m.input.Reset()
 				return nil
 			}
 			m.exitSteer()
-			return nil
+			return m.openPrompts()
 		}
 		if m.deletePasteMarker(k) {
 			return nil

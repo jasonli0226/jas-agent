@@ -90,7 +90,7 @@ func (m *Model) openParkedDelivery() tea.Cmd {
 		return nil
 	}
 	if m.autoDeliver {
-		if m.running() || m.approval != nil || m.ask != nil {
+		if m.running() || m.approval != nil || m.ask != nil || m.steerTaskID != 0 {
 			return nil
 		}
 		if wait := m.typingWait(); wait > 0 {
@@ -100,7 +100,7 @@ func (m *Model) openParkedDelivery() tea.Cmd {
 		return m.deliverRun(m.autoDeliverIDs())
 	}
 	for len(m.deliveryPending) > 0 {
-		if m.running() || m.approval != nil || m.ask != nil || len(m.askPending) > 0 {
+		if m.running() || m.approval != nil || m.ask != nil || m.steerTaskID != 0 || len(m.askPending) > 0 {
 			return nil
 		}
 		if wait := m.typingWait(); wait > 0 {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -151,9 +152,7 @@ func TestTaskPanel_SteerStashesDraftAndYieldsToApproval(t *testing.T) {
 	assert.NoErr(t, err)
 	rs := <-sessions
 
-	// User has a draft in m.input, then opens Ctrl+T and presses 's' (via Esc/empty or clearing first?
-	// Wait: enterSteer preserves an existing draft when entered via helper or empty-input panel flow).
-	// First verify steer from list view with empty input + cancel via Esc.
+	// Enter steer mode from list view, submit a steer, and verify delivery.
 	c.key("ctrl+t")
 	c.update(tea.KeyPressMsg{Code: 's', Text: "s"})
 	assert.Eq(t, c.m.steerTaskID, 1)
@@ -183,6 +182,31 @@ func TestTaskPanel_SteerStashesDraftAndYieldsToApproval(t *testing.T) {
 	c.submit("y")
 	assert.Eq(t, <-reply, "y")
 	assert.Eq(t, c.m.input.Value(), "my unsent chat draft")
+}
+
+func TestTaskPanel_DeliveryWaitsWhileSteerActive(t *testing.T) {
+	c, _, _ := liveSubagentChat(t, fake.Turn{Block: true})
+	_, err := c.m.live.Tasks.StartBackground(tasks.SubagentRequest{
+		Prompt: "look around", Background: true, By: "owner",
+	})
+	assert.NoErr(t, err)
+	c.key("ctrl+t")
+	c.update(tea.KeyPressMsg{Code: 's', Text: "s"})
+	assert.Eq(t, c.m.steerTaskID, 1)
+
+	// A parked delivery offer must wait while steer mode holds m.input.
+	c.m.deliveryPending = append(c.m.deliveryPending, deliverMsg{ids: []int{9}})
+	c.now = c.now.Add(time.Minute)
+	c.update(parkedTickMsg{})
+	assert.Eq(t, c.m.deliver == nil, true)
+	assert.Eq(t, c.m.steerTaskID, 1)
+
+	// Exiting steer mode allows the parked delivery offer to open cleanly.
+	c.key("esc")
+	assert.Eq(t, c.m.steerTaskID, 0)
+	c.now = c.now.Add(researcherPromptIdle)
+	c.update(parkedTickMsg{})
+	assert.Eq(t, c.m.deliver != nil, true)
 }
 
 func TestTasks_SlashSteerAndLiveActivityOutput(t *testing.T) {
