@@ -83,7 +83,7 @@ show it.
 | `/memory` | memory mode, memory dirs, index size and note counts (same as `jas memory`) |
 | `/check` | run the scenario `check` now (again, or Esc, stops it); on failure, offer to send its output to the model |
 | `/bg <prompt>`, `/bg ! <command>` | start a read-only background subagent on the prompt (its report goes to the agent), or run a shell command as a background task (no approval, like `!`) |
-| `/tasks [n \| stop n]` | list tasks and subagents, show task n's log tail or a subagent's report start, or stop it |
+| `/tasks [n \| steer n <text> \| stop n]` | list tasks and subagents, show a running subagent's live activity or finished report / shell log tail, steer a running subagent, or stop a task (`Ctrl+T` opens the inline live inspector) |
 | `/session` | session file, tokens used, context use |
 | `/cost` | token breakdown (cached, cache write, reasoning) for the session and last turn |
 | `/thinking` | show or hide thinking |
