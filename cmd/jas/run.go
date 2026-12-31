@@ -15,6 +15,7 @@ import (
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/settings"
+	"github.com/jasonli0226/jas-agent/tasks"
 	"github.com/jasonli0226/jas-agent/tools"
 )
 
@@ -39,6 +40,7 @@ type runArgs struct {
 	wrapUp    bool          // --wrap-up: ask for a final answer at the turn or token cap
 	noCheck   bool          // --no-check: skip the scenario's end-of-run check
 	readOnly  bool          // --read-only: no write, edit, shell or project tool
+	subagents bool          // --subagents: enable foreground subagent tool (off by default)
 
 	outputSchema string // --output-schema: JSON Schema file the final reply must match
 	output       string // -o/--output: file that receives the validated JSON, or the final message without a schema
@@ -138,14 +140,45 @@ func runCmd(ctx context.Context, args []string) error {
 	}
 	defer rec.Close()
 
-	exec := &core.Executor{
-		Reg:    core.NewRegistry(ra.tools(e)...),
-		Policy: e.sessionPolicy(),
-		Gate: &core.Approver{
-			Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive, Redact: red.Redact,
-		},
-		Log: log, Filter: red.Filter, Redact: red.Redact, Guard: e.sessionGuard(), GuardActions: e.guardActionsOn(),
+	policy := e.sessionPolicy()
+	approver := &core.Approver{
+		Level: e.level, In: e.stdin, Out: os.Stderr, Interactive: e.interactive, Redact: red.Redact,
+	}
+	pool := ra.tokenPool(e.cfg)
+	toolset := ra.tools(e)
+	var (
+		tk   *tasks.Manager
+		exec *core.Executor
+	)
+	if ra.subagents {
+		tk = newRunSubagents(e, ra, path, log, policy, approver, pool, replayed, func() *core.Executor { return exec })
+		defer tk.StopAll()
+		if st := tasks.SubagentTool(tk); st != nil {
+			toolset = append(toolset, st)
+		}
+	}
+	exec = &core.Executor{
+		Reg:    core.NewRegistry(toolset...),
+		Policy: policy,
+		Gate:   approver,
+		Log:    log, Filter: red.Filter, Redact: red.Redact, Guard: e.sessionGuard(), GuardActions: e.guardActionsOn(),
 		AllowRerun: ra.allowRerun,
+	}
+	if tk != nil {
+		tk.Taint = func(h core.UntrustedHead, carried bool) {
+			if carried {
+				exec.TaintDelivered(h)
+				return
+			}
+			exec.Taint(h)
+		}
+	}
+	if replayed != nil && (tk != nil || len(replayed.ReportTaintTasks) > 0 || len(replayed.PendingTaintTasks) > 0) {
+		rtk := tk
+		if rtk == nil {
+			rtk = tasks.New(tasks.Config{Dir: filepath.Join(filepath.Dir(path), tasksDir), Known: replayed.TaskEvents, Redact: red.Redact})
+		}
+		restoreReportTaint(exec, rtk, *replayed)
 	}
 	guardMemory(exec, e.mem, !e.interactive, red.Redact)
 	e.wireScenario(exec, log)
@@ -186,6 +219,9 @@ func runCmd(ctx context.Context, args []string) error {
 		meta["read_only"] = true
 		system = core.BuildSystem(system, readOnlyNote)
 	}
+	if ra.subagents {
+		meta["subagents"] = true
+	}
 	if outSpec != nil {
 		system = core.BuildSystem(system, outSpec.systemNote())
 	}
@@ -195,7 +231,7 @@ func runCmd(ctx context.Context, args []string) error {
 		Model:    e.cfg.Model, Prompt: prompt, System: system,
 		Exec: exec, Log: log, UI: ui, MaxTurns: e.cfg.MaxTurns,
 		Budget:      e.budget(e.cfg.Model),
-		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: ra.tokenPool(e.cfg),
+		SessionMeta: meta, MaxOutput: e.cfg.MaxOutputTokens, ReasoningEffort: e.cfg.ReasoningEffort, Tokens: pool,
 		Compact: ra.compactConfig(e.cfg), WrapUp: ra.wrapUp, Timeout: ra.timeout, LoopStop: true, TaintSticky: true,
 		Check: check, CheckCmd: scenarioCheck(e), Resume: replayed,
 	})
@@ -215,7 +251,7 @@ func runCmd(ctx context.Context, args []string) error {
 var coreRun = core.Run
 
 // runOnlyFlags are jas run flags that are not stored settings.
-var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true, "output-schema": true, "output": true, "o": true, "resume": true, "allow-drift": true, "allow-rerun": true}
+var runOnlyFlags = map[string]bool{"json": true, "trust-project": true, "name": true, "max-tokens": true, "timeout": true, "compact": true, "wrap-up": true, "no-check": true, "read-only": true, "subagents": true, "output-schema": true, "output": true, "o": true, "resume": true, "allow-drift": true, "allow-rerun": true}
 
 // tools is the run's toolset: the scenario toolset, or with --read-only only
 // the read-only and opted-in web tools.
@@ -309,6 +345,7 @@ func parseRun(args []string) (runArgs, error) {
 	fs.BoolVar(&ra.wrapUp, "wrap-up", false, "at the turn or token cap, ask for a final answer instead of stopping without one")
 	fs.BoolVar(&ra.noCheck, "no-check", false, "skip the end-of-run check from .jas/scenario.yaml")
 	fs.BoolVar(&ra.readOnly, "read-only", false, "register only read, ls and grep (plus web tools when on): no write, edit, shell or project tool")
+	fs.BoolVar(&ra.subagents, "subagents", false, "enable the foreground subagent tool (off by default)")
 	fs.StringVar(&ra.outputSchema, "output-schema", "", "JSON Schema file the final reply must match (one repair turn, else exit 6)")
 	fs.StringVar(&ra.output, "output", "", "write the validated JSON (or, without --output-schema, the final message) to this file")
 	fs.StringVar(&ra.output, "o", "", "shorthand for --output")

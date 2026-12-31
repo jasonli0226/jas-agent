@@ -45,6 +45,7 @@ func (b *chatBackend) parentSnapshot(provName, baseURL, model string, gate core.
 		files:         e.files,
 		layers:        e.layers,
 		trusted:       e.settingsTrusted,
+		interactive:   true,
 		level:         e.level,
 		policy:        e.policy,
 		pc:            e.pc,
@@ -63,13 +64,13 @@ func (b *chatBackend) parentSnapshot(provName, baseURL, model string, gate core.
 	return snap
 }
 
-// subagentPolicy builds the preflight validation, spawn-time profile gating,
-// and profile listing hooks for a chat session's subagent tool.
-func (b *chatBackend) subagentPolicy(provName, baseURL string, model func() string, gate core.Gate) tasks.SubagentPolicy {
+// makeSubagentPolicy builds the preflight validation, spawn-time profile
+// gating, and profile listing hooks shared by chat and jas run --subagents.
+func makeSubagentPolicy(snapshot func() subagentParent, home func() string, noBackground bool) tasks.SubagentPolicy {
 	return tasks.SubagentPolicy{
+		NoBackground: noBackground,
 		Check: func(mode string, background bool, profile string) string {
-			snap := b.parentSnapshot(provName, baseURL, model(), gate)
-			if _, err := resolveSubagentProfile(snap, mode, background, profile); err != nil {
+			if _, err := resolveSubagentProfile(snapshot(), mode, background, profile); err != nil {
 				return err.Error()
 			}
 			return ""
@@ -78,8 +79,7 @@ func (b *chatBackend) subagentPolicy(provName, baseURL string, model func() stri
 			if strings.TrimSpace(profile) == "" {
 				return core.ProfileAsk{}, false
 			}
-			snap := b.parentSnapshot(provName, baseURL, model(), gate)
-			res, err := resolveSubagentProfile(snap, mode, false, profile)
+			res, err := resolveSubagentProfile(snapshot(), mode, false, profile)
 			if err != nil || res.sameProfile {
 				return core.ProfileAsk{}, false
 			}
@@ -90,12 +90,34 @@ func (b *chatBackend) subagentPolicy(provName, baseURL string, model func() stri
 			}, true
 		},
 		Profiles: func() []tasks.ProfileSummary {
+			return listSubagentProfiles(home())
+		},
+	}
+}
+
+// subagentPolicy builds the preflight validation, spawn-time profile gating,
+// and profile listing hooks for a chat session's subagent tool.
+func (b *chatBackend) subagentPolicy(provName, baseURL string, model func() string, gate core.Gate) tasks.SubagentPolicy {
+	return makeSubagentPolicy(
+		func() subagentParent { return b.parentSnapshot(provName, baseURL, model(), gate) },
+		func() string {
 			b.envMu.Lock()
 			home := b.e.home
 			b.envMu.Unlock()
-			return listSubagentProfiles(home)
+			return home
 		},
-	}
+		false,
+	)
+}
+
+// subagentBuildOpts parameterizes buildSubagentSession for chat and jas run.
+type subagentBuildOpts struct {
+	snap       func() subagentParent
+	prov       providers.Provider
+	gateFor    func(spec tasks.SubagentSpec, level core.Level, redact func(string) string) core.Gate
+	tokensFor  func() *core.TokenPool
+	warn       func(string)
+	parentExec func() *core.Executor
 }
 
 // subagentFactory builds foreground (read_only or edit) and background
@@ -114,8 +136,25 @@ func (b *chatBackend) subagentFactory(
 	if !ok {
 		return nil
 	}
+	return buildSubagentFactory(subagentBuildOpts{
+		snap: func() subagentParent { return b.parentSnapshot(provName, baseURL, model(), gate) },
+		prov: prov,
+		gateFor: func(spec tasks.SubagentSpec, level core.Level, _ func(string) string) core.Gate {
+			return sg.ForSubagent(spec.ID, level, spec.Background, spec.Waiting)
+		},
+		tokensFor: subagentPool,
+		warn: func(s string) {
+			if ui != nil {
+				ui.Event(tui.EvNotice, map[string]any{"text": s})
+			}
+		},
+		parentExec: parentExec,
+	})
+}
+
+func buildSubagentFactory(opts subagentBuildOpts) func(tasks.SubagentSpec) (tasks.Subagent, error) {
 	return func(spec tasks.SubagentSpec) (tasks.Subagent, error) {
-		snap := b.parentSnapshot(provName, baseURL, model(), gate)
+		snap := opts.snap()
 		res, err := resolveSubagentProfile(snap, spec.Mode, spec.Background, spec.Profile)
 		if err != nil {
 			return tasks.Subagent{}, err
@@ -125,18 +164,13 @@ func (b *chatBackend) subagentFactory(
 			red = sessionRedactor(snap.key, snap.auth, res.redactEnv)
 		}
 
-		childProv := prov
+		childProv := opts.prov
 		if res.crossProvider {
 			key, _, kerr := settings.ResolveKey(res.provider, os.Getenv, snap.auth)
 			if kerr != nil {
 				return tasks.Subagent{}, fmt.Errorf("profile %q (%s): %w", res.name, res.provider, kerr)
 			}
-			warn := func(s string) {
-				if ui != nil {
-					ui.Event(tui.EvNotice, map[string]any{"text": s})
-				}
-			}
-			childProv, err = newProvider(snap.home, res.api, res.baseURL, key, providers.CacheMode(snap.cfg.PromptCache), red.Redact, warn)
+			childProv, err = newProvider(snap.home, res.api, res.baseURL, key, providers.CacheMode(snap.cfg.PromptCache), red.Redact, opts.warn)
 			if err != nil {
 				return tasks.Subagent{}, fmt.Errorf("profile %q (%s): %w", res.name, res.provider, err)
 			}
@@ -174,7 +208,7 @@ func (b *chatBackend) subagentFactory(
 		}
 
 		toolset := buildSubagentTools(snap, res, spec.Mode)
-		childGate := sg.ForSubagent(spec.ID, res.approve, spec.Background, spec.Waiting)
+		childGate := opts.gateFor(spec, res.approve, red.Redact)
 		exec := &core.Executor{
 			Reg:          core.NewRegistry(toolset...),
 			Policy:       childPolicy,
@@ -188,16 +222,16 @@ func (b *chatBackend) subagentFactory(
 		if spec.Mode == tasks.ModeEdit {
 			exec.WritePrecheck = subagentWritePrecheck(childPolicy, snap.memDirs)
 			wireSubagentScenario(exec, log, snap.scenario, childPolicy.Env, red.Redact)
-			if parentExec != nil {
+			if opts.parentExec != nil {
 				exec.Touched = func(tool, path string) {
-					if pe := parentExec(); pe != nil && pe.Touched != nil {
+					if pe := opts.parentExec(); pe != nil && pe.Touched != nil {
 						pe.Touched(tool, path)
 					}
 				}
 			}
 		}
-		if parentExec != nil {
-			if pe := parentExec(); pe != nil {
+		if opts.parentExec != nil {
+			if pe := opts.parentExec(); pe != nil {
 				tainted, heads, _ := pe.TaintSnapshot()
 				exec.SeedTaint(tainted, heads)
 			}
@@ -225,7 +259,7 @@ func (b *chatBackend) subagentFactory(
 			Meta:            meta,
 			MaxOutput:       res.maxOutputTokens,
 			ReasoningEffort: res.reasoningEffort,
-			Tokens:          subagentPool(),
+			Tokens:          opts.tokensFor(),
 			WrapUp:          true,
 			// Nobody vouches for a subagent's later prompts, and its
 			// executor's taint is read when it ends.
@@ -247,14 +281,16 @@ func (b *chatBackend) subagentFactory(
 
 func buildSubagentTools(snap subagentParent, res resolvedSubagentProfile, mode string) []core.Tool {
 	toolset := tools.ReadOnly()
-	toolset = append(toolset, tools.Shell{})
+	if !snap.readOnly {
+		toolset = append(toolset, tools.Shell{})
+	}
 	if res.webTools {
 		toolset = append(toolset, tools.Web(snap.cfg.SearchBaseURL)...)
 	}
-	if mode == tasks.ModeEdit {
+	if mode == tasks.ModeEdit && !snap.readOnly {
 		toolset = append(toolset, tools.Write{}, tools.Edit{})
 		if snap.scenario != nil {
-			if pt := scenario.NewTool(snap.scenario.Tools, true); pt != nil {
+			if pt := scenario.NewTool(snap.scenario.Tools, snap.interactive); pt != nil {
 				toolset = append(toolset, pt)
 			}
 		}
