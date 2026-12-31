@@ -295,6 +295,9 @@ func TestSubagent_EditCannotWriteProfileSkillsOrMemory(t *testing.T) {
 	memDir := filepath.Join(settings.ProfileDir(e.home, "default"), "memory")
 	assert.NoErr(t, os.MkdirAll(skillsDir, 0o700))
 	assert.NoErr(t, os.MkdirAll(memDir, 0o700))
+	// WritePrecheck takes resolved paths; macOS and Windows temp dirs are not.
+	resolvedSkills, err := filepath.EvalSymlinks(skillsDir)
+	assert.NoErr(t, err)
 	e.policy.ProfileSkills = filepath.Join(settings.ProfileDir(e.home, "default"), "skills")
 	e.policy.ProfileMemory = memDir
 	e.policy.JasHome = e.home
@@ -309,7 +312,7 @@ func TestSubagent_EditCannotWriteProfileSkillsOrMemory(t *testing.T) {
 	if x.WritePrecheck == nil {
 		t.Fatal("edit subagent has no WritePrecheck")
 	}
-	if err := x.WritePrecheck("write", filepath.Join(skillsDir, "SKILL.md")); err == nil {
+	if err := x.WritePrecheck("write", filepath.Join(resolvedSkills, "SKILL.md")); err == nil {
 		t.Fatal("WritePrecheck allowed write to profile skills")
 	}
 	if err := x.WritePrecheck("write", filepath.Join(memDir, "note.md")); err == nil {
