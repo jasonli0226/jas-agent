@@ -390,27 +390,27 @@ it; see the manual's Loop stop.
 `output`, `exit_code`; optional `error` (could not run), `cancelled`,
 `truncated`, `local` (`!!`: never sent to the model). Chat only.
 
-**`task_started`** — a background task (or subagent) began. `task_id`, `kind`
-(`shell`, `research` or `subagent`), `label` (the command or the prompt's first
+**`task_started`** — a background task or foreground subagent began. `task_id`, `kind`
+(`shell`, `subagent`, or historical `research`), `label` (the command or the prompt's first
 line, redacted), `by` (`agent` or `owner`), `log` (the shell log, or the
 report file); optional `mode` (`read_only` or `edit`), `profile`, `model`,
 `background` (bool, `false` for foreground subagents), and `events` (the
 child's `events.jsonl` path). The field is `task_id`, not `id`, which is the
-event header's. (`subagent` and its optional fields are reserved for replay in
-Phase 1 and emitted once the `subagent` tool lands.)
+event header's.
 
-**`task_finished`** — a background task ended. `task_id`, `kind` (`shell`
-or `research`), `state` (`done`, `failed`, `stopped` or `timed_out`),
+**`task_finished`** — a background task or foreground subagent ended. `task_id`,
+`kind` (`shell`, `subagent`, or historical `research`), `state` (`done`, `failed`,
+`stopped` or `timed_out`),
 `exit_code` (always present; `null` when the task ended without one —
 stopped or timed out), `stop_reason` (`stopped-by-user`, `timeout` or
 `session-ended`; only when there is no exit code), `outcome` (`done`,
 `failed` or `unconfirmed` — whether the task reached a confirmed result;
 state carries success/failure), `duration_ms`, `result` (the text handed
-to the agent); optional `reason` (why a researcher failed: its session's
-free-text stop reason, e.g. `tokens`), `in_tokens` and `out_tokens` (a researcher's prompt and
-completion tokens), `tainted` (true when a researcher read untrusted
+to the agent); optional `reason` (why a subagent failed: its session's
+free-text stop reason, e.g. `tokens`), `in_tokens` and `out_tokens` (a subagent's prompt and
+completion tokens), `tainted` (true when a subagent read untrusted
 content, or a shell task's command fetched from the network in a session
-with a guard, so its result stays untrusted after a resume). Chat only. A researcher's own events are in
+with a guard, so its result stays untrusted after a resume). Chat only. Foreground subagents return directly via `tool_result` and never log `task_delivered` (and replay does not queue them into `PendingTasks`). A subagent's own events are in
 `tasks/<n>.events.jsonl` next to the session's file, in this same format;
 they never appear in the session's log.
 

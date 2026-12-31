@@ -294,11 +294,11 @@ Keep talking to the agent while a slow test suite runs or a read-only researcher
 
 ```text
 /bg ! go test -race ./...                                  # background shell command
-/bg how does the retry logic in pkg/client handle 429s?    # read-only researcher
+/bg how does the retry logic in pkg/client handle 429s?    # background read-only subagent
 /tasks                                                     # list, inspect, or stop (Ctrl+T panel)
 ```
 
-The agent can also launch these directly (`task_shell`, `task_research`). Each finished task's result is delivered once; `auto_continue_tasks` controls whether the chat prompts before continuing (default), starts a turn automatically, or holds the result until your next message. Chat-only (`jas run` has no background tasks). Reference: [manual → Background tasks](manual.md#background-tasks).
+The agent can also launch these directly (`task_shell`, `subagent`, where `subagent` supports foreground `read_only`/`edit`, background `read_only`, and monotonic profile delegation). Each finished background task's result is delivered once; `auto_continue_tasks` controls whether the chat prompts before continuing (default), starts a turn automatically, or holds the result until your next message. Chat-only (`jas run` has no background tasks). Reference: [manual → Background tasks](manual.md#background-tasks).
 
 ## 12. Running several sessions in one repo (`jas sessions`)
 

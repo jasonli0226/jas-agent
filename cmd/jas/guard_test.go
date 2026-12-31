@@ -167,7 +167,7 @@ func TestSessions_GuardOnlyWithWebTools(t *testing.T) {
 		c, _ := b.configProv(e.provider, e.cfg.Provider, e.cfg.BaseURL, "m", nil, core.NewQuietUI(), core.AllowAll{}, tasks.Config{})
 		assert.Eq(t, c.Exec.Guard != nil, web)
 
-		r := openResearcher(t, b, t.TempDir())
+		r := openSubagent(t, b, t.TempDir(), tasks.ModeReadOnly, true, "")
 		assert.Eq(t, r.Session.Executor().Guard != nil, web)
 		_ = r.Close("ok", 0)
 	}

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jasonli0226/jas-agent/core"
 )
 
 // StatusLine is a task as one line, shared by task_status and /tasks.
@@ -21,5 +23,9 @@ func StatusLine(t Task) string {
 		}
 		dur = " " + end.Sub(t.Started).Round(time.Second).String()
 	}
-	return fmt.Sprintf("#%d %s %s%s  %s", t.ID, t.Kind, state, dur, t.Label)
+	kind := t.Kind
+	if t.Kind == core.TaskKindSubagent {
+		kind += subagentHeaderDetail(t)
+	}
+	return fmt.Sprintf("#%d %s %s%s  %s", t.ID, kind, state, dur, t.Label)
 }

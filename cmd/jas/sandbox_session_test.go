@@ -17,6 +17,7 @@ import (
 	"github.com/jasonli0226/jas-agent/internal/testutil"
 	"github.com/jasonli0226/jas-agent/providers/fake"
 	"github.com/jasonli0226/jas-agent/sandbox"
+	"github.com/jasonli0226/jas-agent/tasks"
 	"github.com/jasonli0226/jas-agent/tui"
 )
 
@@ -332,7 +333,7 @@ func TestResearch_ShellInheritsSandbox(t *testing.T) {
 	gate := tui.NewGate(core.Never, false, nil, func(tea.Msg) {})
 	live, err := b.NewSession("m", core.NewQuietUI(), gate)
 	assert.NoErr(t, err)
-	task, err := live.Tasks.StartResearch("look around", "owner")
+	task, err := live.Tasks.StartBackground(tasks.SubagentRequest{Prompt: "look around", Background: true, By: "owner"})
 	assert.NoErr(t, err)
 	waitTask(t, live.Tasks, task.ID)
 	assert.NoErr(t, live.Close("ok", 0))

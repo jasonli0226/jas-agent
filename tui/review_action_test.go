@@ -110,7 +110,7 @@ func TestTaskGate_ReviewActionClean(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, d, core.AutoGranted)
 	n, ok := recvMsg(t, msgs).(noticeMsg)
-	if !ok || !strings.HasPrefix(n.s, "[research#3] checked shell: clean") {
+	if !ok || !strings.HasPrefix(n.s, "[subagent#3] checked shell: clean") {
 		t.Fatalf("notice %+v", n)
 	}
 	assert.Eq(t, len(w.got()), 0)
@@ -139,7 +139,7 @@ func TestTaskGate_ReviewActionParks(t *testing.T) {
 	var w waitLog
 	res := taskActionAsync(context.Background(), g.ForTask(3, w.waiting), toolNamed(t, "shell"), shellArgs("ls"), actionOf("shell", actionFlagged()))
 	a := nextApproval(t, msgs)
-	if !strings.HasPrefix(a.prompt, "[research#3] review shell after untrusted content") || !strings.Contains(a.prompt, "WARNING") {
+	if !strings.HasPrefix(a.prompt, "[subagent#3] review shell after untrusted content") || !strings.Contains(a.prompt, "WARNING") {
 		t.Fatalf("prompt %q", a.prompt)
 	}
 	assert.Eq(t, a.task, 3)
@@ -160,7 +160,7 @@ func TestTaskGate_ReviewActionAlwaysOnce(t *testing.T) {
 	if !ok {
 		t.Fatalf("want noticeMsg, got %T", n)
 	}
-	assert.Eq(t, n.s, "[research#3] "+actionOnceNotice)
+	assert.Eq(t, n.s, "[subagent#3] "+actionOnceNotice)
 	assert.Eq(t, g.Grants().Covers("shell", args), false)
 }
 

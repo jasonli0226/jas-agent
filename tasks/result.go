@@ -29,7 +29,7 @@ const pipefailHint = "pipeline exit 0 — a pipe masks earlier failures; use set
 // this errs on the side of hinting; the hint is advisory, not a status.
 // `||` is dropped first: it masks no status.
 func pipefailHintFor(t Task, command string) string {
-	if t.Kind != kindShell || t.ExitCode == nil || *t.ExitCode != 0 ||
+	if t.Kind != core.TaskKindShell || t.ExitCode == nil || *t.ExitCode != 0 ||
 		!strings.Contains(strings.ReplaceAll(command, "||", ""), "|") {
 		return ""
 	}
@@ -41,14 +41,14 @@ func pipefailHintFor(t Task, command string) string {
 // pipefail hint. The note reads the same log tail the result shows.
 func (m *Manager) resultHint(t Task, command string) string {
 	var scan string
-	if m.policy.Sandbox != nil && t.Kind == kindShell {
+	if m.policy.Sandbox != nil && t.Kind == core.TaskKindShell {
 		scan = m.policy.Sandbox.ScanNote()
 	}
 	return joinHints(m.wallOrPipefailHint(t, command), scan)
 }
 
 func (m *Manager) wallOrPipefailHint(t Task, command string) string {
-	if m.policy.Sandbox != nil && t.Kind == kindShell && t.ExitCode != nil && *t.ExitCode != 0 {
+	if m.policy.Sandbox != nil && t.Kind == core.TaskKindShell && t.ExitCode != nil && *t.ExitCode != 0 {
 		if raw, _, err := readTail(t.LogPath, int64(m.policy.OutputLimit())); err == nil {
 			if note := m.policy.Sandbox.WallNote(string(raw)); note != "" {
 				return note
@@ -189,27 +189,34 @@ func stateText(t Task) string {
 	return fmt.Sprintf("%s (%s)", t.State, t.StopReason)
 }
 
-// researchResult is what Deliver hands the agent for a finished researcher:
-// a header line, the untrusted-data note, then the report (already
-// redacted, as written to its file) cut to limit bytes. A cut names the
-// byte offset in the report file where task_output reads on. A research
-// that had calls denied by the guard names the count after the header.
-//
-//	[background task #2 finished: research `map the auth flow` · done · 41s]
-//	[… rest in task_output 2 from offset 32768]
-func researchResult(t Task, reason, report string, guardDenied int, writeErr error, limit int, redact func(string) string) string {
-	head := fmt.Sprintf("[background task #%d finished: %s `%s` · %s", t.ID, t.Kind, core.Sanitize(redact(t.Label)), stateText(t))
+// subagentResultText formats a finished subagent's report for Deliver
+// (background) or the parent's tool_result (foreground). A cut names the byte
+// offset in the report file where task_output reads on.
+func subagentResultText(t Task, reason, report string, guardDenied int, writeErr error, tainted bool, limit int, redact func(string) string) string {
+	detail := subagentHeaderDetail(t)
+	var head string
+	if t.Background {
+		head = fmt.Sprintf("[background task #%d finished: %s%s `%s` · %s", t.ID, t.Kind, detail, core.Sanitize(redact(t.Label)), stateText(t))
+	} else {
+		head = fmt.Sprintf("[subagent #%d finished%s · %s", t.ID, detail, stateText(t))
+	}
 	if reason != "" {
 		head += " · " + core.Sanitize(redact(reason))
 	}
 	head += " · " + formatDuration(t.Ended.Sub(t.Started)) + "]"
+	if !t.Background && t.Mode == ModeEdit && (t.State == StateStopped || t.State == StateFailed) {
+		head += "\n[partial edits or commands may have been applied; inspect the working-tree state before continuing]"
+	}
 	if guardDenied > 0 {
-		head += fmt.Sprintf("\n[guard denied %d call(s) in this research]", guardDenied)
+		head += fmt.Sprintf("\n[guard denied %d call(s) in this subagent]", guardDenied)
 	}
 	if writeErr != nil {
 		head += "\n[could not write the report: " + core.Sanitize(redact(writeErr.Error())) + "]"
 	}
-	body := "\n" + UntrustedNote
+	body := ""
+	if t.Background || tainted {
+		body = "\n" + UntrustedNote
+	}
 	lead := len(report) - len(strings.TrimLeftFunc(report, unicode.IsSpace))
 	report = strings.TrimSpace(report)
 	if report == "" {
@@ -224,4 +231,18 @@ func researchResult(t Task, reason, report string, guardDenied int, writeErr err
 		head += fmt.Sprintf("\n[… rest in task_output %d from offset %d]", t.ID, lead+n)
 	}
 	return head + body + "\n" + core.SanitizeText(report)
+}
+
+func subagentHeaderDetail(t Task) string {
+	var parts []string
+	if t.Mode != "" {
+		parts = append(parts, core.Sanitize(t.Mode))
+	}
+	if t.Profile != "" {
+		parts = append(parts, core.Sanitize(t.Profile))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }

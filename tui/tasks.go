@@ -13,18 +13,16 @@ import (
 )
 
 const (
-	bgHint        = "/bg <question> starts a researcher · /bg ! <command> a shell job"
+	bgHint        = "/bg <prompt> starts a background subagent · /bg ! <command> a shell job"
 	bgLocalHint   = "/bg !! is not supported; use /bg ! <command>"
 	tasksOffHint  = "background tasks are unavailable in this session"
 	ownerTaskBy   = "owner"
 	noTasksNotice = "no background tasks"
-
-	// defaultTaskKind is the kind of events logged before kinds were named.
-	defaultTaskKind = "shell"
-
-	// kindResearch is the kind of a researcher task.
-	kindResearch = "research"
 )
+
+func isSubagentKind(kind string) bool {
+	return kind == core.TaskKindSubagent || kind == core.TaskKindResearch
+}
 
 // taskStartedMsg reports a /bg start: the error is ErrLimit or a start failure.
 type taskStartedMsg struct{ err error }
@@ -37,7 +35,7 @@ func (m *Model) cmdBg(arg string) tea.Cmd {
 		return nil
 	}
 	if !isBang(arg) {
-		return m.bgResearch(strings.TrimSpace(arg))
+		return m.bgSubagent(strings.TrimSpace(arg))
 	}
 	command, local := parseBang(arg)
 	if local { // a job's result always goes to the agent: !! can't hold
@@ -56,16 +54,18 @@ func (m *Model) cmdBg(arg string) tea.Cmd {
 	}
 }
 
-// bgResearch starts an owner researcher: "/bg <question>".
-func (m *Model) bgResearch(prompt string) tea.Cmd {
+// bgSubagent starts an owner background read-only subagent: "/bg <prompt>".
+func (m *Model) bgSubagent(prompt string) tea.Cmd {
 	if prompt == "" {
 		m.hint = bgHint
 		return nil
 	}
 	tk := m.live.Tasks
-	// StartResearch logs: it runs here, never inside Update.
+	// StartBackground logs: it runs here, never inside Update.
 	return func() tea.Msg {
-		_, err := tk.StartResearch(prompt, ownerTaskBy)
+		_, err := tk.StartBackground(tasks.SubagentRequest{
+			Prompt: prompt, Mode: tasks.ModeReadOnly, Background: true, By: ownerTaskBy,
+		})
 		return taskStartedMsg{err: err}
 	}
 }
@@ -132,7 +132,7 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 		return m.notice(fmt.Sprintf("unknown task #%d", n))
 	}
 	offset := -1 // a shell log's tail
-	if t.Kind == kindResearch {
+	if isSubagentKind(t.Kind) {
 		offset = 0 // a report reads from its start
 	}
 	out, err := m.live.Tasks.Output(n, offset, core.DefaultMaxOutput)
@@ -141,7 +141,7 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 	}
 	blocks := m.tr.Notice(dimStyle.Render(m.clean(tasks.StatusLine(t))))
 	text := m.o.Redact(out)
-	if t.Kind == kindResearch {
+	if isSubagentKind(t.Kind) {
 		blocks = append(blocks, reportLines(text, m.tr.Width, m.clean(t.LogPath))...)
 		return m.print(blocks...)
 	}
@@ -239,7 +239,21 @@ func taskKind(data map[string]any) string {
 	if k, _ := data["kind"].(string); k != "" {
 		return core.Sanitize(k)
 	}
-	return defaultTaskKind
+	return core.TaskKindShell
+}
+
+func subagentStartMeta(data map[string]any) string {
+	var parts []string
+	if mode, _ := data["mode"].(string); mode != "" {
+		parts = append(parts, core.Sanitize(mode))
+	}
+	if prof, _ := data["profile"].(string); prof != "" {
+		parts = append(parts, core.Sanitize(prof))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }
 
 // taskLine is the transcript line for a task event, "" for one that prints
@@ -248,8 +262,13 @@ func taskLine(typ string, data map[string]any) string {
 	id := intField(data, "task_id")
 	switch typ {
 	case core.EvTaskStarted:
+		kind := taskKind(data)
 		label, _ := data["label"].(string)
-		line := fmt.Sprintf("▸ %s#%d started: %s", taskKind(data), id, core.Sanitize(label))
+		meta := ""
+		if kind == core.TaskKindSubagent {
+			meta = subagentStartMeta(data)
+		}
+		line := fmt.Sprintf("▸ %s#%d started%s: %s", kind, id, meta, core.Sanitize(label))
 		if by, _ := data["by"].(string); by == ownerTaskBy {
 			line += " (you)"
 		}
@@ -264,18 +283,25 @@ func taskLine(typ string, data map[string]any) string {
 
 func taskFinishedLine(id int, data map[string]any) string {
 	state, _ := data["state"].(string)
-	name := fmt.Sprintf("%s#%d", taskKind(data), id)
+	kind := taskKind(data)
+	name := fmt.Sprintf("%s#%d", kind, id)
 	dur := (time.Duration(intField(data, "duration_ms")) * time.Millisecond).Round(time.Second)
+	stats := dur.String()
+	if kind == core.TaskKindSubagent {
+		if total := intField(data, "in_tokens") + intField(data, "out_tokens"); total > 0 {
+			stats += ", " + formatTokens(total) + " tok"
+		}
+	}
 	view := fmt.Sprintf(" — /tasks %d to view", id)
 	switch state {
 	case string(tasks.StateDone):
-		return fmt.Sprintf("✓ %s done (%s)%s", name, dur, view)
+		return fmt.Sprintf("✓ %s done (%s)%s", name, stats, view)
 	case string(tasks.StateFailed):
 		if reason, _ := data["reason"].(string); reason != "" {
-			return fmt.Sprintf("✗ %s failed: %s (%s)%s", name, core.Sanitize(reason), dur, view)
+			return fmt.Sprintf("✗ %s failed: %s (%s)%s", name, core.Sanitize(reason), stats, view)
 		}
 		if data["exit_code"] == nil { // it could not start: no exit status
-			return fmt.Sprintf("✗ %s failed (%s)%s", name, dur, view)
+			return fmt.Sprintf("✗ %s failed (%s)%s", name, stats, view)
 		}
 		return fmt.Sprintf("✗ %s exit %d (%s)%s", name, intField(data, "exit_code"), dur, view)
 	case string(tasks.StateStopped):
@@ -284,11 +310,11 @@ func taskFinishedLine(id int, data map[string]any) string {
 		if dur == 0 {
 			return fmt.Sprintf("■ %s stopped", name)
 		}
-		return fmt.Sprintf("■ %s stopped (%s)", name, dur)
+		return fmt.Sprintf("■ %s stopped (%s)", name, stats)
 	case string(tasks.StateTimedOut):
 		return fmt.Sprintf("✗ %s timed out (%s)%s", name, dur, view)
 	}
-	return fmt.Sprintf("✗ %s %s (%s)%s", name, core.Sanitize(state), dur, view)
+	return fmt.Sprintf("✗ %s %s (%s)%s", name, core.Sanitize(state), stats, view)
 }
 
 // reportPreviewLines caps the rendered lines /tasks <n> shows of a

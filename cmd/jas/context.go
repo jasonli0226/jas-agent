@@ -57,6 +57,9 @@ type projectContext struct {
 	// instructions is the project context file section of system, "" when
 	// the file is missing or untrusted.
 	instructions string
+	// projectSkills are the discovered project skills (loaded when trusted),
+	// reused when building another profile's subagent context.
+	projectSkills []skills.Skill
 	// memSection is the Memory section ending system, "" when memory is
 	// off.
 	memSection string
@@ -198,7 +201,7 @@ func upgradeLegacyTrust(store core.TrustStore, root string, content, bundle []by
 // and the skill catalog redacted and size-bounded, before either reaches
 // the prompt.
 func buildProjectContext(pt projectTrust, project, user []skills.Skill, prof profileState, redact func(string) string, warn func(string)) projectContext {
-	pc := projectContext{skills: user, files: []contextFileMeta{}, trusted: pt.trusted}
+	pc := projectContext{skills: user, projectSkills: slices.Clone(project), files: []contextFileMeta{}, trusted: pt.trusted}
 	for _, p := range prof.agentParts() {
 		pc.profileAgents = append(pc.profileAgents, p.agentsPath)
 		pc.files = append(pc.files, contextFileMeta{Path: p.agentsPath, Loaded: true, SHA256: core.ContentHash(p.agents)})

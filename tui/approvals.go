@@ -9,12 +9,17 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// onApproval takes an approval prompt. A main-session prompt that arrives
-// with no run to answer for is refused at once; otherwise it opens now, or,
-// while a researcher's prompt is open, waits at the front of the queue. A
-// researcher's prompt waits in turn for the chat to be idle (openParked).
+// isParked reports whether a is a background subagent prompt that waits until
+// the main turn is idle. Main-turn and foreground subagent prompts open at once.
+func (a approvalMsg) isParked() bool { return a.task != 0 && !a.foreground }
+
+// onApproval takes an approval prompt. A main-turn or foreground-subagent
+// prompt that arrives with no run to answer for is refused at once; otherwise
+// it opens now, or, while a parked prompt is open, waits at the front of the
+// queue. A background subagent's prompt waits in turn for the chat to be idle
+// (openParked).
 func (m *Model) onApproval(msg approvalMsg) tea.Cmd {
-	if msg.task != 0 {
+	if msg.isParked() {
 		m.approvalPending = append(m.approvalPending, msg)
 		return m.openParked()
 	}
@@ -22,7 +27,7 @@ func (m *Model) onApproval(msg approvalMsg) tea.Cmd {
 		msg.reply <- ""
 		return nil
 	}
-	if m.approval != nil { // a researcher's prompt: the main one goes next
+	if m.approval != nil { // a parked prompt: the active-turn one goes next
 		m.approvalPending = append([]approvalMsg{msg}, m.approvalPending...)
 		return nil
 	}
@@ -63,16 +68,16 @@ func (m *Model) openParked() tea.Cmd {
 	}
 	for m.approval == nil && m.ask == nil && len(m.approvalPending) > 0 {
 		next := m.approvalPending[0]
-		if next.task != 0 && (m.running() || len(m.askPending) > 0) {
+		if next.isParked() && (m.running() || len(m.askPending) > 0) {
 			return nil
 		}
-		if next.task != 0 {
+		if next.isParked() {
 			if wait := m.typingWait(); wait > 0 {
 				return m.armParkedTick(wait)
 			}
 		}
 		m.approvalPending = m.approvalPending[1:]
-		if next.task == 0 && m.run == nil {
+		if !next.isParked() && m.run == nil {
 			next.reply <- "" // its run is over; the gate stopped waiting
 			continue
 		}
@@ -188,10 +193,10 @@ func (m *Model) steerOwner(task int, text string) tea.Cmd {
 		return nil
 	}
 	if m.live.Tasks == nil {
-		return m.notice(fmt.Sprintf("research#%d is gone; not steered", task))
+		return m.notice(fmt.Sprintf("subagent#%d is gone; not steered", task))
 	}
 	if err := m.live.Tasks.Steer(task, text); err != nil {
-		return m.notice(fmt.Sprintf("research#%d not steered: %v", task, err))
+		return m.notice(fmt.Sprintf("subagent#%d not steered: %v", task, err))
 	}
 	return nil
 }

@@ -190,6 +190,15 @@ func taskEventData(ev core.TaskEvent) map[string]any {
 	switch ev.Type {
 	case core.EvTaskStarted:
 		data["label"], data["by"], data["log"] = ev.Label, ev.By, ev.Log
+		if ev.Mode != "" {
+			data["mode"] = ev.Mode
+		}
+		if ev.Profile != "" {
+			data["profile"] = ev.Profile
+		}
+		if ev.Model != "" {
+			data["model"] = ev.Model
+		}
 	case core.EvTaskFinished:
 		data["state"], data["duration_ms"] = ev.State, ev.Duration
 		if ev.ExitCode != nil {
@@ -197,6 +206,12 @@ func taskEventData(ev core.TaskEvent) map[string]any {
 		}
 		if ev.Reason != "" {
 			data["reason"] = ev.Reason
+		}
+		if ev.InTokens != 0 {
+			data["in_tokens"] = ev.InTokens
+		}
+		if ev.OutTokens != 0 {
+			data["out_tokens"] = ev.OutTokens
 		}
 	case core.EvTaskDelivered:
 		data["via"] = ev.Via

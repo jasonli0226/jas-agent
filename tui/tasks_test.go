@@ -99,7 +99,7 @@ func TestBg_ErrorPrinted(t *testing.T) {
 func TestBg_WithoutBangHints(t *testing.T) {
 	c := newTasksChat(t)
 	c.submit("/bg")
-	assert.Eq(t, c.m.hint, "/bg <question> starts a researcher · /bg ! <command> a shell job")
+	assert.Eq(t, c.m.hint, bgHint)
 	assert.Eq(t, len(c.m.live.Tasks.List()), 0)
 	c.submit("/bg ! ")
 	assert.Eq(t, len(c.m.live.Tasks.List()), 0)
@@ -293,6 +293,8 @@ func TestTranscript_ResearchLines(t *testing.T) {
 	}
 	assert.Eq(t, line("task_started", map[string]any{"task_id": 2, "kind": "research", "label": "how does compaction work", "by": "agent"}), "▸ research#2 started: how does compaction work")
 	assert.Eq(t, line("task_finished", map[string]any{"task_id": 2, "kind": "research", "state": "done", "duration_ms": 41000}), "✓ research#2 done (41s) — /tasks 2 to view")
+	assert.Eq(t, line("task_started", map[string]any{"task_id": 3, "kind": "subagent", "mode": "edit", "profile": "go-dev", "label": "fix tests", "by": "agent"}), "▸ subagent#3 started (edit, go-dev): fix tests")
+	assert.Eq(t, line("task_finished", map[string]any{"task_id": 3, "kind": "subagent", "state": "done", "duration_ms": 18000, "in_tokens": 18000, "out_tokens": 3000}), "✓ subagent#3 done (18s, 21.0k tok) — /tasks 3 to view")
 }
 
 func TestTranscript_ResearchFailedReason(t *testing.T) {
@@ -348,21 +350,21 @@ func withResearcher(t *testing.T, c *testChat, turn fake.Turn) {
 	assert.NoErr(t, err)
 	mgr := tasks.New(tasks.Config{
 		Dir: filepath.Join(dir, "tasks"), Policy: core.ExecPolicy{Root: dir}, Log: log, NextID: 1,
-		Research: func(spec tasks.ResearchSpec) (tasks.Researcher, error) {
+		Subagent: func(spec tasks.SubagentSpec) (tasks.Subagent, error) {
 			rlog, err := core.OpenEventLog(spec.EventsPath, nil, nil)
 			if err != nil {
-				return tasks.Researcher{}, err
+				return tasks.Subagent{}, err
 			}
 			ex := &core.Executor{Reg: core.NewRegistry(tools.ReadOnly()...), Policy: core.ExecPolicy{Root: dir}, Gate: core.AllowAll{}, Log: rlog}
 			s, err := core.NewSession(core.SessionConfig{
-				Provider: &fake.Provider{Turns: []fake.Turn{turn}}, Model: "m", System: "research", Exec: ex, Log: rlog,
+				Provider: &fake.Provider{Turns: []fake.Turn{turn}}, Model: "m", System: "subagent", Exec: ex, Log: rlog,
 				UI: core.NewQuietUI(), MaxTurns: 10, WrapUp: true,
 			})
 			if err != nil {
 				_ = rlog.Close()
-				return tasks.Researcher{}, err
+				return tasks.Subagent{}, err
 			}
-			return tasks.Researcher{Session: s, Close: func(status string, code int) error {
+			return tasks.Subagent{Session: s, Close: func(status string, code int) error {
 				err := s.Close(status, code)
 				_ = rlog.Close()
 				return err
@@ -385,7 +387,7 @@ func TestBg_StartsOwnerResearcher(t *testing.T) {
 	c.run(cmd)
 	list := c.m.live.Tasks.List()
 	assert.Eq(t, len(list), 1)
-	assert.Eq(t, list[0].Kind, "research")
+	assert.Eq(t, list[0].Kind, core.TaskKindSubagent)
 	assert.Eq(t, list[0].By, "owner")
 	assert.Eq(t, list[0].Label, "how does X work")
 }
@@ -393,7 +395,7 @@ func TestBg_StartsOwnerResearcher(t *testing.T) {
 func TestBg_ResearchUnavailableWithoutFactory(t *testing.T) {
 	c := newTasksChat(t)
 	c.submit("/bg how does X work")
-	assert.Contains(t, c.printedText(), "researchers are unavailable")
+	assert.Contains(t, c.printedText(), "subagents are unavailable")
 }
 
 func TestTasks_ResearchOutputShowsReport(t *testing.T) {

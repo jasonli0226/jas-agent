@@ -181,21 +181,26 @@ func sessionTasks(path string, next int, pending []core.PendingTask, known []cor
 // only; jas run leaves it off. So are background tasks: tc seeds the
 // session's task manager, which logs to the UI-forwarding log so task events
 // reach the transcript, whose held results go out after a tool-results
-// message (Inject), and which starts researchers when gate can park their
-// prompts (researchFactory).
+// message (Inject), and which starts subagents when gate supports subagent
+// prompts (subagentFactory).
 func (b *chatBackend) configProv(prov providers.Provider, provName, baseURL, model string, log core.EventLog, ui core.UI, gate core.Gate, tc tasks.Config) (core.SessionConfig, *tasks.Manager) {
 	e := b.e
 	ui = core.NewRedactingUI(ui, e.red.Redact)
 	log = core.NewUILog(log, ui)
 	policy := e.sessionPolicy()
 	tc.Policy, tc.Log, tc.Redact = policy, log, e.red.Redact
-	var tk *tasks.Manager
-	tc.Research = b.researchFactory(prov, b.currentModel(model, &tk), gate)
+	var (
+		tk   *tasks.Manager
+		exec *core.Executor
+	)
+	curModel := b.currentModel(model, &tk)
+	tc.Subagent = b.subagentFactory(prov, provName, baseURL, curModel, gate, ui, func() *core.Executor { return exec })
+	tc.SubagentPolicy = b.subagentPolicy(provName, baseURL, curModel, gate)
 	tk = tasks.New(tc)
 	toolset := e.scenarioTools(true) // the chat asks for an approve: always tool
 	toolset = append(toolset, tasks.Tools(tk)...)
 	b.publishMemoryGuard()
-	exec := &core.Executor{
+	exec = &core.Executor{
 		Reg:    core.NewRegistry(toolset...),
 		Policy: policy, Gate: gate, Log: log, Filter: e.red.Filter, Redact: e.red.Redact,
 		WriteGuard: b.checkMemoryWrite, WritePrecheck: b.precheckMemoryWrite,

@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 ### Added
+- Generalized `subagent` tool in chat (replacing `task_research`) with `mode` (`read_only` default \| `edit`), `background` (`false` default \| `true` for `read_only`), and optional `profile` delegation under monotonic safety clamping (`approve`, `sandbox`, `guard`, `guard_actions`, `web_tools`, `max_turns`, `max_output_tokens`, deny floor, and cross-provider egress approval). Foreground `edit` subagents run serialized, enforce scenario `edit_check` and write guards, forward touched files to the parent, use separate file stamps, propagate taint bidirectionally, and roll token spend into `/cost`. Historical `kind: "research"` logs continue to replay cleanly.
 - `profile.yaml` accepts optional `description` (single line, up to 100 characters), `read_only: true` (monotonic across the inheritance chain) and `subagent: false` (own profile only, defaults to `true`), shown by `jas profile show` and `jas profile show --resolved`.
 - Homebrew tap (`brew install jasonli0226/tap/jas`) for macOS and Linux, with automatic formula updates on stable tag releases when `HOMEBREW_TAP_TOKEN` is configured.
 - `jas config doctor` adds an `info` line when `web_tools=true` runs with an explicit `approve=never` and `sandbox=off`, and when no `guard_model` is set. The exit code is unchanged (#593).
