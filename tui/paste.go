@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"unicode/utf8"
 
@@ -66,13 +67,17 @@ func (p *pastes) edge(s string, suffix bool) (string, bool) {
 
 // onPaste inserts a paste into the input, collapsed when it is large.
 func (m *Model) onPaste(msg tea.PasteMsg) tea.Cmd {
+	var echo tea.Cmd
+	if m.ask == nil && m.approval == nil && m.deliver == nil {
+		echo = echoDropped(msg.Content, runtime.GOOS == "windows")
+	}
 	if marker, ok := m.pastes.collapse(msg.Content); ok {
 		m.input.InsertString(marker)
-		return nil
+		return echo
 	}
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
-	return cmd
+	return tea.Batch(cmd, echo)
 }
 
 // submitText is the trimmed input with paste markers expanded: what a submit sends.
