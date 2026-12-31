@@ -37,7 +37,7 @@ default, a provider named like a vendor such as `qwen` takes `qwen/…` refs and
 jas warns, so write `openrouter/qwen/…` to stay on OpenRouter), `--provider`, `--base-url`,
 `--approve <level>`, `--profile`, `--max-turns`, `--max-output-tokens`,
 `--trust-project`; `jas run` adds `--json`, `--max-tokens`, `--timeout`,
-`--compact`, `--wrap-up`, `--no-check`, `--read-only`, `--output-schema`, `-o`,
+`--compact`, `--wrap-up`, `--no-check`, `--read-only`, `--subagents`, `--output-schema`, `-o`,
 `--resume <id|latest|path>` (continue a stopped or finished `jas run` from its
 log; an interrupted call is never re-run, and the model repeating a cut-off
 `shell` command asks; with no terminal it is denied at `never`, else exit 5),

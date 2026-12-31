@@ -276,6 +276,26 @@ If the model's reply does not match the schema, `jas` runs one automatic repair 
 
 Leave `--trust-project` off for pull requests from forks (fork authors control `AGENTS.md`, project skills, and `.jas/scenario.yaml`), and keep `web_tools` off for local-only reviews. Reference: [manual → Security audit](manual.md#security-audit).
 
+### Parallel audits, context-isolated fixes, and self-review (`--subagents`)
+
+`jas run` keeps subagents off by default so ordinary CI jobs stay flat and cheap. Pass `--subagents` when a larger job benefits from foreground depth-1 delegation sharing the run's `--max-tokens`, `--timeout`, safety floor, scenario `check:`, and JSONL receipt:
+
+```sh
+# 1. Parallel read-only subsystem audit -> validated JSON synthesis
+jas run --read-only --subagents --output-schema audit.json --max-tokens 400000 \
+  "audit auth/, storage/, and api/ in parallel and synthesize findings"
+
+# 2. Context-isolated large-repo fix (subagent absorbs noisy test logs)
+jas run --subagents --trust-project --max-tokens 500000 --timeout 20m \
+  "fix failing integration tests in pkg/sync"
+
+# 3. Implement and delegate a read-only self-review before exiting
+jas run --subagents --trust-project \
+  "implement X, then delegate a read-only review to profile reviewer and fix blocking issues"
+```
+
+Background tasks (`background: true`, `task_*`) remain chat-only, and cross-provider profiles are refused by default in non-interactive runs.
+
 ## 10. Unattended runs with a shell sandbox (`--sandbox`)
 
 Keep the model's shell commands away from `~/.ssh`, `~/.aws`, `~/.kube`, and the rest of your home directory without building a container:
@@ -298,7 +318,7 @@ Keep talking to the agent while a slow test suite runs or a read-only researcher
 /tasks                                                     # list, inspect, or stop (Ctrl+T panel)
 ```
 
-The agent can also launch these directly (`task_shell`, `subagent`, where `subagent` supports foreground `read_only`/`edit`, background `read_only`, and monotonic profile delegation). Each finished background task's result is delivered once; `auto_continue_tasks` controls whether the chat prompts before continuing (default), starts a turn automatically, or holds the result until your next message. Chat-only (`jas run` has no background tasks). Reference: [manual → Background tasks](manual.md#background-tasks).
+The agent can also launch these directly (`task_shell`, `subagent`, where `subagent` supports foreground `read_only`/`edit`, background `read_only`, and monotonic profile delegation). Each finished background task's result is delivered once; `auto_continue_tasks` controls whether the chat prompts before continuing (default), starts a turn automatically, or holds the result until your next message. Background tasks are chat-only; foreground subagents can also be opted into headless runs via `jas run --subagents`. Reference: [manual → Background tasks](manual.md#background-tasks).
 
 ## 12. Running several sessions in one repo (`jas sessions`)
 
