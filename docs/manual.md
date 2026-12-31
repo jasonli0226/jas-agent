@@ -1004,7 +1004,7 @@ in the transcript is the full text the model gets.
 | `/new` | start a fresh conversation and clear the screen and the terminal scrollback (where the terminal supports it); model, thinking, approval level and always grants are kept. It first reloads `AGENTS.md` / `CLAUDE.md`, skills, project context and memory like `/reload` (same trust asks), so the new session and its banner list skills added since; if that reload fails, the session starts on the context already loaded |
 | `/model [name]` | switch model; bare `/model` opens a picker over every configured provider's models. A model on another provider starts a new session, asking first when this chat has messages ([Switching providers](#switching-providers)) |
 | `/name [title]` | name the session (shown in `/resume` and the status line); bare `/name` shows it |
-| `/resume` | continue a recent session in this project, on the provider it was held on while that is still configured at the same URL: clears the screen and the terminal scrollback like `/new`, then reprints the banner and the session's transcript; always grants and level reset |
+| `/resume` | continue a recent session in this project on the provider it was held on ([Switching providers](#switching-providers)): clears the screen and the terminal scrollback like `/new`, then reprints the banner and the session's transcript; always grants and level reset |
 | `/compact [focus]` | summarize older messages to free context; `focus` steers the summary |
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session (same trust rules) |
 | `/profile [name]` | switch profile (skills, `AGENTS.md`, settings) in this session; bare `/profile` opens a picker marking the active one. Live settings (`approve`, `model`, `hints`, `scenario_check`, `auto_continue_tasks`) apply now; other changed keys take effect on `/new`. Switching to the active profile just reloads. A switch prints a new `[Profile]` row |
@@ -1405,6 +1405,11 @@ another provider in a chat that has messages asks:
 A chat without messages switches at once. Ctrl+S in the picker stores the
 default first, then asks whether to start the new session. A model whose
 provider has no key is refused before anything is stored.
+
+`/resume` and `jas --continue` go back to the provider and base URL the
+session recorded, whatever the default is now. When that endpoint is no longer
+configured, or its key is missing, they fail and say so: the conversation is
+never sent to another provider instead.
 
 ### Reasoning effort
 

@@ -77,7 +77,7 @@ func chatCmd(ctx context.Context, args []string) error {
 	}
 	b := &chatBackend{e: e, memFresh: true, sandboxFresh: true}
 	err = tui.Run(ctx, b, tui.Options{
-		Level: e.level, Model: e.cfg.Model, Root: e.root, Windows: runtime.GOOS == "windows", Version: version,
+		Level: e.level, Model: b.startModel(), Root: e.root, Windows: runtime.GOOS == "windows", Version: version,
 		Continue: ca.cont, Name: ca.name, Now: time.Now, Redact: e.red.Redact,
 		Hints: e.cfg.Hints, WebTools: e.cfg.WebTools,
 	}, os.Stdin, os.Stdout)

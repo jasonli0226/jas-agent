@@ -11,7 +11,7 @@ func (m *Model) cmdModel(name string) tea.Cmd {
 	if name != "" {
 		return m.setModel(name)
 	}
-	p := m.openPicker("model", m.modelItems(m.b.Models()), m.setModel)
+	p := m.openPicker("model", m.modelItems(m.b.Models()), m.pickModel)
 	p.canDefault = true
 	p.onDefault = m.setDefaultModel
 	var fetches []tea.Cmd
@@ -22,6 +22,15 @@ func (m *Model) cmdModel(name string) tea.Cmd {
 		})
 	}
 	return tea.Batch(fetches...)
+}
+
+// pickModel is a choice in the picker. The picker can stay open while a task
+// result starts a turn, so it waits like a typed /model.
+func (m *Model) pickModel(name string) tea.Cmd {
+	if m.running() || m.reloading {
+		return m.notice(waitNotice)
+	}
+	return m.setModel(name)
 }
 
 func (m *Model) modelItems(names []string) []pickItem {
@@ -58,6 +67,9 @@ func (m *Model) onModelList(msg modelListMsg) tea.Cmd {
 // setModel. A model on another provider is checked first: a default that
 // cannot be used is not stored.
 func (m *Model) setDefaultModel(name string) tea.Cmd {
+	if m.running() || m.reloading {
+		return m.notice(waitNotice)
+	}
 	prov, cross := m.crossProvider(name)
 	if !cross {
 		if err := m.b.SetDefaultModel(name); err != nil {
@@ -116,6 +128,9 @@ func (m *Model) offerNew(name, prov string, other pickItem) tea.Cmd {
 		case crossNew:
 			return m.startNew(name)
 		case crossSave:
+			if m.running() || m.reloading {
+				return m.notice(waitNotice)
+			}
 			cmd, _ := m.storeNextDefault(name)
 			return cmd
 		}

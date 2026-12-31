@@ -195,3 +195,21 @@ func TestChat_SettingsModelBackToCurrentCancelsPending(t *testing.T) {
 	c.newSession()
 	assert.Eq(t, strings.Join(b.opened, ","), "m,m")
 }
+
+// A task result can start a turn while the picker is open. The pick must not
+// read the conversation the turn is writing, nor store anything.
+func TestChat_ModelPickDuringRunWaits(t *testing.T) {
+	for _, key := range []string{"enter", "ctrl+s"} {
+		t.Run(key, func(t *testing.T) {
+			b, c := crossChat(t, true)
+			c.submit("/model")
+			c.typeText("2")
+			c.fakeRun()
+			c.key(key)
+			assert.Contains(t, c.printedText(), waitNotice)
+			assert.Eq(t, len(b.defaults), 0)
+			assert.Eq(t, c.m.picker == nil, true)
+			c.idle()
+		})
+	}
+}
