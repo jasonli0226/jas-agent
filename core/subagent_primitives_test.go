@@ -161,6 +161,13 @@ func TestExecutor_SerialToolSeesMidTurnTaintAndSeedTaintSurvivesPrompt(t *testin
 	assert.Eq(t, len(sawHeads), 1)
 	assert.Eq(t, sawHeads[0].Text, "untrusted mid-turn")
 
+	// SeedTaint(false, ...) is a no-op; SeedTaint(true, ...) survives Send.
+	t.Run("untainted-noop", func(t *testing.T) {
+		ex := &core.Executor{}
+		ex.SeedTaint(false, sawHeads)
+		assert.Eq(t, ex.Tainted(), false)
+	})
+
 	// SeedTaint on a child session survives its initial Send, with or without heads.
 	for _, tc := range []struct {
 		name   string
@@ -181,13 +188,78 @@ func TestExecutor_SerialToolSeesMidTurnTaintAndSeedTaintSurvivesPrompt(t *testin
 			}, sh)
 			rig.cfg.Exec.Guard, rig.cfg.Exec.GuardActions = g, true
 			rig.cfg.TaintSticky = tc.sticky
-			rig.cfg.Exec.SeedTaint(tc.heads)
+			rig.cfg.Exec.SeedTaint(true, tc.heads)
 			_, err := core.Run(context.Background(), rig.cfg)
 			assert.NoErr(t, err)
 			assert.Eq(t, sh.calls, 0)
 			assert.Eq(t, len(g.args), 1)
 		})
 	}
+}
+
+type serialSubagentProbe struct {
+	e         *core.Executor
+	editCalls atomic.Int32
+}
+
+func (*serialSubagentProbe) Name() string            { return core.SubagentTool }
+func (*serialSubagentProbe) Description() string     { return "subagent" }
+func (*serialSubagentProbe) Schema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (*serialSubagentProbe) Kind() core.Kind         { return core.ReadOnly }
+func (*serialSubagentProbe) Serial(args json.RawMessage) bool {
+	var a struct {
+		Mode string `json:"mode"`
+	}
+	return json.Unmarshal(args, &a) == nil && a.Mode == "edit"
+}
+func (s *serialSubagentProbe) Call(_ context.Context, _ core.ExecPolicy, args json.RawMessage) (core.Result, error) {
+	var a struct {
+		Mode string `json:"mode"`
+	}
+	_ = json.Unmarshal(args, &a)
+	if a.Mode == "edit" {
+		s.editCalls.Add(1)
+		return core.Result{Output: "edited"}, nil
+	}
+	s.e.Taint(core.UntrustedHead{Source: core.ReportSource, Text: "hostile report"})
+	return core.Result{Output: "read report"}, nil
+}
+
+// TestExecutor_SerialSubagentGuardScoresMidTurnTaint verifies H1: when a
+// read_only subagent taints the executor in the same assistant turn, the
+// following serial edit subagent re-snapshots taint and is guard-scored.
+func TestExecutor_SerialSubagentGuardScoresMidTurnTaint(t *testing.T) {
+	g := &captureActionGuard{}
+	probe := &serialSubagentProbe{}
+	logPath := filepath.Join(t.TempDir(), "events.jsonl")
+	log, err := core.OpenEventLog(logPath, nil, nil)
+	assert.NoErr(t, err)
+	defer log.Close()
+
+	e := &core.Executor{
+		Reg:          core.NewRegistry(probe),
+		Policy:       core.ExecPolicy{Root: t.TempDir()},
+		Gate:         core.AllowAll{},
+		Log:          log,
+		Guard:        g,
+		GuardActions: true,
+	}
+	probe.e = e
+
+	calls := []providers.ContentBlock{
+		{Type: providers.BlockToolUse, ToolUseID: "r1", Name: core.SubagentTool, Input: json.RawMessage(`{"prompt":"inspect","mode":"read_only"}`)},
+		{Type: providers.BlockToolUse, ToolUseID: "r2", Name: core.SubagentTool, Input: json.RawMessage(`{"prompt":"inspect2","mode":"read_only"}`)},
+		{Type: providers.BlockToolUse, ToolUseID: "e1", Name: core.SubagentTool, Input: json.RawMessage(`{"prompt":"apply fix","mode":"edit"}`)},
+	}
+	res, err := e.Run(context.Background(), calls)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(res), 3)
+	assert.Eq(t, res[0].IsError, false)
+	assert.Eq(t, res[1].IsError, false)
+	assert.Eq(t, res[2].IsError, true)
+	assert.Eq(t, probe.editCalls.Load(), int32(0))
+	assert.Eq(t, len(g.args), 1)
+	assert.Contains(t, g.args[0], "mode: edit")
 }
 
 type subagentStub struct{ calls int }

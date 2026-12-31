@@ -174,15 +174,40 @@ type profileAsk struct {
 // AskProfile wraps t with spawn-time approval for delegating to another
 // profile. Cross-provider calls are must-ask (gated at every level);
 // same-provider calls are gated at shell and mutating in chat (and mutating
-// in non-interactive Approver). Both accept a per-profile always grant in chat.
+// in non-interactive Approver). Both accept a per-profile always grant in chat
+// unless wrapped by AskAlways (which suppresses standing grants while keeping
+// the profile prompt summary and cross-provider non-interactive refusal).
 func AskProfile(t Tool, ask ProfileAsk) Tool { return profileAsk{Tool: t, ask: ask} }
 
-// ProfileAskOf returns the ProfileAsk metadata when t was wrapped by AskProfile.
+// ProfileAskOf returns the ProfileAsk metadata when t is a direct AskProfile
+// wrapper (not overridden by AskAlways). Gates use it for standing grants.
 func ProfileAskOf(t Tool) (ProfileAsk, bool) {
 	if p, ok := t.(profileAsk); ok {
 		return p.ask, true
 	}
 	return ProfileAsk{}, false
+}
+
+// unwrapProfileAsk finds a ProfileAsk through outer ask wrappers so prompt
+// summaries and non-interactive cross-provider refusals still apply when
+// AskAlways wraps AskProfile.
+func unwrapProfileAsk(t Tool) (ProfileAsk, bool) {
+	for {
+		switch w := t.(type) {
+		case profileAsk:
+			return w.ask, true
+		case mustAsk:
+			t = w.Tool
+		case sharedAsk:
+			t = w.Tool
+		case skillAsk:
+			t = w.Tool
+		case rerunAsk:
+			t = w.Tool
+		default:
+			return ProfileAsk{}, false
+		}
+	}
 }
 
 // Commander is a tool whose call runs a command not written in its args (the
@@ -221,7 +246,7 @@ func SummarizeTool(t Tool, args json.RawMessage) string {
 // must already be redacted. Every prompt builds its summary here, so each
 // note shows once.
 func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) string) string {
-	if p, ok := ProfileAskOf(t); ok {
+	if p, ok := unwrapProfileAsk(t); ok {
 		prof := SanitizeLine(p.Profile)
 		sum := p.Summary
 		if redact != nil {
@@ -298,7 +323,7 @@ func (a *Approver) Allow(ctx context.Context, t Tool, args json.RawMessage, prev
 	if !a.Interactive {
 		// At never the caller chose a run that is not gated: only this call
 		// is refused, and the exit code stays the run's own.
-		if p, ok := ProfileAskOf(t); ok && p.CrossProvider && a.Level == Never {
+		if p, ok := unwrapProfileAsk(t); ok && p.CrossProvider && a.Level == Never {
 			return Refused, nil
 		}
 		if isRerun(t) && a.Level == Never {

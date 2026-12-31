@@ -66,8 +66,12 @@ func (e *Executor) TaintSnapshot() (bool, []UntrustedHead, string) {
 }
 
 // SeedTaint copies a parent executor's tainted state onto e before its first
-// turn, surviving the initial startPrompt even when heads is empty.
-func (e *Executor) SeedTaint(heads []UntrustedHead) {
+// turn, surviving the initial startPrompt even when heads is empty. When
+// tainted is false it is a no-op.
+func (e *Executor) SeedTaint(tainted bool, heads []UntrustedHead) {
+	if !tainted {
+		return
+	}
 	e.taint.mu.Lock()
 	e.taint.tainted = true
 	e.taint.seeded = true

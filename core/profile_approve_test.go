@@ -8,7 +8,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jasonli0226/jas-agent/core"
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -128,4 +131,101 @@ func TestApprover_ProfileInteractivePrompt(t *testing.T) {
 	assert.Contains(t, out.String(), `profile "reviewer"`)
 	assert.Contains(t, out.String(), "anthropic/claude-sonnet, read_only")
 	assert.Contains(t, out.String(), "cross-provider")
+}
+
+// TestApprover_AskAlwaysWrappingAskProfile verifies M2: AskAlways suppresses
+// standing grants while keeping the profile prompt summary and cross-provider
+// non-interactive refusal at Never.
+func TestApprover_AskAlwaysWrappingAskProfile(t *testing.T) {
+	stub := &profileSubagentStub{
+		needs: true,
+		ask: core.ProfileAsk{
+			Profile:       "reviewer",
+			Summary:       "anthropic/claude-sonnet, read_only",
+			CrossProvider: true,
+		},
+	}
+	wrapped := core.AskAlways(core.AskProfile(stub, stub.ask))
+	_, direct := core.ProfileAskOf(wrapped)
+	assert.Eq(t, direct, false)
+	assert.Eq(t, core.MustAsk(wrapped), true)
+	sum := core.SummarizeToolRedacted(wrapped, json.RawMessage(`{"profile":"reviewer"}`), nil)
+	assert.Contains(t, sum, `profile "reviewer"`)
+	assert.Contains(t, sum, "cross-provider")
+
+	app := &core.Approver{Level: core.Never, Interactive: false}
+	d, err := app.Allow(context.Background(), wrapped, json.RawMessage(`{"profile":"reviewer"}`), nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Refused)
+}
+
+type parallelProfileStub struct {
+	mu      sync.Mutex
+	active  atomic.Int32
+	maxSeen atomic.Int32
+	gate    chan struct{}
+}
+
+func (*parallelProfileStub) Name() string            { return core.SubagentTool }
+func (*parallelProfileStub) Description() string     { return "subagent" }
+func (*parallelProfileStub) Schema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (*parallelProfileStub) Kind() core.Kind         { return core.ReadOnly }
+func (*parallelProfileStub) ProfileAsk(_ core.ExecPolicy, args json.RawMessage) (core.ProfileAsk, bool) {
+	var a struct {
+		Profile string `json:"profile"`
+	}
+	_ = json.Unmarshal(args, &a)
+	return core.ProfileAsk{Profile: a.Profile, Summary: "openai/gpt-5-mini, read_only"}, a.Profile != ""
+}
+func (s *parallelProfileStub) Call(context.Context, core.ExecPolicy, json.RawMessage) (core.Result, error) {
+	cur := s.active.Add(1)
+	for {
+		prev := s.maxSeen.Load()
+		if cur <= prev || s.maxSeen.CompareAndSwap(prev, cur) {
+			break
+		}
+	}
+	if cur == 2 {
+		s.mu.Lock()
+		select {
+		case <-s.gate:
+		default:
+			close(s.gate)
+		}
+		s.mu.Unlock()
+	}
+	select {
+	case <-s.gate:
+	case <-time.After(2 * time.Second):
+	}
+	s.active.Add(-1)
+	return core.Result{Output: "ok"}, nil
+}
+
+// TestExecutor_CrossProfileReadOnlyFanOutRunsInParallel verifies M1:
+// auto-granted read_only delegations to different profiles still fan out in
+// parallel within a single tool batch.
+func TestExecutor_CrossProfileReadOnlyFanOutRunsInParallel(t *testing.T) {
+	stub := &parallelProfileStub{gate: make(chan struct{})}
+	logPath := filepath.Join(t.TempDir(), "events.jsonl")
+	log, err := core.OpenEventLog(logPath, nil, nil)
+	assert.NoErr(t, err)
+	defer log.Close()
+
+	e := &core.Executor{
+		Reg:    core.NewRegistry(stub),
+		Policy: core.ExecPolicy{Root: t.TempDir()},
+		Gate:   &core.Approver{Level: core.Never, Interactive: false},
+		Log:    log,
+	}
+	calls := []providers.ContentBlock{
+		{Type: providers.BlockToolUse, ToolUseID: "1", Name: core.SubagentTool, Input: json.RawMessage(`{"prompt":"a","profile":"reviewer"}`)},
+		{Type: providers.BlockToolUse, ToolUseID: "2", Name: core.SubagentTool, Input: json.RawMessage(`{"prompt":"b","profile":"security"}`)},
+	}
+	res, err := e.Run(context.Background(), calls)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(res), 2)
+	assert.Eq(t, res[0].IsError, false)
+	assert.Eq(t, res[1].IsError, false)
+	assert.Eq(t, stub.maxSeen.Load(), int32(2))
 }

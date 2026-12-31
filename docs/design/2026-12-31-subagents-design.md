@@ -1,6 +1,6 @@
 # Subagents: generalized `subagent` tool, opt-in `jas run --subagents`, and inline process view
 
-Draft for review — 2026-12-31 (revised after `jas` review `20261231T123601-d99a64`).
+2026-12-31.
 
 ## Why
 

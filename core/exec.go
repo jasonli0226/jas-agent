@@ -94,6 +94,7 @@ type slot struct {
 	status   string
 	settled  bool // result already decided; nothing to execute
 	filtered bool // Filter already applied (reviewUntrusted); emitResult skips it
+	prompted bool // human approved this slot in gateBatch; skip checkActions
 }
 
 type run struct {
@@ -143,11 +144,16 @@ func (e *Executor) RunCalls(ctx context.Context, history []providers.Message, ca
 			break
 		}
 		s := r.prepare(c)
-		if s.settled || (s.tool.Kind() == ReadOnly && !isSerial(s.tool, s.call.Input) && !needsProfileAsk(s.tool, r.e.Policy, s.call.Input)) {
+		if s.settled || (s.tool.Kind() == ReadOnly && !isSerial(s.tool, s.call.Input)) {
 			batch = append(batch, s)
 			continue
 		}
 		flush()
+		if s.tool.Kind() == ReadOnly {
+			// Serial ReadOnly barriers (such as foreground edit subagents)
+			// must see taint acquired by any preceding batch in the same turn.
+			r.tainted, r.heads, r.task = e.taintSnapshot()
+		}
 		r.runMutating(ctx, s)
 	}
 	flush()
@@ -253,9 +259,11 @@ func (r *run) cancelRest(rest []providers.ContentBlock) {
 	}
 }
 
-// runBatch scores the batch's eligible calls, then runs the unsettled slots in
-// parallel and logs results in call order.
+// runBatch gates any profile-ask or Refuser slots serially, scores eligible
+// unasked calls, then runs the unsettled slots in parallel and logs results in
+// call order.
 func (r *run) runBatch(ctx context.Context, batch []*slot) {
+	r.gateBatch(ctx, batch)
 	r.checkActions(ctx, batch)
 	var wg sync.WaitGroup
 	for _, s := range batch {
@@ -276,12 +284,81 @@ func (r *run) runBatch(ctx context.Context, batch []*slot) {
 	}
 }
 
+// gateBatch runs Refuser and spawn-time ProfileAsker / AlwaysAsker checks
+// serially before parallel execution so prompts never collide while approved
+// read-only calls still fan out concurrently.
+func (r *run) gateBatch(ctx context.Context, batch []*slot) {
+	gate := r.e.Gate
+	if gate == nil {
+		gate = AllowAll{}
+	}
+	for _, s := range batch {
+		if s.settled {
+			continue
+		}
+		if r.stopErr != nil || ctx.Err() != nil {
+			s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+			continue
+		}
+		if msg := r.refusal(s); msg != "" {
+			s.settle(Result{Output: msg, IsError: true}, statusError)
+			continue
+		}
+		t := s.tool
+		var crossProfile, gated bool
+		if pa, ok := s.tool.(ProfileAsker); ok {
+			if ask, yes := pa.ProfileAsk(r.e.Policy, s.call.Input); yes {
+				t = AskProfile(t, ask)
+				crossProfile, gated = ask.CrossProvider, true
+			}
+		}
+		if a, ok := s.tool.(AlwaysAsker); ok && a.AlwaysAsk(s.call.Input) {
+			t = AskAlways(t)
+			gated = true
+		}
+		if !gated {
+			continue
+		}
+		d, err := gate.Allow(ctx, t, s.call.Input, nil)
+		if err != nil {
+			if ctx.Err() != nil {
+				s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+			} else {
+				s.settle(Result{Output: "approval failed: " + err.Error(), IsError: true}, statusError)
+			}
+			continue
+		}
+		if !crossProfile && d == Refused {
+			d = Unavailable
+		}
+		if d != AutoGranted {
+			r.noteLogErr(r.e.Log.Append(EvApproval, map[string]any{
+				"call_id": s.call.ToolUseID, "tool": s.call.Name, "decision": string(d),
+			}))
+		}
+		switch d {
+		case AutoGranted:
+		case Granted:
+			s.prompted = true
+		case Refused:
+			s.settle(Result{Output: crossProviderRefusedOutput, IsError: true}, statusDenied)
+		case Denied:
+			s.settle(Result{Output: "denied: the user did not approve this call", IsError: true}, statusDenied)
+		default:
+			r.stopErr = &ExitError{Code: ExitApprovalNeeded, Reason: "approval needed but no terminal is available"}
+			s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+		}
+	}
+}
+
+const crossProviderRefusedOutput = "denied: cross-provider subagent profile requires interactive approval"
+
 // checkActions scores the batch's eligible calls; every check ends before
 // any call of the batch starts.
 func (r *run) checkActions(ctx context.Context, batch []*slot) {
 	var wg sync.WaitGroup
 	for _, s := range batch {
-		if s.settled || !r.actionEligible(s) {
+		if s.settled || s.prompted || !r.actionEligible(s) {
 			continue
 		}
 		wg.Add(1)
@@ -300,18 +377,12 @@ func isSerial(t Tool, args json.RawMessage) bool {
 }
 
 // ProfileAsker is an optional Tool extension for calls that delegate to
-// another profile and need spawn-time approval before executing.
+// another profile and need spawn-time approval before executing. If the same
+// tool also returns true from AlwaysAsker.AlwaysAsk, AskAlways wraps outside
+// AskProfile so standing grants are suppressed while the profile summary and
+// cross-provider non-interactive refusal still apply.
 type ProfileAsker interface {
 	ProfileAsk(p ExecPolicy, args json.RawMessage) (ProfileAsk, bool)
-}
-
-func needsProfileAsk(t Tool, p ExecPolicy, args json.RawMessage) bool {
-	pa, ok := t.(ProfileAsker)
-	if !ok {
-		return false
-	}
-	_, yes := pa.ProfileAsk(p, args)
-	return yes
 }
 
 // AlwaysAsker is a tool some of whose calls are put to the user at every
@@ -415,7 +486,7 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	case Refused:
 		msg := rerunRefusedOutput
 		if crossProfile {
-			msg = "denied: cross-provider subagent profile requires interactive approval"
+			msg = crossProviderRefusedOutput
 		}
 		s.settle(Result{Output: msg, IsError: true}, statusDenied)
 		r.emitResult(s)

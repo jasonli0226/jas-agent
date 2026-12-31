@@ -97,3 +97,26 @@ func TestGate_SameProviderProfileFollowsLevel(t *testing.T) {
 	assert.Eq(t, d, core.Granted)
 	assert.Eq(t, prompts, 1)
 }
+
+func TestGate_AskAlwaysSuppressesProfileGrant(t *testing.T) {
+	var prompts []approvalMsg
+	g := NewGate(core.Never, false, nil, func(msg tea.Msg) {
+		if m, ok := msg.(approvalMsg); ok {
+			prompts = append(prompts, m)
+			m.reply <- "always"
+		}
+	})
+	wrapped := core.AskAlways(core.AskProfile(fakeSubagentTool{}, core.ProfileAsk{
+		Profile:       "reviewer",
+		Summary:       "anthropic/claude-sonnet, read_only",
+		CrossProvider: true,
+	}))
+	args := json.RawMessage(`{"prompt":"check","profile":"reviewer"}`)
+	d, err := g.Allow(context.Background(), wrapped, args, nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Granted)
+	assert.Eq(t, len(prompts), 1)
+	assert.Eq(t, prompts[0].always, false)
+	assert.Contains(t, prompts[0].prompt, `profile "reviewer"`)
+	assert.Eq(t, g.Grants().CoversProfile("reviewer"), false)
+}

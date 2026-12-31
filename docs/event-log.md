@@ -390,11 +390,14 @@ it; see the manual's Loop stop.
 `output`, `exit_code`; optional `error` (could not run), `cancelled`,
 `truncated`, `local` (`!!`: never sent to the model). Chat only.
 
-**`task_started`** — a background task began. `task_id`, `kind` (`shell` or
-`research`), `label` (the command or the research prompt's first line,
-redacted), `by` (`agent` or `owner`), `log` (the shell log, or the
-researcher's report file). Chat only, never in `jas run`. The field is `task_id`, not `id`, which is the
-event header's.
+**`task_started`** — a background task (or subagent) began. `task_id`, `kind`
+(`shell`, `research` or `subagent`), `label` (the command or the prompt's first
+line, redacted), `by` (`agent` or `owner`), `log` (the shell log, or the
+report file); optional `mode` (`read_only` or `edit`), `profile`, `model`,
+`background` (bool, `false` for foreground subagents), and `events` (the
+child's `events.jsonl` path). The field is `task_id`, not `id`, which is the
+event header's. (`subagent` and its optional fields are reserved for replay in
+Phase 1 and emitted once the `subagent` tool lands.)
 
 **`task_finished`** — a background task ended. `task_id`, `kind` (`shell`
 or `research`), `state` (`done`, `failed`, `stopped` or `timed_out`),
