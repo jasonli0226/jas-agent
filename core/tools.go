@@ -151,6 +151,13 @@ type Tool interface {
 	Call(ctx context.Context, p ExecPolicy, args json.RawMessage) (Result, error)
 }
 
+// SerialTool is an optional Tool extension: when Serial(args) is true,
+// Executor flushes any open read-only batch and runs the call alone as a
+// barrier without changing its approval Kind.
+type SerialTool interface {
+	Serial(args json.RawMessage) bool
+}
+
 // Registry is an immutable set of tools keyed by name.
 type Registry struct {
 	tools map[string]Tool

@@ -207,12 +207,11 @@ func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) str
 	return s
 }
 
-// Background task tools: TaskShellTool starts a shell job; TaskResearchTool
-// starts a researcher; TaskStatusTool and TaskOutputTool check on running
-// tasks.
+// Background task and subagent tools.
 const (
 	TaskShellTool    = "task_shell"
 	TaskResearchTool = "task_research"
+	SubagentTool     = "subagent"
 	TaskStatusTool   = "task_status"
 	TaskOutputTool   = "task_output"
 )

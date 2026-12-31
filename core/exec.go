@@ -143,7 +143,7 @@ func (e *Executor) RunCalls(ctx context.Context, history []providers.Message, ca
 			break
 		}
 		s := r.prepare(c)
-		if s.settled || s.tool.Kind() == ReadOnly {
+		if s.settled || (s.tool.Kind() == ReadOnly && !isSerial(s.tool, s.call.Input)) {
 			batch = append(batch, s)
 			continue
 		}
@@ -291,6 +291,12 @@ func (r *run) checkActions(ctx context.Context, batch []*slot) {
 		}()
 	}
 	wg.Wait()
+}
+
+// isSerial reports whether t requests serial barrier execution for args.
+func isSerial(t Tool, args json.RawMessage) bool {
+	st, ok := t.(SerialTool)
+	return ok && st.Serial(args)
 }
 
 // AlwaysAsker is a tool some of whose calls are put to the user at every

@@ -131,6 +131,9 @@ type replayLine struct {
 	Label      string `json:"label"`
 	By         string `json:"by"`
 	Log        string `json:"log"`
+	Mode       string `json:"mode"`
+	Background *bool  `json:"background"`
+	Events     string `json:"events"`
 	State      string `json:"state"`
 	TaskExit   *int   `json:"exit_code"` // shell_ran's int, and task_finished's pointer (null when stopped or timed out)
 	StopReason string `json:"stop_reason"`
@@ -357,7 +360,8 @@ func (r *replayer) apply(line int, ev replayLine) {
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{
 			Type: EvTaskStarted, ID: ev.TaskID, Kind: ev.Kind, Label: ev.Label,
-			By: ev.By, Log: ev.Log,
+			By: ev.By, Log: ev.Log, Mode: ev.Mode, Profile: ev.Profile,
+			Model: ev.Model, Background: ev.Background, Events: ev.Events,
 		})
 	case EvTaskFinished:
 		r.cutOff.taskFinished(ev.TaskID, ev.State)

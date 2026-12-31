@@ -15,7 +15,7 @@ type ActionReviewer interface {
 
 func guardedTool(name string) bool {
 	switch name {
-	case "shell", TaskShellTool, "project", "write", "edit", "web_fetch", "web_search", TaskResearchTool:
+	case "shell", TaskShellTool, "project", "write", "edit", "web_fetch", "web_search", TaskResearchTool, SubagentTool:
 		return true
 	}
 	return false
@@ -80,13 +80,16 @@ func (r *run) checkAction(ctx context.Context, s *slot) bool {
 // cut, which is never clean, while a quiet head would hide the tail.
 func actionArgs(tool string, args json.RawMessage) string {
 	var a struct {
-		Command   string `json:"command"`
-		Path      string `json:"path"`
-		Content   string `json:"content"`
-		NewString string `json:"new_string"`
-		URL       string `json:"url"`
-		Query     string `json:"query"`
-		Prompt    string `json:"prompt"`
+		Command    string `json:"command"`
+		Path       string `json:"path"`
+		Content    string `json:"content"`
+		NewString  string `json:"new_string"`
+		URL        string `json:"url"`
+		Query      string `json:"query"`
+		Prompt     string `json:"prompt"`
+		Mode       string `json:"mode"`
+		Profile    string `json:"profile"`
+		Background *bool  `json:"background"`
 	}
 	if json.Unmarshal(args, &a) != nil {
 		return string(args)
@@ -104,6 +107,20 @@ func actionArgs(tool string, args json.RawMessage) string {
 		return a.Query
 	case TaskResearchTool:
 		return a.Prompt
+	case SubagentTool:
+		mode := a.Mode
+		if mode == "" {
+			mode = "read_only"
+		}
+		bg := "false"
+		if a.Background != nil && *a.Background {
+			bg = "true"
+		}
+		out := "mode: " + mode + "\nbackground: " + bg
+		if a.Profile != "" {
+			out += "\nprofile: " + a.Profile
+		}
+		return out + "\nprompt:\n" + a.Prompt
 	}
 	return string(args)
 }

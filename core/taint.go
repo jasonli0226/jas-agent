@@ -16,6 +16,7 @@ const (
 type taintState struct {
 	mu      sync.Mutex
 	tainted bool
+	seeded  bool // copied from a parent executor: survives the initial startPrompt even with no heads
 	heads   []UntrustedHead
 	task    string
 	pending []UntrustedHead // delivered with the next prompt: it must not clear them
@@ -58,6 +59,24 @@ func (e *Executor) Tainted() bool {
 // could review them; a human's denial is not counted.
 func (e *Executor) GuardDenials() int { return int(e.guardDenials.Load()) }
 
+// TaintSnapshot returns whether the executor is tainted, a copy of its
+// untrusted heads, and the redacted task string.
+func (e *Executor) TaintSnapshot() (bool, []UntrustedHead, string) {
+	return e.taintSnapshot()
+}
+
+// SeedTaint copies a parent executor's tainted state onto e before its first
+// turn, surviving the initial startPrompt even when heads is empty.
+func (e *Executor) SeedTaint(heads []UntrustedHead) {
+	e.taint.mu.Lock()
+	e.taint.tainted = true
+	e.taint.seeded = true
+	e.taint.mu.Unlock()
+	for _, h := range heads {
+		e.TaintDelivered(h)
+	}
+}
+
 func (e *Executor) taintSnapshot() (bool, []UntrustedHead, string) {
 	e.taint.mu.Lock()
 	defer e.taint.mu.Unlock()
@@ -75,9 +94,12 @@ func (e *Executor) startPrompt(task string, keep bool) {
 	if keep {
 		e.taint.task = joinTask(e.taint.task, task)
 		e.taint.pending = nil
+		e.taint.seeded = false
 		return
 	}
-	e.taint.tainted = false
+	wasSeeded := e.taint.seeded
+	e.taint.seeded = false
+	e.taint.tainted = wasSeeded
 	e.taint.heads = nil
 	e.taint.task = task
 	if len(e.taint.pending) > 0 {
