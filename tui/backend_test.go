@@ -50,6 +50,8 @@ type testBackend struct {
 	windowGuess   bool                   // Window reports the window as unknown
 	maxTurns      int                    // per-message turn cap; 0 = default
 	provider      string                 // what ProviderOf reports; "" is unknown, so /model never refuses
+	models        []string               // Models; nil is m and m2
+	sources       []ModelSource          // ModelSources
 	effortNotice  string                 // what EffortNotice reports for every model
 	keep          int                    // compaction keep tokens; 0 is core.DefaultCompactKeep
 	ctxFiles      []ContextFile          // the start banner's [Context] rows; nil hides the section
@@ -209,8 +211,14 @@ func (b *testBackend) Sessions(exclude string) ([]core.SessionInfo, error) {
 	}), nil
 }
 
-func (b *testBackend) Models() []string         { return []string{"m", "m2"} }
-func (b *testBackend) ProviderOf(string) string { return b.provider }
+func (b *testBackend) Models() []string {
+	if b.models != nil {
+		return b.models
+	}
+	return []string{"m", "m2"}
+}
+func (b *testBackend) ModelSources() []ModelSource { return b.sources }
+func (b *testBackend) ProviderOf(string) string    { return b.provider }
 
 // SetDefaultModel records the stored default; the real one writes config.json.
 func (b *testBackend) SetDefaultModel(name string) error {

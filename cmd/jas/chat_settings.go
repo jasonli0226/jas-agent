@@ -13,36 +13,6 @@ import (
 	"github.com/jasonli0226/jas-agent/tui"
 )
 
-// Models offers the configured model (bare or qualified), the models with
-// stored overrides, the context-window catalog qualified by its provider,
-// and every other configured provider's current model.
-func (b *chatBackend) Models() []string {
-	var names []string
-	for _, m := range append(b.e.layers.ModelNames(), b.e.cfg.Model) {
-		names = append(names, b.qualified(m))
-	}
-	if b.e.cfg.Provider == settings.ProviderOpenRouter {
-		for _, id := range settings.CatalogModels() {
-			names = append(names, b.qualified(id))
-		}
-	}
-	slices.Sort(names)
-	return slices.Compact(names)
-}
-
-// qualified prefixes model with its provider unless it already names one.
-// The legacy custom default is left bare: "custom/…" names no endpoint.
-func (b *chatBackend) qualified(model string) string {
-	merged := b.e.layers.Merged()
-	if _, _, ok := settings.SplitModelRef(model, func(n string) bool { return merged.Addressable(n, b.e.cfg.Provider) }); ok {
-		return model
-	}
-	if b.e.cfg.Provider != "" && b.e.cfg.Provider != settings.ProviderCustom {
-		return b.e.cfg.Provider + "/" + model
-	}
-	return model
-}
-
 // ProviderOf names the provider a model reference resolves to: for the
 // picker's cross-provider refusal. Bare ids resolve to the default provider.
 func (b *chatBackend) ProviderOf(model string) string {

@@ -66,11 +66,11 @@ func SaveAuth(path string, m map[string]AuthEntry) error {
 	return writeAtomic(path, append(b, '\n'))
 }
 
-// ResolveKey finds the API key for provider: its auth.json entry (the $ENV
-// reference, then the literal key), then the preset's key variable, then
-// JAS_API_KEY. A provider's own key comes first so a JAS_API_KEY meant for
-// one vendor is never sent to another that has its own. ollama needs none.
-func ResolveKey(provider string, env func(string) string, auth map[string]AuthEntry) (key string, source Source, err error) {
+// OwnKey finds the key stored for provider itself: its auth.json entry (the
+// $ENV reference, then the literal key), then the preset's key variable. It
+// never falls back to JAS_API_KEY, which may belong to another vendor. No
+// key is "" with source "none".
+func OwnKey(provider string, env func(string) string, auth map[string]AuthEntry) (key string, source Source, err error) {
 	e := auth[provider]
 	if name := strings.TrimPrefix(e.Env, "$"); name != "" {
 		if k := env(name); k != "" {
@@ -87,6 +87,16 @@ func ResolveKey(provider string, env func(string) string, auth map[string]AuthEn
 		if k := env(name); k != "" {
 			return k, envSource(name), nil
 		}
+	}
+	return "", "none", nil
+}
+
+// ResolveKey finds the API key for provider's requests: its OwnKey, then
+// JAS_API_KEY. A provider's own key comes first so a JAS_API_KEY meant for
+// one vendor is never sent to another that has its own. ollama needs none.
+func ResolveKey(provider string, env func(string) string, auth map[string]AuthEntry) (key string, source Source, err error) {
+	if key, source, err = OwnKey(provider, env, auth); err != nil || key != "" {
+		return key, source, err
 	}
 	if k := env(EnvAPIKey); k != "" {
 		return k, envSource(EnvAPIKey), nil
