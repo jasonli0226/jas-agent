@@ -73,7 +73,7 @@ show it.
 | command | what it does |
 |---|---|
 | `/help` | list commands and keys |
-| `/model [name]` | switch model (bare form: picker; Ctrl+S also sets the default) |
+| `/model [name]` | switch model (bare form: picker over every configured provider; Ctrl+S also sets the default). A model on another provider starts a new session |
 | `/profile [name]` | switch profile (bare form: picker; Ctrl+S also sets the default profile); `/profile new <name>` creates a profile's directory (no switch) |
 | `/new` | fresh conversation and clear the screen; reloads skills and context like `/reload` first (model, thinking, approval level and grants kept; reprints the start banner) |
 | `/name [title]` | name this session, for `/resume` |

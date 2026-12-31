@@ -107,8 +107,8 @@ flags).
 With several providers configured, `--model openrouter/z-ai/glm-5.3` and
 `--model vllm/qwen3-coder` mix freely, and `/model` lists them qualified;
 **Ctrl+S** in the picker also stores the choice as the config default.
-Switching a live chat to a model on *another* provider needs `/new`: the
-provider and its key are wired at session start.
+Picking a model on *another* provider starts a new session on it
+([manual → Switching providers](manual.md#switching-providers)).
 
 The text before the first `/` picks the provider when it names one, so
 avoid naming a provider after an OpenRouter vendor (`qwen`, `deepseek`, …):
