@@ -94,6 +94,7 @@ type slot struct {
 	status   string
 	settled  bool // result already decided; nothing to execute
 	filtered bool // Filter already applied (reviewUntrusted); emitResult skips it
+	prompted bool // human approved this slot in gateBatch; skip checkActions
 }
 
 type run struct {
@@ -143,11 +144,16 @@ func (e *Executor) RunCalls(ctx context.Context, history []providers.Message, ca
 			break
 		}
 		s := r.prepare(c)
-		if s.settled || s.tool.Kind() == ReadOnly {
+		if s.settled || (s.tool.Kind() == ReadOnly && !isSerial(s.tool, s.call.Input)) {
 			batch = append(batch, s)
 			continue
 		}
 		flush()
+		if s.tool.Kind() == ReadOnly {
+			// Serial ReadOnly barriers (such as foreground edit subagents)
+			// must see taint acquired by any preceding batch in the same turn.
+			r.tainted, r.heads, r.task = e.taintSnapshot()
+		}
 		r.runMutating(ctx, s)
 	}
 	flush()
@@ -253,9 +259,11 @@ func (r *run) cancelRest(rest []providers.ContentBlock) {
 	}
 }
 
-// runBatch scores the batch's eligible calls, then runs the unsettled slots in
-// parallel and logs results in call order.
+// runBatch gates any profile-ask or Refuser slots serially, scores eligible
+// unasked calls, then runs the unsettled slots in parallel and logs results in
+// call order.
 func (r *run) runBatch(ctx context.Context, batch []*slot) {
+	r.gateBatch(ctx, batch)
 	r.checkActions(ctx, batch)
 	var wg sync.WaitGroup
 	for _, s := range batch {
@@ -276,12 +284,81 @@ func (r *run) runBatch(ctx context.Context, batch []*slot) {
 	}
 }
 
+// gateBatch runs Refuser and spawn-time ProfileAsker / AlwaysAsker checks
+// serially before parallel execution so prompts never collide while approved
+// read-only calls still fan out concurrently.
+func (r *run) gateBatch(ctx context.Context, batch []*slot) {
+	gate := r.e.Gate
+	if gate == nil {
+		gate = AllowAll{}
+	}
+	for _, s := range batch {
+		if s.settled {
+			continue
+		}
+		if r.stopErr != nil || ctx.Err() != nil {
+			s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+			continue
+		}
+		if msg := r.refusal(s); msg != "" {
+			s.settle(Result{Output: msg, IsError: true}, statusError)
+			continue
+		}
+		t := s.tool
+		var crossProfile, gated bool
+		if pa, ok := s.tool.(ProfileAsker); ok {
+			if ask, yes := pa.ProfileAsk(r.e.Policy, s.call.Input); yes {
+				t = AskProfile(t, ask)
+				crossProfile, gated = ask.CrossProvider, true
+			}
+		}
+		if a, ok := s.tool.(AlwaysAsker); ok && a.AlwaysAsk(s.call.Input) {
+			t = AskAlways(t)
+			gated = true
+		}
+		if !gated {
+			continue
+		}
+		d, err := gate.Allow(ctx, t, s.call.Input, nil)
+		if err != nil {
+			if ctx.Err() != nil {
+				s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+			} else {
+				s.settle(Result{Output: "approval failed: " + err.Error(), IsError: true}, statusError)
+			}
+			continue
+		}
+		if !crossProfile && d == Refused {
+			d = Unavailable
+		}
+		if d != AutoGranted {
+			r.noteLogErr(r.e.Log.Append(EvApproval, map[string]any{
+				"call_id": s.call.ToolUseID, "tool": s.call.Name, "decision": string(d),
+			}))
+		}
+		switch d {
+		case AutoGranted:
+		case Granted:
+			s.prompted = true
+		case Refused:
+			s.settle(Result{Output: crossProviderRefusedOutput, IsError: true}, statusDenied)
+		case Denied:
+			s.settle(Result{Output: "denied: the user did not approve this call", IsError: true}, statusDenied)
+		default:
+			r.stopErr = &ExitError{Code: ExitApprovalNeeded, Reason: "approval needed but no terminal is available"}
+			s.settle(Result{Output: cancelledOutput, IsError: true}, statusCancelled)
+		}
+	}
+}
+
+const crossProviderRefusedOutput = "denied: cross-provider subagent profile requires interactive approval"
+
 // checkActions scores the batch's eligible calls; every check ends before
 // any call of the batch starts.
 func (r *run) checkActions(ctx context.Context, batch []*slot) {
 	var wg sync.WaitGroup
 	for _, s := range batch {
-		if s.settled || !r.actionEligible(s) {
+		if s.settled || s.prompted || !r.actionEligible(s) {
 			continue
 		}
 		wg.Add(1)
@@ -293,14 +370,30 @@ func (r *run) checkActions(ctx context.Context, batch []*slot) {
 	wg.Wait()
 }
 
+// isSerial reports whether t requests serial barrier execution for args.
+func isSerial(t Tool, args json.RawMessage) bool {
+	st, ok := t.(SerialTool)
+	return ok && st.Serial(args)
+}
+
+// ProfileAsker is an optional Tool extension for calls that delegate to
+// another profile and need spawn-time approval before executing. If the same
+// tool also returns true from AlwaysAsker.AlwaysAsk, AskAlways wraps outside
+// AskProfile so standing grants are suppressed while the profile summary and
+// cross-provider non-interactive refusal still apply.
+type ProfileAsker interface {
+	ProfileAsk(p ExecPolicy, args json.RawMessage) (ProfileAsk, bool)
+}
+
 // AlwaysAsker is a tool some of whose calls are put to the user at every
 // approval level and are never covered by, nor recorded as, a standing grant.
 type AlwaysAsker interface {
 	AlwaysAsk(args json.RawMessage) bool
 }
 
-// Refuser is a tool that can refuse a call before the approval gate; a
-// non-empty reason is the call's tool error and nothing runs.
+// Refuser is a tool that can refuse a call before the approval gate (on both
+// batched read-only calls and serial calls); a non-empty reason is the call's
+// tool error and nothing runs.
 type Refuser interface {
 	Refuse(p ExecPolicy, args json.RawMessage) string
 }
@@ -336,6 +429,13 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		return
 	}
 	t := s.tool
+	var crossProfile bool
+	if pa, ok := s.tool.(ProfileAsker); ok {
+		if ask, yes := pa.ProfileAsk(r.e.Policy, s.call.Input); yes {
+			t = AskProfile(t, ask)
+			crossProfile = ask.CrossProvider
+		}
+	}
 	if a, ok := s.tool.(AlwaysAsker); ok && a.AlwaysAsk(s.call.Input) {
 		t = AskAlways(t)
 	}
@@ -367,7 +467,7 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	if rerun && d == AutoGranted && !r.e.AllowRerun {
 		d = Refused // a gate that never asks must not let it through
 	}
-	if !rerun && d == Refused {
+	if !rerun && !crossProfile && d == Refused {
 		d = Unavailable
 	}
 	switch {
@@ -385,7 +485,11 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	switch d {
 	case Granted, AutoGranted:
 	case Refused:
-		s.settle(Result{Output: rerunRefusedOutput, IsError: true}, statusDenied)
+		msg := rerunRefusedOutput
+		if crossProfile {
+			msg = crossProviderRefusedOutput
+		}
+		s.settle(Result{Output: msg, IsError: true}, statusDenied)
 		r.emitResult(s)
 		return
 	case Denied:

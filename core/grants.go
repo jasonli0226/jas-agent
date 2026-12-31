@@ -205,6 +205,32 @@ func (g *Grants) CoversSkill(dir string) bool {
 	return ok
 }
 
+// profileKeyPrefix starts the internal key of a subagent profile grant; NUL
+// keeps it apart from other key families.
+const profileKeyPrefix = "profile\x00"
+
+// AddProfile records a standing grant for delegating a subagent to profile
+// name and returns its display text.
+func (g *Grants) AddProfile(name string) (grant string) {
+	grant = "profile: " + Sanitize(name)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.items[profileKeyPrefix+name] = grant
+	return grant
+}
+
+// CoversProfile reports whether a standing grant covers subagent delegation
+// to profile name. Empty name is never covered.
+func (g *Grants) CoversProfile(name string) bool {
+	if name == "" {
+		return false
+	}
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	_, ok := g.items[profileKeyPrefix+name]
+	return ok
+}
+
 // webKeyPrefix starts the internal key of a web host grant; NUL keeps
 // it apart from other key families.
 const webKeyPrefix = "web\x00"

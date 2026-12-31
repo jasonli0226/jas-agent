@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -20,6 +21,9 @@ const ProfileMetaFile = "profile.yaml"
 // profile included.
 const MaxProfileChain = 3
 
+// MaxProfileDescription bounds ProfileMeta.Description, in runes.
+const MaxProfileDescription = 100
+
 const chainArrow = " → "
 
 // ProfileMeta is the parsed profile.yaml of one profile.
@@ -27,6 +31,25 @@ type ProfileMeta struct {
 	Extends       string   `yaml:"extends"`
 	ReplaceAgents bool     `yaml:"replace_agents"`
 	Exclude       []string `yaml:"exclude"`
+	Description   string   `yaml:"description"`
+	ReadOnly      bool     `yaml:"read_only"`
+	Subagent      *bool    `yaml:"subagent"`
+}
+
+// SubagentAllowed reports whether this profile may be delegated to as a
+// subagent (true when subagent is unset or true).
+func (m ProfileMeta) SubagentAllowed() bool {
+	return m.Subagent == nil || *m.Subagent
+}
+
+// ChainReadOnly reports whether any profile in chain sets read_only: true.
+func ChainReadOnly(chain []ChainLink) bool {
+	for _, link := range chain {
+		if link.Meta.ReadOnly {
+			return true
+		}
+	}
+	return false
 }
 
 // ChainLink is one profile in a resolved chain with its profile.yaml.
@@ -65,6 +88,13 @@ func LoadProfileMeta(home, name string) (ProfileMeta, error) {
 		if err := ValidProfileName(m.Extends); err != nil {
 			return fail(err)
 		}
+	}
+	m.Description = strings.TrimSpace(m.Description)
+	if strings.ContainsAny(m.Description, "\r\n") {
+		return fail(fmt.Errorf("description must be a single line"))
+	}
+	if utf8.RuneCountInString(m.Description) > MaxProfileDescription {
+		return fail(fmt.Errorf("description exceeds %d characters", MaxProfileDescription))
 	}
 	return m, nil
 }

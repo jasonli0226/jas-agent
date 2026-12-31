@@ -27,14 +27,28 @@ func profileShowResolved(home, name string, src settings.Source) error {
 	}
 	fmt.Printf("profile: %s\npath: %s\n", prof.name, settings.ProfileDir(home, prof.name))
 	fmt.Println("chain: " + strings.Join(prof.names(), " → "))
-	var replacing []string
-	for _, p := range prof.parts() {
+	var replacing, readOnlyBy []string
+	parts := prof.parts()
+	for _, p := range parts {
 		if p.meta.ReplaceAgents {
 			replacing = append(replacing, p.name)
+		}
+		if p.meta.ReadOnly {
+			readOnlyBy = append(readOnlyBy, p.name)
 		}
 	}
 	if len(replacing) > 0 {
 		fmt.Println("replace_agents: " + strings.Join(replacing, ", "))
+	}
+	activeMeta := parts[len(parts)-1].meta
+	if activeMeta.Description != "" {
+		fmt.Println("description: " + activeMeta.Description)
+	}
+	if len(readOnlyBy) > 0 {
+		fmt.Printf("read_only: true (%s)\n", strings.Join(readOnlyBy, ", "))
+	}
+	if !activeMeta.SubagentAllowed() {
+		fmt.Println("subagent: false")
 	}
 	printResolvedSettings(prof)
 	fmt.Println(profileAgentsFile + ":")

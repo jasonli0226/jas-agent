@@ -1,13 +1,25 @@
 package core
 
-// TaskStarted is the task_started payload: a background task began. The id
-// field is task_id because id is the event header's own field.
+// Task kinds recorded in task_started and task_finished.
+const (
+	TaskKindShell    = "shell"
+	TaskKindResearch = "research"
+	TaskKindSubagent = "subagent"
+)
+
+// TaskStarted is the task_started payload: a background task or foreground
+// subagent began. The id field is task_id because id is the event header's own field.
 type TaskStarted struct {
-	ID    int    `json:"task_id"`
-	Kind  string `json:"kind"`  // "shell" | "research"
-	Label string `json:"label"` // the command
-	By    string `json:"by"`    // "agent" | "owner"
-	Log   string `json:"log"`   // log file path
+	ID         int    `json:"task_id"`
+	Kind       string `json:"kind"`  // TaskKindShell | TaskKindResearch | TaskKindSubagent
+	Label      string `json:"label"` // the command or prompt's first line
+	By         string `json:"by"`    // "agent" | "owner"
+	Log        string `json:"log"`   // log or report file path
+	Mode       string `json:"mode,omitempty"`
+	Profile    string `json:"profile,omitempty"`
+	Model      string `json:"model,omitempty"`
+	Background *bool  `json:"background,omitempty"`
+	Events     string `json:"events,omitempty"`
 }
 
 // TaskFinished is the task_finished payload: a background task ended.
@@ -63,6 +75,9 @@ type TaskEvent struct {
 	ID   int    // task_id
 	// task_started payload
 	Kind, Label, By, Log string
+	Mode, Profile, Model string
+	Background           *bool
+	Events               string
 	// task_finished payload
 	State      string // done | failed | stopped | timed_out
 	ExitCode   *int

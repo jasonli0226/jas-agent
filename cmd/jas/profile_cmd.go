@@ -279,6 +279,15 @@ func profileShow(home string, args []string, resolved bool) error {
 	if meta.ReplaceAgents {
 		fmt.Println("replace_agents: true")
 	}
+	if meta.Description != "" {
+		fmt.Println("description: " + meta.Description)
+	}
+	if meta.ReadOnly {
+		fmt.Println("read_only: true")
+	}
+	if !meta.SubagentAllowed() {
+		fmt.Println("subagent: false")
+	}
 	fmt.Println("settings (" + filepath.Join("profiles", name, "config.json") + "):")
 	keys := make([]string, 0, len(file.Values))
 	for k := range file.Values {

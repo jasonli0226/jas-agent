@@ -6,7 +6,7 @@
 **Reference:** user-visible behavior (flags, keys, settings, exit codes, events) lives in [manual.md](manual.md); this document keeps the architecture, the contracts behind it, and the roadmap.
 **Design review:** findings filed as [#1](https://github.com/jasonli0226/jas-agent/issues/1)–[#13](https://github.com/jasonli0226/jas-agent/issues/13); decisions below encode the accepted comments.
 **Removed:** the farm, `jas attach` and their specs (#290); jas is the chat and `jas run`. The farm spec and research stay in git history.
-**Specs:** session awareness — [design/2026-11-02-session-awareness.md](design/2026-11-02-session-awareness.md) (session records and `jas sessions` shipped in #91; `write` refuses a file changed since the session saw it, #432; overlap warnings proposed) · spec-driven flow — [design/2026-11-02-spec-driven-flow.md](design/2026-11-02-spec-driven-flow.md) (superseded, not planned: #157) · scenarios & `jas bootstrap` — [design/2026-11-26-scenarios-design.md](design/2026-11-26-scenarios-design.md) (shipped: scenarios #286, bootstrap #382) · skill write grants — [design/2026-11-29-skill-write-grants-design.md](design/2026-11-29-skill-write-grants-design.md) (shipped in #280) · memory & dreaming — §12.3 (memory store #188 and a reviewed `jas dream` shipped) · event log — [event-log.md](event-log.md) (v1 contract).
+**Specs:** session awareness — [design/2026-11-02-session-awareness.md](design/2026-11-02-session-awareness.md) (session records and `jas sessions` shipped in #91; `write` refuses a file changed since the session saw it, #432; overlap warnings proposed) · spec-driven flow — [design/2026-11-02-spec-driven-flow.md](design/2026-11-02-spec-driven-flow.md) (superseded, not planned: #157) · scenarios & `jas bootstrap` — [design/2026-11-26-scenarios-design.md](design/2026-11-26-scenarios-design.md) (shipped: scenarios #286, bootstrap #382) · skill write grants — [design/2026-11-29-skill-write-grants-design.md](design/2026-11-29-skill-write-grants-design.md) (shipped in #280) · subagents — [design/2026-12-31-subagents-design.md](design/2026-12-31-subagents-design.md) (Phase 1 primitives) · memory & dreaming — §12.3 (memory store #188 and a reviewed `jas dream` shipped) · event log — [event-log.md](event-log.md) (v1 contract).
 
 ---
 
@@ -413,6 +413,11 @@ untrusted review. `ReadOnly` promises three things:
   the first call, or have the design add ordering to the executor.
 
 Everything else is `Mutating`. `--read-only` offers only `ReadOnly` tools.
+A `ReadOnly` tool that needs barrier ordering for some arguments without
+becoming a mutating tool at the outer gate (such as a foreground `subagent`
+whose inner calls pass through the gate individually) implements the optional
+`core.SerialTool` extension (`Serial(args) bool`), which flushes the open
+batch and runs that call alone (`docs/design/2026-12-31-subagents-design.md`).
 
 **Approval is checked at each level, not inferred from `Kind()`.** At
 `mutating`, every `Mutating` tool prompts. At `shell`, only the tools `Gated`
