@@ -4,6 +4,7 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 ### Added
+- `profile.yaml` accepts optional `description` (single line, up to 100 characters), `read_only: true` (monotonic across the inheritance chain) and `subagent: false` (own profile only, defaults to `true`), shown by `jas profile show` and `jas profile show --resolved`.
 - Homebrew tap (`brew install jasonli0226/tap/jas`) for macOS and Linux, with automatic formula updates on stable tag releases when `HOMEBREW_TAP_TOKEN` is configured.
 - `jas config doctor` adds an `info` line when `web_tools=true` runs with an explicit `approve=never` and `sandbox=off`, and when no `guard_model` is set. The exit code is unchanged (#593).
 ### Changed

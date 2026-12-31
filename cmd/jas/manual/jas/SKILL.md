@@ -126,7 +126,9 @@ the flag or env is a usage error; from config it warns and uses `default`.
 one when it differs); a profile may `extends` one parent through
 `profile.yaml` (chain of at most 3; settings child-wins, skills child first,
 `AGENTS.md` merged by `## ` section with a child's same-heading section
-replacing the parent's; see `jas profile show --resolved`).
+replacing the parent's; optional `description` up to 100 chars, monotonic
+`read_only: true`, and own-profile `subagent: false`; see
+`jas profile show --resolved`).
 
 ### Configuring jas for the user
 

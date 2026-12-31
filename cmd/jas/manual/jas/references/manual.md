@@ -339,13 +339,15 @@ one broken profile does not fail it. `use` sets `profile` in the global config
 `new` creates the empty `~/.jas/profiles/<name>/` (names: a-z, 0-9 and `-`,
 at most 64 characters); with `--extends <parent>` it also writes a
 `profile.yaml` of `extends: <parent>` (mode 0600), and the parent must exist
-(`default` always does). `show` prints a profile's path, its `extends` and
-`replace_agents` when `profile.yaml` sets them, the settings in its
-`config.json`, whether it has an `AGENTS.md`, and its own skills; with no name
-it shows the active one. `show --resolved` instead resolves the parent chain
-(a chain that does not resolve is a usage error, exit 2) and prints the chain,
-each merged setting (`models.<id>.context_window` included) and the profile it
-comes from, the exact instructions
+(`default` always does). `show` prints a profile's path, its `profile.yaml` metadata (`extends`,
+`replace_agents`, `description`, `read_only`, `subagent: false`) when set, the
+settings in its `config.json`, whether it has an `AGENTS.md`, and its own
+skills; with no name it shows the active one. `show --resolved` instead
+resolves the parent chain (a chain that does not resolve is a usage error,
+exit 2) and prints the chain, effective `profile.yaml` metadata (including
+which profile(s) set `read_only`), each merged setting
+(`models.<id>.context_window` included) and the profile it comes from, the
+exact instructions
 text the prompt gets (merged by section), the effective skills with their
 profile, and the skills a profile excludes. On stderr it warns on every
 `## ` section a child replaces and on every paragraph a child repeats word
@@ -2318,9 +2320,14 @@ profile's skills or a folder holding the jas home is ignored with a warning
 other profiles stay unreadable and unwritable. A link inside a skill that points into the
 jas home stays denied.
 
-**Inheritance.** A profile may extend one parent: `profile.yaml` in its folder
-takes `extends: <parent>`, `replace_agents: true` and `exclude: [<skill>, …]`
-(unknown keys are an error). The chain runs root first and holds at most 3
+**Inheritance & metadata.** A profile may extend one parent and declare
+metadata in `profile.yaml` inside its folder: `extends: <parent>`,
+`replace_agents: true`, `exclude: [<skill>, …]`, `description: <single line>`
+(up to 100 characters, own profile only), `read_only: true` (monotonic across
+the chain: marks the profile and any profile extending it as read-only for
+subagent delegation), and `subagent: false` (own profile only; defaults to
+`true`, opts the profile out of subagent delegation). Unknown keys are an
+error. The chain runs root first and holds at most 3
 profiles. `extends: default` works without a `default/` folder. A missing
 parent, a loop or a longer chain is an error (exit 2). The chain is read at
 start, `/profile` and `/reload`; a chain that no longer resolves fails and the
@@ -2751,7 +2758,7 @@ set `JAS_CACHED_TOKEN_WEIGHT` or `JAS_CACHE_WRITE_WEIGHT` prints
 | `<root>/.jas/sessions/<id>.json` | live session records (`jas sessions`) |
 | `~/.jas/profiles/<name>/config.json` | a profile's settings (between global and project) |
 | `~/.jas/profiles/<name>/AGENTS.md` | a profile's instructions |
-| `~/.jas/profiles/<name>/profile.yaml` | a profile's `extends`, `replace_agents` and `exclude` ([Profiles](#profiles)) |
+| `~/.jas/profiles/<name>/profile.yaml` | a profile's `extends`, `replace_agents`, `exclude`, `description`, `read_only` and `subagent` ([Profiles](#profiles)) |
 | `~/.jas/profiles/<name>/skills/` | the active profile's skills |
 | `~/.jas/profiles/<name>/memory/` | the profile's memory: `MEMORY.md`, notes, `projects/<key>/` ([Memory](#memory)) |
 | `~/.jas/profiles/<name>/dreams/` | `jas dream` proposals, reports and the watermark ([Dreams](#dreams)) |
