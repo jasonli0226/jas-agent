@@ -23,6 +23,9 @@ const (
 	// cancelledRunOutput is the result of a command cancelled after it
 	// started; plain cancelledOutput means the call had no effect.
 	cancelledRunOutput = "cancelled: this command was stopped while it was running; it may have partly run. Inspect the current state before retrying."
+
+	cancelledEditSubagentOutput   = "cancelled: this edit subagent was stopped while it was running; partial edits or commands may have been applied. Inspect the working-tree state before retrying."
+	interruptedEditSubagentOutput = "interrupted: jas stopped while this edit subagent was running; partial edits or commands may have been applied. Inspect the working-tree state before retrying."
 )
 
 // CutOffCall is a shell call that started and never finished: jas stopped or
@@ -33,11 +36,26 @@ type CutOffCall struct{ ID, Command string }
 // part of its effect done. write and edit replace a file whole.
 func runsCommand(tool string) bool { return ShellTool(tool) || tool == "project" }
 
+// isEditSubagent reports whether args call subagent in foreground edit mode.
+func isEditSubagent(tool string, args json.RawMessage) bool {
+	if tool != SubagentTool {
+		return false
+	}
+	var a struct {
+		Mode       string `json:"mode"`
+		Background bool   `json:"background"`
+	}
+	return json.Unmarshal(args, &a) == nil && a.Mode == "edit" && !a.Background
+}
+
 // cancelledAfterStart is the output of a call to tool cancelled once it had
 // started.
-func cancelledAfterStart(tool string) string {
+func cancelledAfterStart(tool string, args json.RawMessage) string {
 	if runsCommand(tool) {
 		return cancelledRunOutput
+	}
+	if isEditSubagent(tool, args) {
+		return cancelledEditSubagentOutput
 	}
 	return cancelledOutput
 }

@@ -358,4 +358,121 @@ func TestReplay_SubagentTaskEventFields(t *testing.T) {
 	assert.Eq(t, ev.Model, "gpt-5")
 	assert.Eq(t, ev.Background != nil && !*ev.Background, true)
 	assert.Eq(t, ev.Events, "/tmp/tasks/1.events.jsonl")
+	// Foreground tasks return via tool_result and must never enter PendingTasks.
+	assert.Eq(t, len(st.PendingTasks), 0)
+}
+
+func TestReplay_TaintedForegroundSubagentRestoresAndClearsTaint(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "events.jsonl")
+	log, err := core.OpenEventLog(p, nil, nil)
+	assert.NoErr(t, err)
+	assert.NoErr(t, log.Append(core.EvSessionStarted, map[string]any{"model": "m", "root": "/r"}))
+	fg := false
+	assert.NoErr(t, log.Append(core.EvTaskStarted, core.TaskStarted{
+		ID: 4, Kind: core.TaskKindSubagent, Label: "inspect page", By: core.TaskByAgent,
+		Log: "/tmp/tasks/4.md", Mode: "read_only", Background: &fg,
+	}))
+	assert.NoErr(t, log.Append(core.EvTaskFinished, core.TaskFinished{
+		ID: 4, Kind: core.TaskKindSubagent, State: "done", Outcome: core.OutcomeDone, Tainted: true,
+	}))
+	assert.NoErr(t, log.Close())
+
+	st, err := core.Replay(p)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(st.PendingTasks), 0)
+	assert.Eq(t, st.Tainted, true)
+	assert.Eq(t, len(st.ReportTaintTasks), 1)
+	assert.Eq(t, st.ReportTaintTasks[0], 4)
+	assert.Eq(t, len(st.PendingTaintTasks), 0)
+
+	// A subsequent typed user prompt clears mid-turn foreground taint.
+	log, err = core.OpenEventLog(p, nil, nil)
+	assert.NoErr(t, err)
+	assert.NoErr(t, log.Append(core.EvUserMessage, map[string]any{
+		"content": []map[string]any{{"type": "text", "text": "next task"}},
+	}))
+	assert.NoErr(t, log.Close())
+
+	st, err = core.Replay(p)
+	assert.NoErr(t, err)
+	assert.Eq(t, st.Tainted, false)
+	assert.Eq(t, len(st.ReportTaintTasks), 0)
+}
+
+func TestReplay_InterruptedEditSubagentWarnsAboutWorkingTree(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "events.jsonl")
+	log, err := core.OpenEventLog(p, nil, nil)
+	assert.NoErr(t, err)
+	assert.NoErr(t, log.Append(core.EvSessionStarted, map[string]any{"model": "m", "root": "/r"}))
+	assert.NoErr(t, log.Append(core.EvAssistantMessage, map[string]any{
+		"content": []map[string]any{{
+			"type":        "tool_use",
+			"tool_use_id": "call-edit",
+			"name":        core.SubagentTool,
+			"input":       map[string]any{"prompt": "refactor pkg", "mode": "edit"},
+		}},
+	}))
+	assert.NoErr(t, log.Append(core.EvToolStarted, map[string]any{
+		"call_id": "call-edit", "tool": core.SubagentTool,
+		"args": map[string]any{"prompt": "refactor pkg", "mode": "edit"},
+	}))
+	assert.NoErr(t, log.Close())
+
+	st, err := core.Replay(p)
+	assert.NoErr(t, err)
+	assert.Eq(t, len(st.Interrupted), 1)
+	assert.Contains(t, st.Interrupted[0].Output, "partial edits or commands may have been applied")
+	assert.Contains(t, st.Interrupted[0].Output, "working-tree")
+}
+
+type cancellingSubagentTool struct{}
+
+func (cancellingSubagentTool) Name() string            { return core.SubagentTool }
+func (cancellingSubagentTool) Description() string     { return "subagent" }
+func (cancellingSubagentTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (cancellingSubagentTool) Kind() core.Kind         { return core.ReadOnly }
+func (cancellingSubagentTool) Serial(args json.RawMessage) bool {
+	var a struct{ Mode string }
+	return json.Unmarshal(args, &a) == nil && a.Mode == "edit"
+}
+func (cancellingSubagentTool) Call(ctx context.Context, _ core.ExecPolicy, _ json.RawMessage) (core.Result, error) {
+	<-ctx.Done()
+	return core.Result{}, ctx.Err()
+}
+
+func TestExecutor_CancelledEditSubagentWarnsAboutWorkingTree(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "events.jsonl")
+	log, err := core.OpenEventLog(logPath, nil, nil)
+	assert.NoErr(t, err)
+	defer log.Close()
+
+	e := &core.Executor{
+		Reg:    core.NewRegistry(cancellingSubagentTool{}),
+		Policy: core.ExecPolicy{Root: t.TempDir()},
+		Gate:   core.AllowAll{},
+		Log:    log,
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		time.Sleep(15 * time.Millisecond)
+		cancel()
+	}()
+	res, err := e.Run(ctx, []providers.ContentBlock{{
+		Type:      providers.BlockToolUse,
+		ToolUseID: "sub-cancel",
+		Name:      core.SubagentTool,
+		Input:     json.RawMessage(`{"prompt":"fix bug","mode":"edit"}`),
+	}})
+	if err == nil {
+		t.Fatal("expected context cancel error")
+	}
+	assert.Eq(t, len(res), 1)
+	assert.Contains(t, res[0].Text, "partial edits or commands may have been applied")
+}
+
+func TestSummarizeCall_Subagent(t *testing.T) {
+	got := core.SummarizeCall(core.SubagentTool, json.RawMessage(`{"prompt":"fix tests\nmore detail","mode":"edit","profile":"go-dev"}`))
+	assert.Eq(t, got, "(edit, go-dev) fix tests")
+	got = core.SummarizeCall(core.SubagentTool, json.RawMessage(`{"prompt":"audit auth","background":true}`))
+	assert.Eq(t, got, "(read_only, bg) audit auth")
 }

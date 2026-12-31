@@ -572,7 +572,7 @@ func (r *run) execute(ctx context.Context, s *slot) bool {
 	}()
 	switch {
 	case err != nil && ctx.Err() != nil:
-		s.settle(Result{Output: cancelledAfterStart(s.call.Name), IsError: true}, statusCancelled)
+		s.settle(Result{Output: cancelledAfterStart(s.call.Name, s.call.Input), IsError: true}, statusCancelled)
 	case err != nil:
 		s.settle(Result{Output: err.Error(), IsError: true}, statusError)
 	case res.IsError && res.Denied:

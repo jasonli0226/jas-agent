@@ -237,7 +237,8 @@ type replayer struct {
 	injected []string                          // injected texts for the pending results message
 	cutOff   cutOffTracker
 
-	taintedTasks map[int]bool // from the pre-pass: task ids whose task_finished carried tainted
+	taintedTasks    map[int]bool // from the pre-pass: task ids whose task_finished carried tainted
+	foregroundTasks map[int]bool // task ids started with background: false (returned via tool_result, never held)
 }
 
 func (r *replayer) notef(format string, a ...any) {
@@ -358,6 +359,12 @@ func (r *replayer) apply(line int, ev replayLine) {
 	case EvTaskStarted:
 		r.cutOff.taskStarted(ev.TaskID, ev.By)
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
+		if ev.Background != nil && !*ev.Background {
+			if r.foregroundTasks == nil {
+				r.foregroundTasks = map[int]bool{}
+			}
+			r.foregroundTasks[ev.TaskID] = true
+		}
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{
 			Type: EvTaskStarted, ID: ev.TaskID, Kind: ev.Kind, Label: ev.Label,
 			By: ev.By, Log: ev.Log, Mode: ev.Mode, Profile: ev.Profile,
@@ -376,7 +383,17 @@ func (r *replayer) apply(line int, ev replayLine) {
 			Duration: ev.DurationMS, Reason: ev.Reason,
 			InTokens: ev.InTokens, OutTokens: ev.OutTokens, Tainted: ev.Tainted,
 		})
-		r.st.PendingTasks = append(r.st.PendingTasks, PendingTask{ID: ev.TaskID, Text: ev.Result, Tainted: ev.Tainted})
+		if r.foregroundTasks[ev.TaskID] {
+			if ev.Tainted {
+				r.st.Tainted = true
+				r.st.ReportTaintTasks = append(r.st.ReportTaintTasks, ev.TaskID)
+				if n := len(r.st.ReportTaintTasks); n > maxTaintHeads {
+					r.st.ReportTaintTasks = slices.Clone(r.st.ReportTaintTasks[n-maxTaintHeads:])
+				}
+			}
+		} else {
+			r.st.PendingTasks = append(r.st.PendingTasks, PendingTask{ID: ev.TaskID, Text: ev.Result, Tainted: ev.Tainted})
+		}
 	case EvTaskDelivered:
 		r.st.MaxTaskID = max(r.st.MaxTaskID, ev.TaskID)
 		r.st.TaskEvents = append(r.st.TaskEvents, TaskEvent{Type: EvTaskDelivered, ID: ev.TaskID, Via: ev.Via})
@@ -538,8 +555,12 @@ func (r *replayer) recordResult(ev replayLine) {
 	}
 	// Logs written before cancelledRunOutput existed told the model that a
 	// stopped command had no effect.
-	if ev.Status == statusCancelled && ev.Output == cancelledOutput && r.ran[ev.CallID] && runsCommand(r.names[ev.CallID]) {
-		ev.Output = cancelledRunOutput
+	if ev.Status == statusCancelled && ev.Output == cancelledOutput && r.ran[ev.CallID] {
+		if runsCommand(r.names[ev.CallID]) {
+			ev.Output = cancelledRunOutput
+		} else if isEditSubagent(r.names[ev.CallID], r.inputs[ev.CallID]) {
+			ev.Output = cancelledEditSubagentOutput
+		}
 	}
 	r.results[ev.CallID] = providers.ContentBlock{
 		Type: providers.BlockToolResult, ToolUseID: ev.CallID, Text: ev.Output, IsError: ev.Status != statusOK,
@@ -562,6 +583,8 @@ func (r *replayer) flushResults(final bool) {
 			status, out := statusInterrupted, interruptedOutput
 			if !r.ran[id] {
 				status, out = statusNotRun, notRunOutput
+			} else if isEditSubagent(r.names[id], r.inputs[id]) {
+				out = interruptedEditSubagentOutput
 			}
 			b = providers.ContentBlock{Type: providers.BlockToolResult, ToolUseID: id, Text: out, IsError: true}
 			if final {

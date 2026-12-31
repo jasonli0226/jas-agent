@@ -471,6 +471,9 @@ func diffBlock(tool string, preview func() *Diff) string {
 func SummarizeCall(tool string, args json.RawMessage) string {
 	var m map[string]any
 	_ = json.Unmarshal(args, &m)
+	if tool == SubagentTool {
+		return summarizeSubagentCall(m, args)
+	}
 	key := "path"
 	switch {
 	case ShellTool(tool):
@@ -484,6 +487,32 @@ func SummarizeCall(tool string, args json.RawMessage) string {
 		s = Sanitize(string(args))
 	}
 	return CapSummary(s)
+}
+
+func summarizeSubagentCall(m map[string]any, raw json.RawMessage) string {
+	prompt, _ := m["prompt"].(string)
+	first := ""
+	for _, line := range strings.Split(prompt, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			first = SanitizeLine(line)
+			break
+		}
+	}
+	mode, _ := m["mode"].(string)
+	if mode == "" {
+		mode = "read_only"
+	}
+	parts := []string{Sanitize(mode)}
+	if bg, _ := m["background"].(bool); bg {
+		parts = append(parts, "bg")
+	}
+	if prof, _ := m["profile"].(string); prof != "" {
+		parts = append(parts, Sanitize(prof))
+	}
+	if first == "" {
+		return CapSummary(Sanitize(string(raw)))
+	}
+	return CapSummary("(" + strings.Join(parts, ", ") + ") " + first)
 }
 
 // CapSummary cuts s to summaryMax runes, marking the cut.

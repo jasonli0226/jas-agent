@@ -99,7 +99,7 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 	if r.e.Guard != nil {
 		v, err := r.e.Guard.Check(ctx, view)
 		if err != nil {
-			s.settle(Result{Output: cancelledAfterStart(s.call.Name), IsError: true}, statusCancelled)
+			s.settle(Result{Output: cancelledAfterStart(s.call.Name, s.call.Input), IsError: true}, statusCancelled)
 			return
 		}
 		view.Verdict = &v
@@ -111,7 +111,7 @@ func (r *run) reviewUntrusted(ctx context.Context, s *slot) {
 		var err error
 		if d, err = rv.Review(ctx, s.tool, s.call.Input, view); err != nil {
 			if ctx.Err() != nil {
-				s.settle(Result{Output: cancelledAfterStart(s.call.Name), IsError: true}, statusCancelled)
+				s.settle(Result{Output: cancelledAfterStart(s.call.Name, s.call.Input), IsError: true}, statusCancelled)
 			} else {
 				s.settle(Result{Output: "approval failed: " + err.Error(), IsError: true}, statusError)
 			}
