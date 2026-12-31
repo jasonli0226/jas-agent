@@ -20,9 +20,10 @@ const helpText = `commands
   /profile [name]        switch profile (skills, AGENTS.md, settings); /profile new <name> creates one
   /memory                show memory dirs and index size
   /check                 run the scenario check (.jas/scenario.yaml check:)
-  /bg <question>         start a background researcher (read-only; reports back)
+  /bg <prompt>           start a background read-only subagent (reports back)
   /bg ! <command>        run a shell command as a background task (also /tasks)
-  /tasks [n | stop n]    list background tasks, show one's output or report, or stop one
+  /tasks [n | steer n <text> | stop n]
+                         list tasks/subagents, show live activity or output, steer or stop one
   /settings              open settings picker (enums get a value picker)
   /settings <key> [val]  show or set a setting (default write: global;
                          --global, --in-profile (the active profile), --project or --local picks the file)
@@ -44,7 +45,7 @@ keys
   Ctrl-Q while a reply runs: queue a follow-up, sent when the run ends
   Alt-Up pull queued messages back into the input
   Ctrl-O expand or collapse the latest tool output
-  Ctrl-T show or hide the background tasks
+  Ctrl-T open or close the inline tasks & subagents inspector (↑↓ select · Enter inspect · Tab switch · s steer · x stop)
   Ctrl-C clear the input; on an empty box stop a running ! command, else twice quits
   !cmd run a shell command; its output goes with your next message · !!cmd keeps it local
   in the / menu: Up/Down move · Tab or Enter complete · Esc hide

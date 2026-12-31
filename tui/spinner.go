@@ -40,8 +40,11 @@ func (m *Model) onTick() tea.Cmd {
 	return m.armTick()
 }
 
-// animating reports whether the loader spins: a run is active.
-func (m *Model) animating() bool { return m.running() }
+// animating reports whether the tick timer runs: a turn is active, or the
+// Ctrl+T live panel is open with running tasks/subagents to refresh.
+func (m *Model) animating() bool {
+	return m.running() || (m.taskPanel && m.runningTasks() > 0)
+}
 
 // branchRefresh is how often a running chat re-reads the git branch, so a
 // `git switch` mid-run shows without waiting for the run to end.
@@ -56,12 +59,18 @@ func (m *Model) refreshBranch() {
 }
 
 // loader is the dim line above the input while a run is active: a braille
-// spinner, what the run is doing (the running tool call, else working or
-// thinking), how long it has been running, and the
-// prompt tokens it has sent so far, once there are any. Empty when idle.
+// spinner, live foreground subagent activity (when running) or the running
+// tool call / working / thinking, elapsed time, and prompt tokens sent so far.
+// Empty when idle.
 func (m *Model) loader() string {
 	if !m.running() {
 		return ""
+	}
+	if line := m.subagentLoader(); line != "" {
+		if m.width > 0 {
+			line = ansi.Truncate(line, m.width, "…")
+		}
+		return dimStyle.Render(line)
 	}
 	what := "working…"
 	if m.tr.thinking {
@@ -78,6 +87,39 @@ func (m *Model) loader() string {
 		line = ansi.Truncate(line, m.width, "…")
 	}
 	return dimStyle.Render(line)
+}
+
+func (m *Model) subagentLoader() string {
+	tk := m.liveTasks()
+	if tk == nil {
+		return ""
+	}
+	fg := tk.ActiveForeground()
+	if len(fg) == 0 {
+		return ""
+	}
+	if len(fg) == 1 {
+		t := fg[0]
+		detail := subagentInlineTag(t)
+		phase := t.Phase
+		if phase == "" {
+			phase = t.Label
+		}
+		line := fmt.Sprintf("%c subagent#%d%s: %s", spinnerFrames[m.frame], t.ID, detail, m.clean(phase))
+		if tok := t.InTokens + t.OutTokens; tok > 0 {
+			line += " · " + formatTokens(tok) + " tok"
+		}
+		return line + " · Ctrl+T inspect"
+	}
+	totalTok := 0
+	for _, t := range fg {
+		totalTok += t.InTokens + t.OutTokens
+	}
+	line := fmt.Sprintf("%c %d subagents running", spinnerFrames[m.frame], len(fg))
+	if totalTok > 0 {
+		line += " (" + formatTokens(totalTok) + " tok)"
+	}
+	return line + " · Ctrl+T inspect"
 }
 
 // formatElapsed shortens a run duration for the loader: "3s", "1m 05s".
