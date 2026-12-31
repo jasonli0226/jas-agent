@@ -243,13 +243,11 @@ func (b *chatBackend) subagentFactory(
 
 func buildSubagentTools(snap subagentParent, res resolvedSubagentProfile, mode string) []core.Tool {
 	toolset := tools.ReadOnly()
-	if !snap.readOnly {
-		toolset = append(toolset, tools.Shell{})
-	}
+	toolset = append(toolset, tools.Shell{})
 	if res.webTools {
 		toolset = append(toolset, tools.Web(snap.cfg.SearchBaseURL)...)
 	}
-	if mode == tasks.ModeEdit && !snap.readOnly {
+	if mode == tasks.ModeEdit {
 		toolset = append(toolset, tools.Write{}, tools.Edit{})
 		if snap.scenario != nil {
 			if pt := scenario.NewTool(snap.scenario.Tools, true); pt != nil {

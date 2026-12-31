@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -152,15 +151,6 @@ func TestSubagentFactory_ToolsByMode(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestBuildSubagentTools_ParentReadOnlyOmitsShell(t *testing.T) {
-	snap := testParentSnapshot(t)
-	snap.readOnly = true
-	res := resolvedSubagentProfile{webTools: false}
-	ts := buildSubagentTools(snap, res, tasks.ModeReadOnly)
-	got := toolNames(core.NewRegistry(ts...))
-	assert.Eq(t, slices.Equal(got, []string{"grep", "ls", "read"}), true)
 }
 
 func TestSubagentFactory_SessionConfig(t *testing.T) {
@@ -649,5 +639,4 @@ func TestSubagentPolicy_ProfileAskAndStandingGrant(t *testing.T) {
 	})
 	tl := tasks.SubagentTool(m)
 	assert.Contains(t, tl.Description(), "- reviewer (read-only): Reviewer")
-	_ = json.RawMessage(nil)
 }

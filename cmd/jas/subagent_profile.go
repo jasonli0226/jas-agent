@@ -44,7 +44,6 @@ type subagentParent struct {
 	auth              map[string]settings.AuthEntry
 	red               *core.Redactor
 	memDirs           memory.Dirs
-	readOnly          bool
 }
 
 // resolvedSubagentProfile is the monotonically clamped config for one
@@ -109,9 +108,6 @@ func resolveSubagentProfile(parent subagentParent, mode string, background bool,
 	}
 	if background && mode != tasks.ModeReadOnly {
 		return resolvedSubagentProfile{}, fmt.Errorf("background subagents must be read_only")
-	}
-	if parent.readOnly && mode == tasks.ModeEdit {
-		return resolvedSubagentProfile{}, fmt.Errorf("subagent edit mode is unavailable in a read-only session")
 	}
 
 	parentSb, err := sandbox.ParseLevel(cmp.Or(parent.cfg.Sandbox, string(sandbox.LevelOff)))
@@ -305,7 +301,7 @@ func buildSubagentContext(parent subagentParent, res resolvedSubagentProfile, mo
 	childPolicy.JasHome = ""
 	childPolicy.ProfileMemory = ""
 
-	brief := subagentBrief(mode, background, parent.readOnly)
+	brief := subagentBrief(mode, background)
 	if res.sameProfile {
 		base := withoutMemory(parent.pc).system
 		// Keep parent's skill read roots without any profile memory dir.
@@ -341,14 +337,12 @@ func buildSubagentContext(parent subagentParent, res resolvedSubagentProfile, mo
 	return core.BuildSystem(base, parent.today, brief), childPolicy
 }
 
-func subagentBrief(mode string, background, parentReadOnly bool) string {
+func subagentBrief(mode string, background bool) string {
 	switch {
 	case mode == tasks.ModeEdit:
 		return "You are an edit subagent started from the parent session. Complete the bounded task using the available tools, including write, edit, and shell. You cannot spawn nested subagents or write to profile skills or memory. End with a concise, self-contained summary of the changes made and verification run; your final message is returned directly to the parent agent."
 	case background:
 		return "You are a background read-only subagent started from the parent session. Research the question you are given using read-only tools. Do not create, edit or delete files. You cannot spawn nested subagents or write memory. End with a self-contained report that answers the question; it is delivered to the parent agent when you finish."
-	case parentReadOnly:
-		return "You are a read-only subagent started from a read-only parent session. Complete the task using read-only tools (no shell or write tools). You cannot spawn nested subagents or write memory. End with a self-contained report; your final message is returned directly to the parent agent."
 	default:
 		return "You are a read-only subagent started from the parent session. Complete the task using read-only tools. Do not create, edit or delete files. You cannot spawn nested subagents or write memory. End with a self-contained report; your final message is returned directly to the parent agent."
 	}

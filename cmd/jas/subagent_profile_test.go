@@ -193,10 +193,6 @@ func TestResolveSubagentProfile_Refusals(t *testing.T) {
 
 	_, err = resolveSubagentProfile(parent, tasks.ModeEdit, true, "")
 	assert.Contains(t, err.Error(), "read_only")
-
-	parent.readOnly = true
-	_, err = resolveSubagentProfile(parent, tasks.ModeEdit, false, "")
-	assert.Contains(t, err.Error(), "read-only")
 }
 
 func TestBuildSubagentContext_TargetProfileAgentsAndNoHomeLift(t *testing.T) {
