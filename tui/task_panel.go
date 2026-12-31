@@ -258,6 +258,8 @@ func (m *Model) onTaskPanelKey(msg tea.KeyPressMsg) (bool, tea.Cmd) {
 			return true, nil
 		}
 		m.taskPanel = false
+		m.taskInspectOff = 0
+		m.taskInspectTail = false
 		return true, nil
 	}
 	// Once the user starts typing a chat draft, let ordinary keys reach m.input.

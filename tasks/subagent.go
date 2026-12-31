@@ -250,9 +250,9 @@ func (m *Manager) Steer(id int, text string) error {
 		m.mu.Unlock()
 		return ErrUnknown
 	}
-	sess, live := j.sess, j.live()
+	kind, sess, live := j.Kind, j.sess, j.live()
 	m.mu.Unlock()
-	if !isSubagentKind(j.Kind) || sess == nil || !live {
+	if !isSubagentKind(kind) || sess == nil || !live {
 		return fmt.Errorf("task %d is not a running subagent", id)
 	}
 	sess.Steer(text)
