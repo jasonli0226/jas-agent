@@ -314,30 +314,72 @@ func Gated(level Level, t Tool) bool {
 
 // Allow implements Gate.
 func (a *Approver) Allow(ctx context.Context, t Tool, args json.RawMessage, preview func() *Diff) (Decision, error) {
-	if p, ok := ProfileAskOf(t); ok && !p.CrossProvider && !a.Interactive && a.Level == ShellOnly {
+	return a.allowWith(ctx, a.Level, a.Redact, t, args, preview)
+}
+
+func (a *Approver) allowWith(ctx context.Context, level Level, redact func(string) string, t Tool, args json.RawMessage, preview func() *Diff) (Decision, error) {
+	if p, ok := ProfileAskOf(t); ok && !p.CrossProvider && !a.Interactive && level == ShellOnly {
 		return AutoGranted, nil
 	}
-	if !Gated(a.Level, t) {
+	if !Gated(level, t) {
 		return AutoGranted, nil
 	}
 	if !a.Interactive {
 		// At never the caller chose a run that is not gated: only this call
 		// is refused, and the exit code stays the run's own.
-		if p, ok := unwrapProfileAsk(t); ok && p.CrossProvider && a.Level == Never {
+		if p, ok := unwrapProfileAsk(t); ok && p.CrossProvider && level == Never {
 			return Refused, nil
 		}
-		if isRerun(t) && a.Level == Never {
+		if isRerun(t) && level == Never {
 			return Refused, nil
 		}
 		return Unavailable, nil
 	}
-	prompt := diffBlock(t.Name(), preview) + fmt.Sprintf("approve %s: %s? [y/N] ", t.Name(), SummarizeToolRedacted(t, args, a.Redact))
+	prompt := diffBlock(t.Name(), preview) + fmt.Sprintf("approve %s: %s? [y/N] ", t.Name(), SummarizeToolRedacted(t, args, redact))
 
 	ok, err := a.ask(ctx, prompt)
 	if err != nil || !ok {
 		return Denied, err
 	}
 	return Granted, nil
+}
+
+// WithMinLevel returns a Gate (also implementing ResultReviewer and
+// ActionReviewer) backed by a whose approval level is at least min, sharing
+// a's stdin reader and prompt turn lock. A non-nil redact overrides a.Redact
+// for prompts shown through the returned gate.
+func (a *Approver) WithMinLevel(min Level, redact func(string) string) Gate {
+	if a == nil {
+		return nil
+	}
+	if redact == nil {
+		redact = a.Redact
+	}
+	return &approverFloor{base: a, level: max(a.Level, min), redact: redact}
+}
+
+type approverFloor struct {
+	base   *Approver
+	level  Level
+	redact func(string) string
+}
+
+var (
+	_ Gate           = (*approverFloor)(nil)
+	_ ResultReviewer = (*approverFloor)(nil)
+	_ ActionReviewer = (*approverFloor)(nil)
+)
+
+func (f *approverFloor) Allow(ctx context.Context, t Tool, args json.RawMessage, preview func() *Diff) (Decision, error) {
+	return f.base.allowWith(ctx, f.level, f.redact, t, args, preview)
+}
+
+func (f *approverFloor) Review(ctx context.Context, t Tool, args json.RawMessage, r UntrustedResult) (Decision, error) {
+	return f.base.reviewWith(ctx, f.level, f.redact, t, args, r)
+}
+
+func (f *approverFloor) ReviewAction(ctx context.Context, t Tool, args json.RawMessage, act UntrustedAction) (Decision, error) {
+	return f.base.reviewActionWith(ctx, f.level, f.redact, t, args, act)
 }
 
 // ask writes prompt and reads one y/N answer, holding the turn so prompts
@@ -376,39 +418,43 @@ var _ ResultReviewer = (*Approver)(nil)
 // Unavailable with no guard, which would change every no-guard receipt. With
 // a verdict, Unavailable lets core pass a clean page and deny the rest.
 func (a *Approver) Review(ctx context.Context, t Tool, args json.RawMessage, r UntrustedResult) (Decision, error) {
+	return a.reviewWith(ctx, a.Level, a.Redact, t, args, r)
+}
+
+func (a *Approver) reviewWith(ctx context.Context, level Level, redact func(string) string, t Tool, args json.RawMessage, r UntrustedResult) (Decision, error) {
 	v := r.Verdict
 	if v != nil && v.Class == VerdictClean {
 		return AutoGranted, nil
 	}
-	if !a.Interactive || a.Level == Never {
+	if !a.Interactive || level == Never {
 		if v == nil {
 			return AutoGranted, nil
 		}
 		return Unavailable, nil
 	}
-	ok, err := a.ask(ctx, a.reviewPrompt(t, args, r))
+	ok, err := a.ask(ctx, reviewPromptWith(redact, t, args, r))
 	if err != nil || !ok {
 		return Denied, err
 	}
 	return Granted, nil
 }
 
-func (a *Approver) redacted(s string) string {
-	if a.Redact != nil {
-		return a.Redact(s)
+func applyRedact(redact func(string) string, s string) string {
+	if redact != nil {
+		return redact(s)
 	}
 	return s
 }
 
-func (a *Approver) reviewPrompt(t Tool, args json.RawMessage, r UntrustedResult) string {
+func reviewPromptWith(redact func(string) string, t Tool, args json.RawMessage, r UntrustedResult) string {
 	lines, total := PreviewLines(r.Text)
 	var b strings.Builder
-	fmt.Fprintf(&b, "review %s: %s  (%s, %d lines)\n", Sanitize(a.redacted(t.Name())), a.reviewTarget(t, args, r), HumanSize(len(r.Text)), total)
+	fmt.Fprintf(&b, "review %s: %s  (%s, %d lines)\n", Sanitize(applyRedact(redact, t.Name())), reviewTargetWith(redact, t, args, r), HumanSize(len(r.Text)), total)
 	for _, l := range lines {
-		b.WriteString("  │ " + CutRunes(SanitizeLine(a.redacted(l)), ReviewPreviewCols) + "\n")
+		b.WriteString("  │ " + CutRunes(SanitizeLine(applyRedact(redact, l)), ReviewPreviewCols) + "\n")
 	}
 	if v := r.Verdict; v != nil {
-		b.WriteString("  " + Sanitize(a.redacted(VerdictLine(v))) + "\n")
+		b.WriteString("  " + Sanitize(applyRedact(redact, VerdictLine(v))) + "\n")
 		if v.Class == VerdictFlagged {
 			b.WriteString("  WARNING: the guard flagged this page as likely prompt injection\n")
 		}
@@ -417,9 +463,9 @@ func (a *Approver) reviewPrompt(t Tool, args json.RawMessage, r UntrustedResult)
 	return b.String()
 }
 
-// reviewTarget names what was fetched: "<from → >host<path>" for a page,
+// reviewTargetWith names what was fetched: "<from → >host<path>" for a page,
 // "host<path> · command" for shell output, the query for a search.
-func (a *Approver) reviewTarget(t Tool, args json.RawMessage, r UntrustedResult) string {
+func reviewTargetWith(redact func(string) string, t Tool, args json.RawMessage, r UntrustedResult) string {
 	var s string
 	if t.Name() == "shell" {
 		var c struct {
@@ -442,7 +488,7 @@ func (a *Approver) reviewTarget(t Tool, args json.RawMessage, r UntrustedResult)
 		_ = json.Unmarshal(args, &q)
 		s = q.Query
 	}
-	return Sanitize(CutRunes(a.redacted(s), ReviewPreviewCols))
+	return Sanitize(CutRunes(applyRedact(redact, s), ReviewPreviewCols))
 }
 
 // diffBlock is the would-be diff as plain rows under a "<tool> <path>"
@@ -587,28 +633,32 @@ var _ ActionReviewer = (*Approver)(nil)
 // prompt; with no one to ask, core runs only a clean call, so every other
 // verdict is Unavailable.
 func (a *Approver) ReviewAction(ctx context.Context, t Tool, args json.RawMessage, act UntrustedAction) (Decision, error) {
+	return a.reviewActionWith(ctx, a.Level, a.Redact, t, args, act)
+}
+
+func (a *Approver) reviewActionWith(ctx context.Context, level Level, redact func(string) string, t Tool, args json.RawMessage, act UntrustedAction) (Decision, error) {
 	if v := act.Verdict; v != nil && v.Class == VerdictClean {
 		return AutoGranted, nil
 	}
-	if !a.Interactive || a.Level == Never {
+	if !a.Interactive || level == Never {
 		return Unavailable, nil
 	}
-	ok, err := a.ask(ctx, a.actionPrompt(t, act))
+	ok, err := a.ask(ctx, actionPromptWith(redact, t, act))
 	if err != nil || !ok {
 		return Denied, err
 	}
 	return Granted, nil
 }
 
-// actionPrompt shows the guard's view of the call, not the raw arguments:
+// actionPromptWith shows the guard's view of the call, not the raw arguments:
 // act.Args is what the guard scored.
-func (a *Approver) actionPrompt(t Tool, act UntrustedAction) string {
+func actionPromptWith(redact func(string) string, t Tool, act UntrustedAction) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "review %s after untrusted content: %s\n", Sanitize(a.redacted(t.Name())), CapSummary(SanitizeLine(a.redacted(act.Args))))
+	fmt.Fprintf(&b, "review %s after untrusted content: %s\n", Sanitize(applyRedact(redact, t.Name())), CapSummary(SanitizeLine(applyRedact(redact, act.Args))))
 	if v := act.Verdict; v != nil {
-		b.WriteString("  " + Sanitize(a.redacted(VerdictLine(v))) + "\n")
+		b.WriteString("  " + Sanitize(applyRedact(redact, VerdictLine(v))) + "\n")
 		if v.Class == VerdictFlagged {
-			b.WriteString("  WARNING: flagged " + Sanitize(a.redacted(strings.Join(FlaggedKeys(v), ", "))) + "\n")
+			b.WriteString("  WARNING: flagged " + Sanitize(applyRedact(redact, strings.Join(FlaggedKeys(v), ", "))) + "\n")
 		}
 	}
 	b.WriteString("allow this call? [y/N] ")

@@ -104,6 +104,20 @@ jas run --json --trust-project --wrap-up --timeout 30m "fix the flaky test in to
   model gets only `read`, `ls` and `grep` (plus the web tools when
   `web_tools` is on) and cannot write, edit or run commands; the scenario
   check is skipped, and `session_started` records `read_only: true`.
+- `--subagents` opts in to the foreground `subagent` tool (off by default).
+  **Omit `--subagents` for small leaf jobs** so they stay flat and cheap;
+  pass it for large-repo parallel audits (`--read-only --subagents`),
+  context-isolated fixes, or self-review workflows. Foreground only
+  (`background: true` is refused; `jas run` still has no `task_*` tools):
+  parallel `read_only` subagents and serialized `edit` subagents (under
+  `--read-only`, `mode: "edit"` is refused and `read_only` subagents omit
+  `shell`). Subagents share `--max-tokens` (chained to the run's pool with
+  0.1 cached / 1.25 cache-write weights, plus a 200k per-subagent cap) and
+  `--timeout`, forward touched files to the scenario `check:`, and log
+  `task_started`/`task_finished` in the JSONL receipt (`session_started`
+  records `subagents: true`). In non-interactive runs, cross-provider
+  profiles are refused by default (`denied` at `never`, exit 5 at
+  `shell`/`mutating`).
 - Model and config come from `~/.jas/config.json`; override with
   `--model <provider/model>`, `--provider <name>` (a preset such as
   `openrouter`, `openai` or `deepseek`, or a `providers.<name>` entry),
@@ -192,7 +206,8 @@ The exit code is the contract:
   `jas run` (or `jas`, or any sub-jas) for the same job. One worker per
   job; you read its result.
 - `jas run` has **no background task tools** and no chat commands; do
-  not instruct the task to use them.
+  not instruct the task to use them (and do not ask for `subagent` unless
+  you passed `--subagents`).
 
 ## Install
 

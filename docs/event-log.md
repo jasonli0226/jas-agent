@@ -162,7 +162,8 @@ an existing file logs added lines only. An `edit` logs no diff.
 - Optional: `api` (the provider's wire protocol, `openai-completions` or
   `anthropic-messages`; logs from before #378 lack it), `title`
   (`jas run --name`), `record_path`, `reasoning_effort` (the setting, when
-  set), `read_only` (`true` under `jas run --read-only`), `kind` (`run` on
+  set), `read_only` (`true` under `jas run --read-only`), `subagents` (`true`
+  under `jas run --subagents`), `kind` (`run` on
   a `jas run` log, also on its `session_resumed`; `jas run --resume`
   accepts a log whose last opening event has it; absent on chat logs and on
   runs logged before #470), `memory`, `dream`,
@@ -410,7 +411,7 @@ to the agent); optional `reason` (why a subagent failed: its session's
 free-text stop reason, e.g. `tokens`), `in_tokens` and `out_tokens` (a subagent's prompt and
 completion tokens), `tainted` (true when a subagent read untrusted
 content, or a shell task's command fetched from the network in a session
-with a guard, so its result stays untrusted after a resume). Chat only. Foreground subagents return directly via `tool_result` and never log `task_delivered` (and replay does not queue them into `PendingTasks`). A subagent's own events are in
+with a guard, so its result stays untrusted after a resume). Emitted by the chat and by foreground subagents under `jas run --subagents`. Foreground subagents return directly via `tool_result` and never log `task_delivered` (and replay does not queue them into `PendingTasks`). A subagent's own events are in
 `tasks/<n>.events.jsonl` next to the session's file, in this same format;
 they never appear in the session's log.
 

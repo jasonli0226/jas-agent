@@ -476,3 +476,69 @@ func TestSummarizeCall_Subagent(t *testing.T) {
 	got = core.SummarizeCall(core.SubagentTool, json.RawMessage(`{"prompt":"audit auth","background":true}`))
 	assert.Eq(t, got, "(read_only, bg) audit auth")
 }
+
+type writeProbeTool struct{}
+
+func (writeProbeTool) Name() string            { return "write" }
+func (writeProbeTool) Description() string     { return "write" }
+func (writeProbeTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (writeProbeTool) Kind() core.Kind         { return core.Mutating }
+func (writeProbeTool) Call(context.Context, core.ExecPolicy, json.RawMessage) (core.Result, error) {
+	return core.Result{Output: "ok"}, nil
+}
+
+func TestApprover_WithMinLevel(t *testing.T) {
+	sh := &stubShell{}
+	wr := writeProbeTool{}
+
+	// Non-interactive: parent at Never, floor raised to ShellOnly gates shell
+	// (Unavailable) while keeping write AutoGranted.
+	parent := &core.Approver{Level: core.Never, Interactive: false}
+	child := parent.WithMinLevel(core.ShellOnly, nil)
+	d, err := parent.Allow(context.Background(), sh, json.RawMessage(`{"command":"echo hi"}`), nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.AutoGranted)
+	d, err = child.Allow(context.Background(), sh, json.RawMessage(`{"command":"echo hi"}`), nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Unavailable)
+	d, err = child.Allow(context.Background(), wr, json.RawMessage(`{"path":"a.txt"}`), nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.AutoGranted)
+
+	// Monotonic: parent at AllMutating with min Never stays AllMutating.
+	strict := &core.Approver{Level: core.AllMutating, Interactive: false}
+	childStrict := strict.WithMinLevel(core.Never, nil)
+	d, err = childStrict.Allow(context.Background(), wr, json.RawMessage(`{"path":"a.txt"}`), nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Unavailable)
+
+	// Interactive: shares parent stdin/stdout and applies child's stricter redactor.
+	var out strings.Builder
+	inter := &core.Approver{
+		Level:       core.Never,
+		In:          strings.NewReader("y\ny\n"),
+		Out:         &out,
+		Interactive: true,
+	}
+	childInter := inter.WithMinLevel(core.ShellOnly, func(s string) string {
+		return strings.ReplaceAll(s, "SECRET_CHILD_VAL", "[REDACTED]")
+	})
+	d, err = childInter.Allow(context.Background(), core.AskProfile(sh, core.ProfileAsk{
+		Profile: "helper", Summary: "endpoint SECRET_CHILD_VAL",
+	}), json.RawMessage(`{"command":"echo hi"}`), nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Granted)
+	assert.NotContains(t, out.String(), "SECRET_CHILD_VAL")
+	assert.Contains(t, out.String(), "[REDACTED]")
+
+	// Implements ResultReviewer and ActionReviewer respecting the raised level.
+	ar := childInter.(core.ActionReviewer)
+	d, err = ar.ReviewAction(context.Background(), sh, json.RawMessage(`{"command":"echo hi"}`), core.UntrustedAction{
+		Tool:    "shell",
+		Args:    "echo SECRET_CHILD_VAL",
+		Verdict: &core.Verdict{Class: core.VerdictUnsure},
+	})
+	assert.NoErr(t, err)
+	assert.Eq(t, d, core.Granted)
+	assert.NotContains(t, out.String(), "SECRET_CHILD_VAL")
+}
