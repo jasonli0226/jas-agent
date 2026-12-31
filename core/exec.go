@@ -391,8 +391,9 @@ type AlwaysAsker interface {
 	AlwaysAsk(args json.RawMessage) bool
 }
 
-// Refuser is a tool that can refuse a call before the approval gate; a
-// non-empty reason is the call's tool error and nothing runs.
+// Refuser is a tool that can refuse a call before the approval gate (on both
+// batched read-only calls and serial calls); a non-empty reason is the call's
+// tool error and nothing runs.
 type Refuser interface {
 	Refuse(p ExecPolicy, args json.RawMessage) string
 }
