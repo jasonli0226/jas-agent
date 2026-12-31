@@ -189,7 +189,7 @@ interrupted or cancelled, inspect the current state before retrying it."
   such as a test suite that hit `--timeout`; it does not change `--approve`.
   Matching is on the exact command text, with secrets redacted, so this guards
   against an accidental rerun and is not a security boundary: a changed
-  command is a new command. `write`, `edit`, `project` and researchers'
+  command is a new command. `write`, `edit`, `project` and subagents'
   commands are not covered, nor are background tasks stopped when the chat
   closed, unless the task was itself the rerun of a cut-off command.
 - **Same flags, fresh limits.** Settings, `--json`, `--max-turns`,
@@ -464,7 +464,9 @@ run by the `session_id` on the first `--json` event (without `--json`, the
 The summary covers every open of the session (a resumed session has
 several): `turns` and token counts are summed over all of them; `ended`,
 `status`, `exit_code`, `reason`, `output_checks` and `structured_output`
-come from the last open only. A log whose
+come from the last open only. Token counts, `turns` and tool counts are the
+session's own: what [subagents](#background-tasks) spent is not included, and
+is in the `in_tokens` and `out_tokens` of each `task_finished` event. A log whose
 last open has no `session_ended` is `ended: false` (jas was killed, or the
 session is still open), never a pass. `--json` fields: `session_id`, `path`,
 `opens`, `ended`, `status`, `exit_code`, `reason`, `turns`, `prompt_tokens`,
@@ -670,8 +672,8 @@ the crash, also when the session was resumed later.
 
 Trace and span ids derive from the session and event ids, so exporting a
 session again, for example after a resume, sends the same ids. Some backends
-then show the spans twice. Guard usage and background researchers' own model
-calls are not included.
+then show the spans twice. Guard usage and subagents' own model calls,
+foreground or background, are not included.
 
 Exit codes: 0 sent; 1 the endpoint could not be reached, refused the trace,
 rejected spans, or answered with a web page or an unreadable reply, or the
@@ -1077,7 +1079,7 @@ offer, any other text is a plain message the results ride in front of);
 `auto` starts that turn without asking, after the same pause; `never` holds
 them silently. A plain message you send resolves a parked prompt: the
 results ride it. Every result the agent receives is marked as untrusted
-data, so a hostile shell output or researcher report cannot steer the
+data, so a hostile shell output or subagent report cannot steer the
 model on its own.
 
 **Subagents.** The agent's `subagent` tool (in chat, or opted into `jas run` with `--subagents`; and `/bg <prompt>` in chat for owner-started background lookups on the active profile) delegates a self-contained task to a subagent with its own clean context window, depth 1 (never receives `subagent`, `task_*`, or memory-write grants), its own 200k-token budget (cached prompt tokens count as 0.1 each and cache writes as 1.25; under `jas run --subagents --max-tokens`, also chained to the parent run's shared pool and `--timeout`) and `max_turns` turns (wrapping up before crossing either), with token spend rolled into the parent chat's `/cost` and `task_finished`.
@@ -1139,7 +1141,7 @@ an [always grant](#always-grants) (a subagent's prompt starts with
 | `a` or `always` | offered as `[y/N/always]`: allow matching calls until jas quits ([always grants](#always-grants)). Typed at a `[y/N]` prompt, it allows this call once and says so |
 | any other text | deny, and pass the text to the model as steering |
 | a `/command` | not an answer: the prompt stays open (run the command after) |
-| Esc | cancel the call and stop the run (the model never sees the text). On a researcher's review it only denies that call and the researcher keeps running |
+| Esc | cancel the call and stop the run (the model never sees the text). On a subagent's review it only denies that call and the subagent keeps running |
 
 ## Settings
 
@@ -1314,7 +1316,7 @@ unless given `--compact`.
 
 **Token budgets.** A cached prompt token (as the provider reports
 `cached_tokens`) counts as 0.1 of a token against `--max-tokens` and a
-background researcher's budget. Requests still reserve the full prompt
+subagent's budget. Requests still reserve the full prompt
 first, so no cap is crossed. A prompt token the provider reports writing to
 its cache (`cache_write_tokens`, e.g. Claude on OpenRouter) counts as 1.25
 against the same caps. Each request's reservation also holds the full output cap, which
@@ -1471,7 +1473,7 @@ The page is redacted first. A `web_search` prompt shows the query and offers
 | `a` or `always` | read it, and trust this host until jas quits; it shows in `/allowed` as `web: <host>`. On a search review there is no grant: it reads once and says so |
 | `v` or `view` | open the whole result in your editor, then ask again |
 | any other text | deny, and pass the text to the model as steering |
-| Esc | cancel the call and stop the run (the model never sees the text). On a researcher's review it only denies that call and the researcher keeps running |
+| Esc | cancel the call and stop the run (the model never sees the text). On a subagent's review it only denies that call and the subagent keeps running |
 
 A subagent's review shows as `[subagent#N] review ...` (immediately inline for
 a foreground subagent, or parked until idle for a background subagent).
@@ -1792,7 +1794,7 @@ reviewed and labeled `web content via shell`, and it taints the session for
 reviewed too. The chat's prompt shows the host and the command and offers no
 `always`: one command line can reach other hosts than the one shown. A
 background `task_shell` job that fetches is delivered tainted, like a
-research report, without a review of its output. Not caught: files written
+tainted subagent's report, without a review of its output. Not caught: files written
 by one command and read later (`curl -o f` then `read f`, `git clone`,
 package installs),
 fetches inside scripts or interpreters (`./fetch.sh`, `python -c …`), and
@@ -1909,13 +1911,13 @@ The rules:
 - Compaction does not clear taint inside the current turn.
 - A resumed or reloaded session restores taint from its log: it starts tainted
   when the log holds, since its last chat prompt (for a `jas run` log, ever), an
-  untrusted result that passed review or a tainting research report. In the
-  chat, your next prompt clears it as usual, except for a tainting research
+  untrusted result that passed review or a tainting subagent report. In the
+  chat, your next prompt clears it as usual, except for a tainting subagent
   report the log recorded as delivered with a message that jas never sent
   (it stopped first): it rides your next prompt, so that prompt keeps it. A
   report injected into tool results was seen mid-turn and clears as usual.
   The guard sees the report's head, read from its `.md` file. In a log written before `task_finished` recorded `tainted`,
-  a held research report and a `task_output` result of a researcher that ran
+  a held research report and a `task_output` result of a background subagent that ran
   before the resume are restored untainted: old logs are not fixed.
 
 What to expect:
@@ -1929,9 +1931,10 @@ What to expect:
   `guard_checked`.
 - Taint clears on your next chat prompt while the untrusted text may still be in
   the context, so an injection that waits for that prompt acts unscored.
-- Only web results taint. A page read through `shell` (`curl`, say) taints
-  neither the session nor a researcher, so calls after it are not scored
-  (#520).
+- Only web results taint: the web tools, and `shell` or `task_shell` commands
+  recognized as fetching ([Guard](#guard)). A fetch that is
+  not recognized, such as one inside a script, taints neither the session nor
+  a subagent, so calls after it are not scored.
 - It is not containment. A classifier can be fooled; the shell sandbox, deny
   floor and redaction stay the boundary.
 
@@ -2054,7 +2057,7 @@ request asking for the final answer and what blocked it
 `turn_cap`, exit 4, and a reason starting `stuck:`, e.g.
 `stuck: 6 denied calls in a row`. Counters start fresh with each message,
 and a steering message typed while the agent works clears a pending stop.
-`jas dream` and background researchers do not use it.
+`jas dream` and subagents (foreground or background) do not use it.
 
 ## Scenarios
 

@@ -9,7 +9,7 @@
 
 [English](README.md) | 简体中文 | [繁體中文](README.zh-TW.md) · [文档站点](https://jasonli0226.github.io/jas-agent/)
 
-> 本文是英文版的摘要翻译，以[英文版](README.md)为准（基于 `7953f27`）。
+> 本文是英文版的摘要翻译，以[英文版](README.md)为准（基于 `550fd03`）。
 
 *仓库名为 `jas-agent`，安装后的命令行工具是 `jas`。*
 
@@ -54,7 +54,7 @@ check round 1: go test ./... → exit 0
 | | |
 |---|---|
 | **内联，而非全屏** | 直接输出到终端滚动历史，支持内联 diff、运行中引导、排队后续消息与后台任务。 |
-| **专为 CI 与委派打造** | 稳定退出码（`0` 完成、`6` 检查/schema 失败、`7` 预算上限）、流式 `--json`、`--read-only` 审计，以及带自动修复的 `--output-schema` 结构化输出。 |
+| **专为 CI 与委派打造** | 稳定退出码（`0` 完成、`6` 检查/schema 失败、`7` 预算上限）、流式 `--json`、`--read-only` 审计、可选的 `--subagents`，以及带自动修复的 `--output-schema` 结构化输出。 |
 | **可验证的回执** | 每一次模型回合、工具调用、审批和 token 计数都记录在 `~/.jas/sessions/<id>/events.jsonl`（密钥已脱敏），可用 `jas receipt` 汇总或校验链条。 |
 | **仓库级规则即代码** | 提交 `.jas/scenario.yaml` 定义结束检查、按文件 `edit_check` 和受保护路径；`jas bootstrap` 可扫描仓库自动起草（并可选生成 `AGENTS.md`）。 |
 | **纵深防护** | 分层审批（`--approve never\|shell\|mutating`）、敏感文件拒绝底线与脱敏、项目信任提示，以及可选的系统级沙箱（`--sandbox`：bubblewrap、Landlock、Seatbelt）。 |
@@ -121,7 +121,8 @@ OpenAI、DeepSeek、Groq、vLLM、LM Studio、llama.cpp、Microsoft Foundry 与�
 
 - **运行中引导或排队** — 回复进行时按 **Enter** 引导下一步，**Ctrl+Q** 排队后续消息，**Esc** 停止当前回合。
 - **自己执行 shell** — `!cmd` 执行命令并把输出附带给下一条消息；`!!cmd` 输出仅留给自己。
-- **后台任务** — `/bg ! go test ./...` 在后台运行命令；`/bg <问题>` 启动只读研究员；`/tasks` 统一管理。
+- **后台任务** — `/bg ! go test ./...` 在后台运行命令；`/bg <问题>` 启动只读子代理；`/tasks` 统一管理。
+- **子代理** — 代理可把独立的查询或编辑任务委派给拥有独立上下文窗口的子代理，并可指定其他 profile；按 **Ctrl+T** 打开内联检查面板，查看、引导或停止它。`jas run` 默认关闭（用 `--subagents` 启用）。
 - **内联 diff 与斜杠命令** — 文件写入与编辑直接展示 diff；按 `/` 打开命令菜单（`/model`、`/resume`、`/compact`、`/profile`、`/settings`、`/reload`、`/help`）。
 - **随时续接** — `jas --continue` 以崩溃安全回放恢复本项目最近一次会话。
 
@@ -132,7 +133,7 @@ OpenAI、DeepSeek、Groq、vLLM、LM Studio、llama.cpp、Microsoft Foundry 与�
 | 命令 | 作用 |
 |---|---|
 | `jas` | 在当前项目打开内联聊天（首次运行进入引导） |
-| `jas run "task"` | 供脚本、CI 和其他代理调用的一次性任务（`--json`、`--output-schema`、退出码） |
+| `jas run "task"` | 供脚本、CI 和其他代理调用的一次性任务（`--json`、`--output-schema`、`--subagents`、退出码） |
 | `jas bootstrap` | 扫描仓库并起草 `.jas/scenario.yaml`（可选起草 `AGENTS.md`） |
 | `jas receipt [verify] <id\|latest\|path>` | 汇总会话结果、导出 Markdown 或校验事件链 |
 | `jas export [--content] <id\|latest\|path>` | 将一次会话作为 OpenTelemetry 追踪（trace）发送，默认不含消息文本 |
