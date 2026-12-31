@@ -3,6 +3,8 @@
 All notable changes to this project are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com).
 
 ## [Unreleased]
+
+## [1.10.0] — 2027-01-01
 ### Added
 - Opt-in `jas run --subagents` (off by default): exposes the foreground `subagent` tool (`read_only` parallel batches and serialized `edit`; `background: true` and `task_*` remain chat-only), chains child token pools to `--max-tokens` (with root 0.1 cached / 1.25 cache-write weights) and `--timeout`, enforces `--read-only` (refusing `mode: "edit"` and omitting `shell`), refuses cross-provider profiles by default in non-interactive runs, forwards touched files to scenario `check:`, and records `subagents: true` plus `task_started`/`task_finished` in the JSONL receipt.
 - Inline `Ctrl+T` live task & subagent process inspector: list view (`↑`/`↓`, `Enter`, `s` steer, `x` stop) ↔ live process view fed by a bounded 200-entry redacted `ActivityFeed` ring buffer (auto-follow tail with `↑`/`↓`/`PgUp`/`PgDn` scroll, `Tab`/`[`/`]` task switching, `s` steer via `steer #N> ` preserving your draft, `x` stop), live foreground subagent spinner status, live `/tasks <n>` activity output while running, and `/tasks steer <n> <text>`.
