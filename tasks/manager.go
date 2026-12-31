@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -68,6 +69,9 @@ type Task struct {
 	Model      string // resolved model (subagent only)
 	Background bool   // true for background tasks, false for foreground subagents
 	EventsPath string // <Dir>/<n>.events.jsonl (subagent/research only)
+	Phase      string // live subagent phase (e.g. "thinking…", "grep ...", "waiting approval")
+	InTokens   int    // live or final subagent prompt tokens
+	OutTokens  int    // live or final subagent completion tokens
 }
 
 // Config wires a Manager to its session.
@@ -96,12 +100,13 @@ type Config struct {
 // job is a task plus what stops and awaits it.
 type job struct {
 	Task
-	command string        // the command as run, or the subagent prompt; Label is its redacted form
-	sess    *core.Session // a subagent's session; nil for shell
-	cancel  context.CancelFunc
-	done    chan struct{} // closed once the finish event is logged
-	tainted bool          // a subagent that read untrusted content, or a shell job that fetched
-	ending  bool          // StopAll cancelled it: the session, not the user, stopped it
+	command  string        // the command as run, or the subagent prompt; Label is its redacted form
+	sess     *core.Session // a subagent's session; nil for shell
+	activity *ActivityFeed // bounded live activity ring buffer for subagents; nil for shell
+	cancel   context.CancelFunc
+	done     chan struct{} // closed once the finish event is logged
+	tainted  bool          // a subagent that read untrusted content, or a shell job that fetched
+	ending   bool          // StopAll cancelled it: the session, not the user, stopped it
 }
 
 // Manager owns one session's background tasks and foreground subagents. One
@@ -212,6 +217,7 @@ func (m *Manager) replayKnown(evs []core.TaskEvent) {
 		case core.EvTaskFinished:
 			j.State, j.ExitCode = State(ev.State), ev.ExitCode
 			j.StopReason, j.Outcome = ev.StopReason, ev.Outcome
+			j.InTokens, j.OutTokens = ev.InTokens, ev.OutTokens
 			j.tainted = ev.Tainted
 			if j.Outcome == "" { // an old log predates outcome
 				j.Outcome = core.OutcomeOf(ev.State, ev.ExitCode)
@@ -431,17 +437,45 @@ func (m *Manager) stopReason(j *job, reason string) string {
 
 func (m *Manager) snapshot(j *job) Task {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return j.Task
+	t, feed := j.Task, j.activity
+	m.mu.Unlock()
+	return withLiveActivity(t, feed)
+}
+
+func withLiveActivity(t Task, feed *ActivityFeed) Task {
+	if feed == nil {
+		return t
+	}
+	snap := feed.Snapshot()
+	if t.State == StateRunning || t.State == StateWaiting {
+		t.Phase = snap.Phase
+	}
+	if snap.InTokens > t.InTokens {
+		t.InTokens = snap.InTokens
+	}
+	if snap.OutTokens > t.OutTokens {
+		t.OutTokens = snap.OutTokens
+	}
+	return t
 }
 
 // List returns every task, by id.
 func (m *Manager) List() []Task {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	out := make([]Task, 0, len(m.jobs))
+	jobs := make([]struct {
+		t    Task
+		feed *ActivityFeed
+	}, 0, len(m.jobs))
 	for _, j := range m.jobs {
-		out = append(out, j.Task)
+		jobs = append(jobs, struct {
+			t    Task
+			feed *ActivityFeed
+		}{j.Task, j.activity})
+	}
+	m.mu.Unlock()
+	out := make([]Task, len(jobs))
+	for i, item := range jobs {
+		out[i] = withLiveActivity(item.t, item.feed)
 	}
 	sort.Slice(out, func(a, b int) bool { return out[a].ID < out[b].ID })
 	return out
@@ -450,12 +484,53 @@ func (m *Manager) List() []Task {
 // Get returns the task with id.
 func (m *Manager) Get(id int) (Task, bool) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	j, ok := m.jobs[id]
 	if !ok {
+		m.mu.Unlock()
 		return Task{}, false
 	}
-	return j.Task, true
+	t, feed := j.Task, j.activity
+	m.mu.Unlock()
+	return withLiveActivity(t, feed), true
+}
+
+// Activity returns the live/recent activity feed snapshot for subagent id.
+func (m *Manager) Activity(id int) (ActivitySnapshot, bool) {
+	m.mu.Lock()
+	j, ok := m.jobs[id]
+	var feed *ActivityFeed
+	if ok {
+		feed = j.activity
+	}
+	m.mu.Unlock()
+	if !ok || feed == nil {
+		return ActivitySnapshot{}, false
+	}
+	return feed.Snapshot(), true
+}
+
+// ActiveForeground returns live foreground subagents ordered by id.
+func (m *Manager) ActiveForeground() []Task {
+	m.mu.Lock()
+	var live []struct {
+		t    Task
+		feed *ActivityFeed
+	}
+	for _, j := range m.jobs {
+		if j.live() && !j.Background && isSubagentKind(j.Kind) {
+			live = append(live, struct {
+				t    Task
+				feed *ActivityFeed
+			}{j.Task, j.activity})
+		}
+	}
+	m.mu.Unlock()
+	out := make([]Task, len(live))
+	for i, item := range live {
+		out[i] = withLiveActivity(item.t, item.feed)
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].ID < out[b].ID })
+	return out
 }
 
 // live reports whether the job has not ended (running, or a researcher
@@ -474,9 +549,16 @@ func (m *Manager) Output(id int, offset, limit int) (string, error) {
 	}
 	f, err := os.Open(t.LogPath)
 	if errors.Is(err, os.ErrNotExist) && isSubagentKind(t.Kind) {
-		// A live subagent writes its report only at the end; a finished
-		// pre-resume task whose report file is gone says so instead.
+		// A live subagent writes its report only at the end; show its live
+		// activity feed while running, or note a missing pre-resume file.
 		if t.State == StateRunning || t.State == StateWaiting {
+			if snap, ok := m.Activity(id); ok && len(snap.Entries) > 0 {
+				text := strings.Join(FormatActivity(t.Started, snap), "\n")
+				if len(text) > limit {
+					text = lastBytes(text, limit)
+				}
+				return text, nil
+			}
 			return fmt.Sprintf("task #%d is still running", id), nil
 		}
 		return fmt.Sprintf("task #%d finished but its report file is gone", id), nil

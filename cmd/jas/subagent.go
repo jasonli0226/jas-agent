@@ -155,17 +155,21 @@ func (b *chatBackend) subagentFactory(
 			}
 		}
 
-		log, err := core.OpenEventLog(spec.EventsPath, nil, red.Redact)
+		rawLog, err := core.OpenEventLog(spec.EventsPath, nil, red.Redact)
 		if err != nil {
 			_ = removeSandboxTemp(sandboxTemp)
 			return tasks.Subagent{}, err
+		}
+		var log core.EventLog = rawLog
+		if spec.Activity != nil {
+			log = spec.Activity.WrapEventLog(rawLog)
 		}
 
 		childGuard := snap.guard
 		if childGuard == nil && res.webTools && res.guardCfg.GuardModel != "" {
 			childGuard, err = buildGuard(snap.home, res.guardCfg, res.merged, snap.auth, red)
 			if err != nil {
-				return tasks.Subagent{}, errors.Join(fmt.Errorf("profile %q: %w", res.name, err), log.Close(), removeSandboxTemp(sandboxTemp))
+				return tasks.Subagent{}, errors.Join(fmt.Errorf("profile %q: %w", res.name, err), rawLog.Close(), removeSandboxTemp(sandboxTemp))
 			}
 		}
 
@@ -228,14 +232,14 @@ func (b *chatBackend) subagentFactory(
 			TaintSticky: true,
 		})
 		if err != nil {
-			return tasks.Subagent{}, errors.Join(err, log.Close(), removeSandboxTemp(sandboxTemp))
+			return tasks.Subagent{}, errors.Join(err, rawLog.Close(), removeSandboxTemp(sandboxTemp))
 		}
 		return tasks.Subagent{
 			Session: s,
 			Profile: reportedProfile,
 			Model:   res.model,
 			Close: func(status string, code int) error {
-				return errors.Join(s.Close(status, code), log.Close(), removeSandboxTemp(sandboxTemp))
+				return errors.Join(s.Close(status, code), rawLog.Close(), removeSandboxTemp(sandboxTemp))
 			},
 		}, nil
 	}

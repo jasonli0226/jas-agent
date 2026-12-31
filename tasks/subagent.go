@@ -55,11 +55,12 @@ type SubagentPolicy struct {
 // SubagentSpec is what the factory receives to build one subagent session.
 type SubagentSpec struct {
 	ID         int
-	Mode       string     // ModeReadOnly | ModeEdit
+	Mode       string        // ModeReadOnly | ModeEdit
 	Background bool
-	Profile    string     // "" = active profile
-	EventsPath string     // <Dir>/<n>.events.jsonl
-	Waiting    func(bool) // gate reports an approval prompt opening/closing
+	Profile    string        // "" = active profile
+	EventsPath string        // <Dir>/<n>.events.jsonl
+	Activity   *ActivityFeed // bounded live activity ring buffer (wrap child EventLog with Activity.WrapEventLog)
+	Waiting    func(bool)    // gate reports an approval prompt opening/closing
 }
 
 // Subagent is a started subagent session and how to close it.
@@ -202,12 +203,17 @@ func (m *Manager) openSubagent(j *job, profile string) (Subagent, error) {
 	if err := os.MkdirAll(m.dir, 0o700); err != nil {
 		return Subagent{}, fmt.Errorf("task log: %w", err)
 	}
+	feed := NewActivityFeed(j.Started, m.now, m.redact)
+	m.mu.Lock()
+	j.activity = feed
+	m.mu.Unlock()
 	sub, err := m.subagent(SubagentSpec{
 		ID:         j.ID,
 		Mode:       j.Mode,
 		Background: j.Background,
 		Profile:    profile,
 		EventsPath: j.EventsPath,
+		Activity:   feed,
 		Waiting:    func(w bool) { m.setWaiting(j, w) },
 	})
 	if err != nil {
@@ -220,12 +226,18 @@ func (m *Manager) openSubagent(j *job, profile string) (Subagent, error) {
 // ended it does nothing.
 func (m *Manager) setWaiting(j *job, waiting bool) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	var feed *ActivityFeed
 	switch {
 	case waiting && j.State == StateRunning:
 		j.State = StateWaiting
+		feed = j.activity
 	case !waiting && j.State == StateWaiting:
 		j.State = StateRunning
+		feed = j.activity
+	}
+	m.mu.Unlock()
+	if feed != nil {
+		feed.SetWaiting(waiting)
 	}
 }
 
@@ -290,6 +302,7 @@ func (m *Manager) executeSubagent(ctx context.Context, j *job, sub Subagent) (Ta
 	m.mu.Lock()
 	j.State, j.Ended = t.State, t.Ended
 	j.StopReason, j.Outcome = t.StopReason, t.Outcome
+	j.InTokens, j.OutTokens = res.Usage.PromptTokens, res.Usage.CompletionTokens
 	m.mu.Unlock()
 	fin := core.TaskFinished{
 		ID: t.ID, Kind: t.Kind, State: string(t.State), Reason: reason,
