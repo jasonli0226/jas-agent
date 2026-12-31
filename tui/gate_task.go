@@ -21,36 +21,66 @@ type parkedTickMsg struct{}
 // ended (ctx done).
 type approvalGoneMsg struct{ reply chan<- string }
 
-// taskGate is a researcher's gate: Gate's level and always grants, but its
-// prompts are parked with the chat instead of taking Gate.ask, so a waiting
-// researcher never blocks a main-turn approval.
+// taskGate is a subagent's gate: shares Gate's always grants and enforces
+// effective level max(g.Level(), minLevel). Background subagents park prompts
+// until the chat is idle (parked == true); foreground subagents acquire g.ask
+// and open immediately inline during the active turn (parked == false).
 type taskGate struct {
-	g       *Gate
-	id      int
-	waiting func(bool)
+	g        *Gate
+	id       int
+	minLevel core.Level
+	parked   bool
+	waiting  func(bool)
 }
 
 var _ core.Gate = (*taskGate)(nil)
 
-// ForTask is the gate for researcher id: same level and always grants as g,
-// but a prompt is parked with the chat instead of taking g.ask. waiting
-// (nil: none) is told when a prompt starts and stops waiting for an answer.
+// ForTask is the parked gate for background subagent id at g's level.
 func (g *Gate) ForTask(id int, waiting func(bool)) core.Gate {
+	return g.ForSubagent(id, core.Never, true, waiting)
+}
+
+// ForSubagent returns a gate for subagent id with monotonic approval floor
+// minLevel. When parked is true (background subagent), prompts wait until the
+// chat is idle; when false (foreground subagent), prompts acquire g.ask and
+// open immediately inline.
+func (g *Gate) ForSubagent(id int, minLevel core.Level, parked bool, waiting func(bool)) core.Gate {
 	if waiting == nil {
 		waiting = func(bool) {}
 	}
-	return &taskGate{g: g, id: id, waiting: waiting}
+	return &taskGate{g: g, id: id, minLevel: minLevel, parked: parked, waiting: waiting}
 }
 
-// Allow implements core.Gate. The chat opens the prompt once no main turn
-// runs and no other prompt is open; on ctx done the prompt is withdrawn.
+func (t *taskGate) effectiveLevel() core.Level {
+	return max(t.g.Level(), t.minLevel)
+}
+
+func (t *taskGate) who() string {
+	return fmt.Sprintf("[subagent#%d] ", t.id)
+}
+
+// Allow implements core.Gate. Background prompts wait until the chat is idle;
+// foreground prompts acquire g.ask and open immediately. On ctx done the
+// prompt is withdrawn.
 func (t *taskGate) Allow(ctx context.Context, tl core.Tool, args json.RawMessage, preview func() *core.Diff) (core.Decision, error) {
-	if t.g.covered(tl, args) {
+	if t.g.coveredAt(t.effectiveLevel(), tl, args) {
 		return core.AutoGranted, nil
 	}
+	if !t.parked {
+		select {
+		case t.g.ask <- struct{}{}:
+		case <-ctx.Done():
+			return core.Denied, ctx.Err()
+		}
+		defer func() { <-t.g.ask }()
+		if t.g.coveredAt(t.effectiveLevel(), tl, args) {
+			return core.AutoGranted, nil
+		}
+	}
 	msg, reply := t.g.approval(tl, args, preview)
-	msg.prompt = fmt.Sprintf("[research#%d] %s", t.id, msg.prompt)
+	msg.prompt = t.who() + msg.prompt
 	msg.task = t.id
+	msg.foreground = !t.parked
 	t.waiting(true)
 	defer t.waiting(false)
 	t.g.send(msg)

@@ -117,11 +117,11 @@ func TestTaskStop_RunningThenFinished(t *testing.T) {
 
 func TestTools_Kinds(t *testing.T) {
 	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Block: true}}}}
-	m, _ := researchManager(t, f)
+	m, _ := subagentManager(t, f)
 	want := []struct {
 		name string
 		kind core.Kind
-	}{{"task_shell", core.Mutating}, {"task_research", core.ReadOnly}, {"task_status", core.ReadOnly}, {"task_output", core.ReadOnly}, {"task_stop", core.Mutating}}
+	}{{"task_shell", core.Mutating}, {"subagent", core.ReadOnly}, {"task_status", core.ReadOnly}, {"task_output", core.ReadOnly}, {"task_stop", core.Mutating}}
 	got := Tools(m)
 	assert.Eq(t, len(got), len(want))
 	for i, w := range want {
@@ -133,41 +133,51 @@ func TestTools_Kinds(t *testing.T) {
 	}
 }
 
-func TestTools_NoResearchWithoutFactory(t *testing.T) {
+func TestTools_NoSubagentWithoutFactory(t *testing.T) {
 	m, _ := newManager(t)
 	for _, tl := range Tools(m) {
-		if tl.Name() == "task_research" {
-			t.Fatal("task_research offered without a factory")
+		if tl.Name() == core.SubagentTool {
+			t.Fatal("subagent offered without a factory")
 		}
 	}
 	assert.Eq(t, len(Tools(m)), 4)
 }
 
-func TestTaskResearch_EmptyPromptError(t *testing.T) {
+func TestSubagentTool_EmptyPromptAndInvalidModeError(t *testing.T) {
 	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Block: true}}}}
-	m, _ := researchManager(t, f)
-	assert.Eq(t, callTool(t, m, "task_research", `{"prompt":"  "}`).IsError, true)
-	assert.Eq(t, callTool(t, m, "task_research", `{}`).IsError, true)
+	m, _ := subagentManager(t, f)
+	assert.Eq(t, callTool(t, m, "subagent", `{"prompt":"  "}`).IsError, true)
+	assert.Eq(t, callTool(t, m, "subagent", `{}`).IsError, true)
+	assert.Eq(t, callTool(t, m, "subagent", `{"prompt":"x","mode":"bogus"}`).IsError, true)
+	assert.Eq(t, callTool(t, m, "subagent", `{"prompt":"x","mode":"edit","background":true}`).IsError, true)
 	assert.Eq(t, len(m.List()), 0)
 }
 
-func TestTaskResearch_Starts(t *testing.T) {
-	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "REPORT"}}}}
-	m, _ := researchManager(t, f)
-	r := callTool(t, m, "task_research", `{"prompt":"how does X work"}`)
+func TestSubagentTool_BackgroundAndForeground(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "BG REPORT"}, {Text: "FG REPORT"}}}}
+	m, _ := subagentManager(t, f)
+	r := callTool(t, m, "subagent", `{"prompt":"how does X work","background":true}`)
 	assert.Eq(t, r.IsError, false)
-	assert.Eq(t, r.Output, "started research task #1; its report arrives on its own")
+	assert.Eq(t, r.Output, "started background subagent #1; its report arrives on its own")
 	task, ok := m.Get(1)
 	assert.Eq(t, ok, true)
 	assert.Eq(t, task.By, "agent")
+	assert.Eq(t, task.Background, true)
 	waitIdle(t, m, 5*time.Second)
+
+	r = callTool(t, m, "subagent", `{"prompt":"inspect Y"}`)
+	assert.Eq(t, r.IsError, false)
+	assert.Contains(t, r.Output, "FG REPORT")
+	task2, ok := m.Get(2)
+	assert.Eq(t, ok, true)
+	assert.Eq(t, task2.Background, false)
 }
 
-func TestTaskOutput_TaintedResearcherCallsHook(t *testing.T) {
-	m, _ := researchManager(t, taintedFactory("REPORT: body", true))
+func TestTaskOutput_TaintedSubagentCallsHook(t *testing.T) {
+	m, _ := subagentManager(t, taintedFactory("REPORT: body", true))
 	hook := &hookLog{}
 	m.Taint = hook.taint
-	_, err := m.StartResearch("look", "agent")
+	_, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	m.WaitFinished(1)
@@ -181,11 +191,11 @@ func TestTaskOutput_TaintedResearcherCallsHook(t *testing.T) {
 	assert.Eq(t, fmt.Sprint(hook.carriedAll()), "[false]")
 }
 
-func TestTaskOutput_CleanResearcherNoHook(t *testing.T) {
-	m, _ := researchManager(t, taintedFactory("REPORT: body", false))
+func TestTaskOutput_CleanSubagentNoHook(t *testing.T) {
+	m, _ := subagentManager(t, taintedFactory("REPORT: body", false))
 	hook := &hookLog{}
 	m.Taint = hook.taint
-	_, err := m.StartResearch("look", "agent")
+	_, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	m.WaitFinished(1)

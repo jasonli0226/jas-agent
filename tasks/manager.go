@@ -1,8 +1,8 @@
-// Package tasks runs a chat session's background jobs: shell commands that
-// keep running while the conversation goes on. A Manager starts them, keeps
-// each job's output in a bounded log file, logs task_started, task_finished
-// and task_delivered events, and holds finished results until Deliver hands
-// each to the agent exactly once.
+// Package tasks manages a session's background tasks (shell commands and
+// read-only background subagents) and foreground subagents. A Manager allocates
+// monotonic task IDs, keeps each task's output or report in a bounded file,
+// logs task_started, task_finished and task_delivered events, and holds
+// finished background results until Deliver hands each to the agent once.
 package tasks
 
 import (
@@ -43,19 +43,17 @@ type State string
 
 const (
 	StateRunning  State = "running"
-	StateWaiting  State = "waiting" // a researcher's approval is parked
+	StateWaiting  State = "waiting" // a subagent's approval prompt is open or parked
 	StateDone     State = "done"
 	StateFailed   State = "failed"
 	StateStopped  State = "stopped"
 	StateTimedOut State = "timed_out"
 )
 
-const kindShell = "shell"
-
-// Task is a snapshot of one background task.
+// Task is a snapshot of one background task or foreground subagent.
 type Task struct {
 	ID         int
-	Kind       string // "shell" | "research"
+	Kind       string // core.TaskKindShell | core.TaskKindResearch | core.TaskKindSubagent
 	Label      string // the command or the prompt's first line, redacted
 	By         string // "agent" | "owner"
 	State      State
@@ -65,6 +63,11 @@ type Task struct {
 	StopReason string // why it ended with no exit code (see finishState)
 	Outcome    string // done | failed | unconfirmed
 	LogPath    string
+	Mode       string // ModeReadOnly | ModeEdit (subagent only)
+	Profile    string // resolved profile name when non-default/explicit (subagent only)
+	Model      string // resolved model (subagent only)
+	Background bool   // true for background tasks, false for foreground subagents
+	EventsPath string // <Dir>/<n>.events.jsonl (subagent/research only)
 }
 
 // Config wires a Manager to its session.
@@ -83,32 +86,36 @@ type Config struct {
 	// held, logged or delivered (the session's Redactor.Redact); nil keeps
 	// the text as is.
 	Redact func(string) string
-	// Research builds a researcher's session; nil: researchers unavailable.
-	Research func(ResearchSpec) (Researcher, error)
+	// Subagent builds a subagent session; nil disables subagents.
+	Subagent func(SubagentSpec) (Subagent, error)
+	// SubagentPolicy supplies optional preflight checks, profile asks, and
+	// profile listings for the subagent tool.
+	SubagentPolicy SubagentPolicy
 }
 
 // job is a task plus what stops and awaits it.
 type job struct {
 	Task
-	command string        // the command as run, or the research prompt; Label is its redacted form
-	sess    *core.Session // a researcher's session; nil for shell
+	command string        // the command as run, or the subagent prompt; Label is its redacted form
+	sess    *core.Session // a subagent's session; nil for shell
 	cancel  context.CancelFunc
 	done    chan struct{} // closed once the finish event is logged
-	tainted bool          // a researcher that read untrusted content, or a shell job that fetched
+	tainted bool          // a subagent that read untrusted content, or a shell job that fetched
 	ending  bool          // StopAll cancelled it: the session, not the user, stopped it
 }
 
-// Manager owns one chat session's background tasks. One mutex guards jobs
-// and held; it is never held across an event-log append or RunShell, since
-// the log may block until the chat's event loop reads, and the event loop
-// calls Stop.
+// Manager owns one session's background tasks and foreground subagents. One
+// mutex guards jobs and held; it is never held across an event-log append or
+// RunShell, since the log may block until the chat's event loop reads, and the
+// event loop calls Stop.
 type Manager struct {
-	dir      string
-	policy   core.ExecPolicy
-	log      core.EventLog
-	now      func() time.Time
-	redact   func(string) string
-	research func(ResearchSpec) (Researcher, error)
+	dir            string
+	policy         core.ExecPolicy
+	log            core.EventLog
+	now            func() time.Time
+	redact         func(string) string
+	subagent       func(SubagentSpec) (Subagent, error)
+	subagentPolicy SubagentPolicy
 
 	// Taint, when set, is told of a report from a researcher that read
 	// untrusted content, before the report reaches the main model. carried
@@ -153,15 +160,16 @@ func replayHeld(pending []core.PendingTask) []heldResult {
 // becomes the read-only tasks of a resumed session.
 func New(c Config) *Manager {
 	m := &Manager{
-		dir:      c.Dir,
-		policy:   c.Policy,
-		log:      c.Log,
-		now:      c.Now,
-		redact:   c.Redact,
-		research: c.Research,
-		nextID:   max(c.NextID, 1),
-		jobs:     map[int]*job{},
-		held:     replayHeld(c.Pending),
+		dir:            c.Dir,
+		policy:         c.Policy,
+		log:            c.Log,
+		now:            c.Now,
+		redact:         c.Redact,
+		subagent:       c.Subagent,
+		subagentPolicy: c.SubagentPolicy,
+		nextID:         max(c.NextID, 1),
+		jobs:           map[int]*job{},
+		held:           replayHeld(c.Pending),
 	}
 	m.replayKnown(c.Known)
 	for i, h := range m.held {
@@ -194,9 +202,12 @@ func (m *Manager) replayKnown(evs []core.TaskEvent) {
 		}
 		switch ev.Type {
 		case core.EvTaskStarted:
+			bg := ev.Background == nil || *ev.Background
 			j.Task = Task{
 				ID: ev.ID, Kind: kindOf(ev), Label: ev.Label, By: ev.By,
 				State: StateRunning, LogPath: ev.Log,
+				Mode: ev.Mode, Profile: ev.Profile, Model: ev.Model,
+				Background: bg, EventsPath: ev.Events,
 			}
 		case core.EvTaskFinished:
 			j.State, j.ExitCode = State(ev.State), ev.ExitCode
@@ -223,14 +234,14 @@ func kindOf(ev core.TaskEvent) string {
 	if ev.Kind != "" {
 		return ev.Kind
 	}
-	return kindShell
+	return core.TaskKindShell
 }
 
 // StartShell starts command in the platform shell in the policy root and
 // returns at once. timeout 0 means none. It refuses with ErrLimit while
-// MaxRunning tasks run.
+// MaxRunning background tasks run.
 func (m *Manager) StartShell(command string, timeout time.Duration, by string) (Task, error) {
-	j, ctx, err := m.reserve(kindShell, command, m.redact(command), by, timeout)
+	j, ctx, err := m.reserveBackground(core.TaskKindShell, command, m.redact(command), by, timeout)
 	if err != nil {
 		return Task{}, err
 	}
@@ -257,18 +268,18 @@ func (m *Manager) StartShell(command string, timeout time.Duration, by string) (
 	return m.snapshot(j), nil
 }
 
-// reserve takes the next id and a running slot, under the mutex so the
-// limit holds against concurrent starts.
-func (m *Manager) reserve(kind, command, label, by string, timeout time.Duration) (*job, context.Context, error) {
+// reserveBackground takes the next id and a background running slot, under the
+// mutex so MaxRunning holds against concurrent background starts.
+func (m *Manager) reserveBackground(kind, command, label, by string, timeout time.Duration) (*job, context.Context, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.running() >= MaxRunning {
+	if m.runningBackground() >= MaxRunning {
 		return nil, nil, ErrLimit
 	}
 	id := m.nextID
 	m.nextID++
 	ext := ".log"
-	if kind == kindResearch {
+	if isSubagentKind(kind) {
 		ext = ".md"
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -282,6 +293,7 @@ func (m *Manager) reserve(kind, command, label, by string, timeout time.Duration
 		Task: Task{
 			ID: id, Kind: kind, Label: label, By: by, State: StateRunning,
 			Started: m.now(), LogPath: filepath.Join(m.dir, strconv.Itoa(id)+ext),
+			Background: true,
 		},
 		command: command,
 		cancel:  cancel,
@@ -289,6 +301,30 @@ func (m *Manager) reserve(kind, command, label, by string, timeout time.Duration
 	}
 	m.jobs[id] = j
 	return j, ctx, nil
+}
+
+// reserveForeground allocates the next id for a foreground subagent without
+// counting against MaxRunning. Its ctx derives from parentCtx so cancellation
+// propagates from the parent tool call and from Stop/StopAll.
+func (m *Manager) reserveForeground(parentCtx context.Context, kind, prompt, label, by, mode, profile string) (*job, context.Context) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id := m.nextID
+	m.nextID++
+	ctx, cancel := context.WithCancel(parentCtx)
+	j := &job{
+		Task: Task{
+			ID: id, Kind: kind, Label: label, By: by, State: StateRunning,
+			Started: m.now(), LogPath: filepath.Join(m.dir, strconv.Itoa(id)+".md"),
+			Mode: mode, Profile: profile, Background: false,
+			EventsPath: filepath.Join(m.dir, strconv.Itoa(id)+".events.jsonl"),
+		},
+		command: prompt,
+		cancel:  cancel,
+		done:    make(chan struct{}),
+	}
+	m.jobs[id] = j
+	return j, ctx
 }
 
 // unreserve forgets a job that never started.
@@ -437,11 +473,11 @@ func (m *Manager) Output(id int, offset, limit int) (string, error) {
 		limit = m.policy.OutputLimit()
 	}
 	f, err := os.Open(t.LogPath)
-	if errors.Is(err, os.ErrNotExist) && t.Kind == kindResearch {
-		// A live researcher writes its report only at the end; a finished
+	if errors.Is(err, os.ErrNotExist) && isSubagentKind(t.Kind) {
+		// A live subagent writes its report only at the end; a finished
 		// pre-resume task whose report file is gone says so instead.
 		if t.State == StateRunning || t.State == StateWaiting {
-			return fmt.Sprintf("task #%d is still researching", id), nil
+			return fmt.Sprintf("task #%d is still running", id), nil
 		}
 		return fmt.Sprintf("task #%d finished but its report file is gone", id), nil
 	}
@@ -540,6 +576,16 @@ func (m *Manager) running() int {
 	n := 0
 	for _, j := range m.jobs {
 		if j.live() {
+			n++
+		}
+	}
+	return n
+}
+
+func (m *Manager) runningBackground() int {
+	n := 0
+	for _, j := range m.jobs {
+		if j.live() && j.Background {
 			n++
 		}
 	}

@@ -16,13 +16,14 @@ type (
 	// approvalMsg opens the approval prompt; the chat sends the user's answer
 	// on reply, which is buffered so the send never blocks.
 	approvalMsg struct {
-		prompt string
-		header string     // "<tool> <path>" above the diff
-		diff   *core.Diff // nil: nothing to show
-		reply  chan<- string
-		task   int                   // 0: the main session; else the researcher's task id
-		always bool                  // the prompt offers always: the answer can keep a grant
-		review *core.UntrustedResult // non-nil: a review of a tool result, not a call approval
+		prompt     string
+		header     string     // "<tool> <path>" above the diff
+		diff       *core.Diff // nil: nothing to show
+		reply      chan<- string
+		task       int                   // 0: the main session; else the subagent's task id
+		foreground bool                  // true for a foreground subagent: immediate, not parked
+		always     bool                  // the prompt offers always: the answer can keep a grant
+		review     *core.UntrustedResult // non-nil: a review of a tool result, not a call approval
 	}
 	// noticeMsg is a dim line for scrollback.
 	noticeMsg struct{ s string }
@@ -104,7 +105,11 @@ func (g *Gate) Grants() *core.Grants {
 // a session grant covers it. A must-ask call is covered only by a grant for
 // its skill folder (core.MustAskSkill); other must-ask calls always ask.
 func (g *Gate) covered(t core.Tool, args json.RawMessage) bool {
-	if !core.Gated(g.Level(), t) {
+	return g.coveredAt(g.Level(), t, args)
+}
+
+func (g *Gate) coveredAt(level core.Level, t core.Tool, args json.RawMessage) bool {
+	if !core.Gated(level, t) {
 		return true
 	}
 	if p, ok := core.ProfileAskOf(t); ok {

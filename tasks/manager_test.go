@@ -180,7 +180,7 @@ func TestManager_NoPipefailHintWithoutPipe(t *testing.T) {
 // `||` masks no status, so it alone does not hint; a real pipe beside it does.
 func TestPipefailHintFor_OrIsNotAPipe(t *testing.T) {
 	zero := 0
-	done := Task{Kind: kindShell, ExitCode: &zero}
+	done := Task{Kind: core.TaskKindShell, ExitCode: &zero}
 	assert.Eq(t, pipefailHintFor(done, "make test || echo failed"), "")
 	assert.Eq(t, pipefailHintFor(done, "go test ./... | tee log || true"), pipefailHint)
 }
@@ -197,8 +197,8 @@ func TestManager_NoPipefailHintOnFailure(t *testing.T) {
 
 func TestManager_NoPipefailHintForResearch(t *testing.T) {
 	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "findings | with pipe"}}}}
-	m, log := researchManager(t, f)
-	_, err := m.StartResearch("a | b", "owner")
+	m, log := subagentManager(t, f)
+	_, err := m.StartBackground(SubagentRequest{Prompt: "a | b", Background: true, By: "owner"})
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	for _, e := range log.all() { // a researcher's label may contain a pipe
@@ -268,8 +268,8 @@ func TestManager_FinishShape(t *testing.T) {
 // A researcher's task_finished carries the same shape as a shell's (#314).
 func TestManager_ResearchFinishShape(t *testing.T) {
 	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "findings"}}}}
-	m, log := researchManager(t, f)
-	task, err := m.StartResearch("look", "agent")
+	m, log := subagentManager(t, f)
+	task, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	byID := map[int]core.TaskFinished{}
@@ -290,8 +290,8 @@ func TestManager_ResearchFinishShape(t *testing.T) {
 // A stopped researcher's event says why, like a stopped shell's.
 func TestManager_ResearchStoppedShape(t *testing.T) {
 	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "waiting"}}}}
-	m, log := researchManager(t, f)
-	task, err := m.StartResearch("look", "agent")
+	m, log := subagentManager(t, f)
+	task, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	assert.NoErr(t, m.Stop(task.ID))
 	waitIdle(t, m, 5*time.Second)
@@ -311,8 +311,8 @@ func TestManager_ResearchStoppedShape(t *testing.T) {
 // A researcher killed by the session's end says so, not stopped-by-user.
 func TestManager_ResearchStopAllIsSessionEnded(t *testing.T) {
 	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Text: "waiting"}}}}
-	m, log := researchManager(t, f)
-	task, err := m.StartResearch("look", "agent")
+	m, log := subagentManager(t, f)
+	task, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	m.StopAll()
 	fins := log.of(core.EvTaskFinished)

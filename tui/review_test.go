@@ -191,7 +191,7 @@ func TestTaskGateReview_Parks(t *testing.T) {
 	}()
 	a := nextApproval(t, msgs)
 	assert.Eq(t, a.task, 3)
-	assert.Contains(t, a.prompt, "[research#3] review web_fetch:")
+	assert.Contains(t, a.prompt, "[subagent#3] review web_fetch:")
 	a.reply <- "y"
 	assert.Eq(t, (<-ch).d, core.Granted)
 	eqBools(t, w.got(), []bool{true, false})

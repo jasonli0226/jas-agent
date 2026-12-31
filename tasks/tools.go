@@ -14,14 +14,24 @@ import (
 
 const agentBy = core.TaskByAgent
 
-// Tools returns the agent-facing background task tools backed by m;
-// task_research only when m can start researchers.
+// Tools returns the agent-facing background task and subagent tools backed by
+// m; subagent is included only when m has a subagent factory.
 func Tools(m *Manager) []core.Tool {
 	out := []core.Tool{taskShell{m}}
-	if m.research != nil {
-		out = append(out, taskResearch{m})
+	if m.subagent != nil {
+		out = append(out, subagentTool{m})
 	}
 	return append(out, taskStatus{m}, taskOutput{m}, taskStop{m})
+}
+
+// SubagentTool returns the standalone subagent tool backed by m (nil when m
+// has no subagent factory), for runs that enable subagents without background
+// shell tasks.
+func SubagentTool(m *Manager) core.Tool {
+	if m == nil || m.subagent == nil {
+		return nil
+	}
+	return subagentTool{m}
 }
 
 func errRes(format string, a ...any) (core.Result, error) {
@@ -81,39 +91,148 @@ func (t taskShell) Call(_ context.Context, p core.ExecPolicy, args json.RawMessa
 	return core.Result{Output: fmt.Sprintf("started task #%d (shell): %s. Its result is sent to you when it ends; do not poll. task_output %d shows output so far.", task.ID, a.Command, task.ID)}, nil
 }
 
-type taskResearch struct{ m *Manager }
-
-func (taskResearch) Name() string { return core.TaskResearchTool }
-func (taskResearch) Description() string {
-	return "Start a background researcher on a self-contained question that would take many reads to answer. The researcher is read-only: it cannot edit files. Its report is sent to you automatically when it ends: do not poll task_status."
+type subagentArgs struct {
+	Prompt     string `json:"prompt"`
+	Mode       string `json:"mode"`
+	Background bool   `json:"background"`
+	Profile    string `json:"profile"`
 }
 
-// The researcher's own shell calls are gated, so starting one is read-only.
-func (taskResearch) Kind() core.Kind { return core.ReadOnly }
-func (taskResearch) Schema() json.RawMessage {
+type subagentTool struct{ m *Manager }
+
+var (
+	_ core.Tool         = subagentTool{}
+	_ core.SerialTool   = subagentTool{}
+	_ core.Refuser      = subagentTool{}
+	_ core.ProfileAsker = subagentTool{}
+)
+
+func (subagentTool) Name() string { return core.SubagentTool }
+
+func (t subagentTool) Description() string {
+	var b strings.Builder
+	b.WriteString("Delegate a self-contained task to a subagent with its own clean context window. ")
+	b.WriteString("Use mode read_only (default) for research, audits or parallel lookups (runs in parallel within one batch, or asynchronously when background is true in chat). ")
+	b.WriteString("Use mode edit for bounded file edits and test loops (foreground only; serialized so edits never race). ")
+	b.WriteString("Subagents cannot spawn nested subagents or write memory.")
+	if t.m.subagentPolicy.Profiles != nil {
+		if profs := t.m.subagentPolicy.Profiles(); len(profs) > 0 {
+			b.WriteString("\nAvailable profiles:")
+			for _, p := range profs {
+				b.WriteString("\n- " + core.Sanitize(p.Name))
+				if p.ReadOnly {
+					b.WriteString(" (read-only)")
+				}
+				if desc := core.Sanitize(p.Description); desc != "" {
+					b.WriteString(": " + desc)
+				}
+			}
+		}
+	}
+	return b.String()
+}
+
+// Inner mutating calls are gated by the subagent's own executor, and
+// cross-profile delegation uses ProfileAsker at spawn time.
+func (subagentTool) Kind() core.Kind { return core.ReadOnly }
+
+func (subagentTool) Serial(args json.RawMessage) bool {
+	var a subagentArgs
+	return json.Unmarshal(args, &a) == nil && a.Mode == ModeEdit
+}
+
+func (subagentTool) Schema() json.RawMessage {
 	return json.RawMessage(`{"type":"object","properties":{` +
-		`"prompt":{"type":"string","description":"The question to research, with the context the researcher needs."}},` +
+		`"prompt":{"type":"string","description":"Self-contained instructions and context for the subagent."},` +
+		`"mode":{"type":"string","enum":["read_only","edit"],"description":"read_only (default): read, ls, grep, shell (subject to approval level), optional web tools. edit: adds write and edit; foreground only. Refused if the target profile is marked read_only."},` +
+		`"background":{"type":"boolean","description":"Run asynchronously and deliver the report later (chat only; requires mode read_only). Default false."},` +
+		`"profile":{"type":"string","description":"Optional user profile name from ~/.jas/profiles/ to specialize instructions, skills or model."}},` +
 		`"required":["prompt"]}`)
 }
 
-func (t taskResearch) Call(_ context.Context, _ core.ExecPolicy, args json.RawMessage) (core.Result, error) {
-	var a struct {
-		Prompt string `json:"prompt"`
-	}
+func (t subagentTool) parseAndValidate(args json.RawMessage) (subagentArgs, string) {
+	var a subagentArgs
 	if err := json.Unmarshal(args, &a); err != nil {
-		return errRes("invalid arguments: %v", err)
+		return a, fmt.Sprintf("invalid arguments: %v", err)
 	}
 	if strings.TrimSpace(a.Prompt) == "" {
-		return errRes("prompt is required")
+		return a, "prompt is required"
 	}
-	task, err := t.m.StartResearch(a.Prompt, agentBy)
+	mode, err := normalizeMode(a.Mode)
 	if err != nil {
-		if errors.Is(err, ErrLimit) || errors.Is(err, ErrNoResearch) {
+		return a, err.Error()
+	}
+	a.Mode = mode
+	if a.Background && a.Mode != ModeReadOnly {
+		return a, "background subagents must be read_only"
+	}
+	if a.Background && t.m.subagentPolicy.NoBackground {
+		return a, "background subagents are only available in chat; omit background or set it to false"
+	}
+	if t.m.subagentPolicy.Check != nil {
+		if msg := t.m.subagentPolicy.Check(a.Mode, a.Background, a.Profile); msg != "" {
+			return a, msg
+		}
+	}
+	return a, ""
+}
+
+func (t subagentTool) Refuse(_ core.ExecPolicy, args json.RawMessage) string {
+	_, msg := t.parseAndValidate(args)
+	return msg
+}
+
+func (t subagentTool) ProfileAsk(_ core.ExecPolicy, args json.RawMessage) (core.ProfileAsk, bool) {
+	if t.m.subagentPolicy.ProfileAsk == nil {
+		return core.ProfileAsk{}, false
+	}
+	var a subagentArgs
+	if json.Unmarshal(args, &a) != nil {
+		return core.ProfileAsk{}, false
+	}
+	mode, err := normalizeMode(a.Mode)
+	if err != nil {
+		return core.ProfileAsk{}, false
+	}
+	return t.m.subagentPolicy.ProfileAsk(mode, a.Profile)
+}
+
+func (t subagentTool) Call(ctx context.Context, _ core.ExecPolicy, args json.RawMessage) (core.Result, error) {
+	a, msg := t.parseAndValidate(args)
+	if msg != "" {
+		return errRes("%s", msg)
+	}
+	req := SubagentRequest{
+		Prompt:     a.Prompt,
+		Mode:       a.Mode,
+		Background: a.Background,
+		Profile:    a.Profile,
+		By:         agentBy,
+	}
+	if a.Background {
+		task, err := t.m.StartBackground(req)
+		if err != nil {
+			if errors.Is(err, ErrLimit) || errors.Is(err, ErrNoSubagents) {
+				return errRes("%v", err)
+			}
+			return errRes("could not start subagent: %v", err)
+		}
+		return core.Result{Output: fmt.Sprintf("started background subagent #%d; its report arrives on its own", task.ID)}, nil
+	}
+	res, err := t.m.StartForeground(ctx, req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return core.Result{}, ctx.Err()
+		}
+		if errors.Is(err, ErrNoSubagents) {
 			return errRes("%v", err)
 		}
-		return errRes("could not start researcher: %v", err)
+		return errRes("could not start subagent: %v", err)
 	}
-	return core.Result{Output: fmt.Sprintf("started research task #%d; its report arrives on its own", task.ID)}, nil
+	if ctx.Err() != nil {
+		return core.Result{}, ctx.Err()
+	}
+	return core.Result{Output: res.Output, IsError: res.Task.State != StateDone}, nil
 }
 
 type taskStatus struct{ m *Manager }

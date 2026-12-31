@@ -17,15 +17,19 @@ var _ core.ActionReviewer = (*Gate)(nil)
 
 // actionByVerdict decides without a prompt when it can. A standing grant
 // covers only unsure: flagged and unavailable verdicts always ask. who
-// prefixes its notice, naming a researcher so it does not read as the
-// main session's.
+// prefixes its notice, naming a subagent so it does not read as the main
+// session's.
 func (g *Gate) actionByVerdict(who string, t core.Tool, args json.RawMessage, a core.UntrustedAction) (core.Decision, bool) {
+	return g.actionByVerdictAt(g.Level(), who, t, args, a)
+}
+
+func (g *Gate) actionByVerdictAt(level core.Level, who string, t core.Tool, args json.RawMessage, a core.UntrustedAction) (core.Decision, bool) {
 	v := a.Verdict
 	switch {
 	case v.Class == core.VerdictClean:
 		g.send(noticeMsg{who + g.cleanActionNotice(t, v)})
 		return core.AutoGranted, true
-	case g.Level() == core.Never:
+	case level == core.Never:
 		return core.Unavailable, true
 	case v.Class == core.VerdictUnsure && !core.MustAsk(t) && g.Grants().Covers(t.Name(), args):
 		return core.AutoGranted, true
@@ -100,16 +104,27 @@ func (g *Gate) actionPrompt(t core.Tool, a core.UntrustedAction) approvalMsg {
 
 var _ core.ActionReviewer = (*taskGate)(nil)
 
-// ReviewAction implements core.ActionReviewer for a researcher: the prompt is
-// parked with the chat like Allow's, never taking g.ask, and withdrawn on ctx
-// done.
+// ReviewAction implements core.ActionReviewer for a subagent: parked for
+// background subagents and live inline (on g.ask) for foreground subagents;
+// withdrawn on ctx done.
 func (t *taskGate) ReviewAction(ctx context.Context, tl core.Tool, args json.RawMessage, a core.UntrustedAction) (core.Decision, error) {
-	who := fmt.Sprintf("[research#%d] ", t.id)
-	if d, ok := t.g.actionByVerdict(who, tl, args, a); ok {
+	who := t.who()
+	if d, ok := t.g.actionByVerdictAt(t.effectiveLevel(), who, tl, args, a); ok {
 		return d, nil
 	}
 	if err := ctx.Err(); err != nil {
 		return core.Denied, err
+	}
+	if !t.parked {
+		select {
+		case t.g.ask <- struct{}{}:
+		case <-ctx.Done():
+			return core.Denied, ctx.Err()
+		}
+		defer func() { <-t.g.ask }()
+		if d, ok := t.g.actionByVerdictAt(t.effectiveLevel(), who, tl, args, a); ok {
+			return d, nil
+		}
 	}
 	t.waiting(true)
 	defer t.waiting(false)
@@ -118,6 +133,7 @@ func (t *taskGate) ReviewAction(ctx context.Context, tl core.Tool, args json.Raw
 	msg.reply = reply
 	msg.prompt = who + msg.prompt
 	msg.task = t.id
+	msg.foreground = !t.parked
 	t.g.send(msg)
 	select {
 	case <-ctx.Done():

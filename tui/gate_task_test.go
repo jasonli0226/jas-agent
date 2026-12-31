@@ -85,12 +85,38 @@ func TestTaskGate_PromptNamesTask(t *testing.T) {
 	g, msgs := newRecordingGate(core.ShellOnly)
 	res := taskAllowAsync(context.Background(), g.ForTask(2, nil), toolNamed(t, "shell"), shellArgs("git log -20"))
 	a := nextApproval(t, msgs)
-	if !strings.HasPrefix(a.prompt, "[research#2] approve shell: git log -20") {
+	if !strings.HasPrefix(a.prompt, "[subagent#2] approve shell: git log -20") {
 		t.Fatalf("prompt %q", a.prompt)
 	}
-	assert.Eq(t, a.prompt, "[research#2] approve shell: git log -20? [y/N/always]")
+	assert.Eq(t, a.prompt, "[subagent#2] approve shell: git log -20? [y/N/always]")
 	a.reply <- "n"
 	assert.Eq(t, (<-res).d, core.Denied)
+}
+
+func TestSubagentGate_ForegroundOpensImmediatelyAndClampsLevel(t *testing.T) {
+	g, msgs := newRecordingGate(core.ShellOnly)
+	write := toolNamed(t, "write")
+	args := []byte(`{"path":"a.txt","content":"hi"}`)
+	// Parent is at shell, but subagent profile clamps minLevel to mutating: write must prompt.
+	fg := g.ForSubagent(4, core.AllMutating, false, nil)
+	res := taskAllowAsync(context.Background(), fg, write, args)
+	a := nextApproval(t, msgs)
+	assert.Eq(t, a.task, 4)
+	assert.Eq(t, a.foreground, true)
+	assert.Contains(t, a.prompt, "[subagent#4] approve write: a.txt")
+	a.reply <- "y"
+	assert.Eq(t, (<-res).d, core.Granted)
+
+	// In the chat model, a foreground subagent approval opens immediately while a run is active.
+	c := newTestChat(t, newTestBackend(t))
+	c.fakeRun()
+	reply := make(chan string, 1)
+	c.update(approvalMsg{task: 4, foreground: true, prompt: "[subagent#4] approve write: a.txt? [y/N]", reply: reply})
+	if c.m.approval == nil || c.m.approval.task != 4 || !c.m.approval.foreground {
+		t.Fatalf("foreground subagent approval should open immediately during run, got %+v", c.m.approval)
+	}
+	c.submit("y")
+	assert.Eq(t, <-reply, "y")
 }
 
 func TestTaskGate_WaitingCallbacks(t *testing.T) {
@@ -259,22 +285,22 @@ func steerChat(t *testing.T) (*testChat, *core.Session) {
 	sessions := make(chan *core.Session, 1)
 	mgr := tasks.New(tasks.Config{
 		Dir: filepath.Join(dir, "tasks"), Policy: core.ExecPolicy{Root: b.root}, Log: log, NextID: 2,
-		Research: func(spec tasks.ResearchSpec) (tasks.Researcher, error) {
+		Subagent: func(spec tasks.SubagentSpec) (tasks.Subagent, error) {
 			rlog, err := core.OpenEventLog(spec.EventsPath, nil, nil)
 			if err != nil {
-				return tasks.Researcher{}, err
+				return tasks.Subagent{}, err
 			}
 			ex := &core.Executor{Reg: core.NewRegistry(tools.ReadOnly()...), Policy: core.ExecPolicy{Root: b.root}, Gate: core.AllowAll{}, Log: rlog}
 			s, err := core.NewSession(core.SessionConfig{
-				Provider: prov, Model: "m", System: "research", Exec: ex, Log: rlog,
+				Provider: prov, Model: "m", System: "subagent", Exec: ex, Log: rlog,
 				UI: core.NewQuietUI(), MaxTurns: 10, WrapUp: true,
 			})
 			if err != nil {
 				_ = rlog.Close()
-				return tasks.Researcher{}, err
+				return tasks.Subagent{}, err
 			}
 			sessions <- s
-			return tasks.Researcher{Session: s, Close: func(status string, code int) error {
+			return tasks.Subagent{Session: s, Close: func(status string, code int) error {
 				err := s.Close(status, code)
 				_ = rlog.Close()
 				return err
@@ -286,7 +312,7 @@ func steerChat(t *testing.T) (*testChat, *core.Session) {
 		_ = log.Close()
 	})
 	c.m.live.Tasks = mgr
-	tk, err := mgr.StartResearch("look around", "agent")
+	tk, err := mgr.StartBackground(tasks.SubagentRequest{Prompt: "look around", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	assert.Eq(t, tk.ID, 2)
 	return c, <-sessions
@@ -461,24 +487,24 @@ func TestApproval_ResearcherPromptAllowsTasksStop(t *testing.T) {
 	prov := &fake.Provider{Turns: []fake.Turn{{Calls: []fake.Call{{Name: "shell", Args: string(shellArgs("git log"))}}}}}
 	mgr := tasks.New(tasks.Config{
 		Dir: filepath.Join(dir, "tasks"), Policy: core.ExecPolicy{Root: b.root}, Log: log, NextID: 2,
-		Research: func(spec tasks.ResearchSpec) (tasks.Researcher, error) {
+		Subagent: func(spec tasks.SubagentSpec) (tasks.Subagent, error) {
 			rlog, err := core.OpenEventLog(spec.EventsPath, nil, nil)
 			if err != nil {
-				return tasks.Researcher{}, err
+				return tasks.Subagent{}, err
 			}
 			ex := &core.Executor{
 				Reg: core.NewRegistry(tools.Shell{}), Policy: core.ExecPolicy{Root: b.root},
 				Gate: gate.ForTask(spec.ID, spec.Waiting), Log: rlog,
 			}
 			s, err := core.NewSession(core.SessionConfig{
-				Provider: prov, Model: "m", System: "research", Exec: ex, Log: rlog,
+				Provider: prov, Model: "m", System: "subagent", Exec: ex, Log: rlog,
 				UI: core.NewQuietUI(), MaxTurns: 10,
 			})
 			if err != nil {
 				_ = rlog.Close()
-				return tasks.Researcher{}, err
+				return tasks.Subagent{}, err
 			}
-			return tasks.Researcher{Session: s, Close: func(status string, code int) error {
+			return tasks.Subagent{Session: s, Close: func(status string, code int) error {
 				err := s.Close(status, code)
 				_ = rlog.Close()
 				return err
@@ -490,7 +516,7 @@ func TestApproval_ResearcherPromptAllowsTasksStop(t *testing.T) {
 		_ = log.Close()
 	})
 	c.m.live.Tasks = mgr
-	_, err = mgr.StartResearch("look around", "agent")
+	_, err = mgr.StartBackground(tasks.SubagentRequest{Prompt: "look around", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	c.pumpUntil(func(msg tea.Msg) bool { _, ok := msg.(approvalMsg); return ok })
 	if c.m.approval == nil || c.m.approval.task != 2 {

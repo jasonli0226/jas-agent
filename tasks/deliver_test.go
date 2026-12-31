@@ -57,10 +57,10 @@ func (h *hookLog) got() []core.UntrustedHead {
 }
 
 func TestDeliver_TaintedReportCallsHook(t *testing.T) {
-	m, log := researchManager(t, taintedFactory("REPORT: leak", true))
+	m, log := subagentManager(t, taintedFactory("REPORT: leak", true))
 	hook := &hookLog{}
 	m.Taint = hook.taint
-	_, err := m.StartResearch("look", "agent")
+	_, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	m.WaitFinished(1)
@@ -79,10 +79,10 @@ func TestDeliver_TaintedReportCallsHook(t *testing.T) {
 }
 
 func TestDeliver_HeadCappedAt4096(t *testing.T) {
-	m, _ := researchManager(t, taintedFactory(strings.Repeat("x", 6000), true))
+	m, _ := subagentManager(t, taintedFactory(strings.Repeat("x", 6000), true))
 	hook := &hookLog{}
 	m.Taint = hook.taint
-	_, err := m.StartResearch("look", "agent")
+	_, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	m.WaitFinished(1)
@@ -92,10 +92,10 @@ func TestDeliver_HeadCappedAt4096(t *testing.T) {
 }
 
 func TestDeliver_CleanReportNoHook(t *testing.T) {
-	m, log := researchManager(t, taintedFactory("REPORT: fine", false))
+	m, log := subagentManager(t, taintedFactory("REPORT: fine", false))
 	hook := &hookLog{}
 	m.Taint = hook.taint
-	_, err := m.StartResearch("look", "agent")
+	_, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	m.WaitFinished(1)
@@ -108,8 +108,8 @@ func TestDeliver_CleanReportNoHook(t *testing.T) {
 }
 
 func TestDeliver_TaintedWithoutHookIsSafe(t *testing.T) {
-	m, _ := researchManager(t, taintedFactory("r", true))
-	_, err := m.StartResearch("look", "agent")
+	m, _ := subagentManager(t, taintedFactory("r", true))
+	_, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	m.WaitFinished(1)
@@ -126,7 +126,7 @@ func TestResearch_TaintVisibleBeforeReportFileExists(t *testing.T) {
 	var fileAtClose, taintAtClose = true, false
 	inner := f.build
 	m, _ = newManager(t, func(c *Config) {
-		c.Research = func(spec ResearchSpec) (Researcher, error) {
+		c.Subagent = func(spec SubagentSpec) (Subagent, error) {
 			r, err := inner(spec)
 			if err != nil {
 				return r, err
@@ -141,7 +141,7 @@ func TestResearch_TaintVisibleBeforeReportFileExists(t *testing.T) {
 			return r, nil
 		}
 	})
-	_, err := m.StartResearch("look", "agent")
+	_, err := m.StartBackground(SubagentRequest{Prompt: "look", Background: true, By: "agent"})
 	assert.NoErr(t, err)
 	waitIdle(t, m, 5*time.Second)
 	assert.Eq(t, fileAtClose, false)

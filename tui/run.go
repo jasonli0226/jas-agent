@@ -222,7 +222,7 @@ func (m *Model) onRunDone(msg runDoneMsg) tea.Cmd {
 	fix := m.fixTurn
 	m.fixTurn = false
 	m.queued = nil
-	if m.approval != nil && m.approval.task == 0 {
+	if m.approval != nil && !m.approval.isParked() {
 		m.approval = nil // the run's ctx is done, so its gate stopped waiting
 		m.restoreInput()
 	}

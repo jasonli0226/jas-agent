@@ -30,7 +30,11 @@ func canTrustHost(t core.Tool, r core.UntrustedResult) bool {
 
 // reviewCovered reports whether a result needs no review prompt.
 func (g *Gate) reviewCovered(t core.Tool, r core.UntrustedResult) bool {
-	if g.Level() == core.Never {
+	return g.reviewCoveredAt(g.Level(), t, r)
+}
+
+func (g *Gate) reviewCoveredAt(level core.Level, t core.Tool, r core.UntrustedResult) bool {
+	if level == core.Never {
 		return true
 	}
 	return canTrustHost(t, r) && g.Grants().CoversHost(r.Host)
@@ -41,9 +45,13 @@ func (g *Gate) reviewCovered(t core.Tool, r core.UntrustedResult) bool {
 // core turns into a deny); a clean one passes with a notice; a host grant
 // covers only unsure. Without a verdict it is reviewCovered alone.
 func (g *Gate) reviewByVerdict(t core.Tool, r core.UntrustedResult) (core.Decision, bool) {
+	return g.reviewByVerdictAt(g.Level(), t, r)
+}
+
+func (g *Gate) reviewByVerdictAt(level core.Level, t core.Tool, r core.UntrustedResult) (core.Decision, bool) {
 	v := r.Verdict
 	if v == nil {
-		if g.reviewCovered(t, r) {
+		if g.reviewCoveredAt(level, t, r) {
 			return core.AutoGranted, true
 		}
 		return core.Denied, false
@@ -52,9 +60,9 @@ func (g *Gate) reviewByVerdict(t core.Tool, r core.UntrustedResult) (core.Decisi
 	case v.Class == core.VerdictClean:
 		g.send(noticeMsg{g.cleanNotice(t, r, v)})
 		return core.AutoGranted, true
-	case g.Level() == core.Never:
+	case level == core.Never:
 		return core.Unavailable, true
-	case v.Class == core.VerdictUnsure && g.reviewCovered(t, r):
+	case v.Class == core.VerdictUnsure && g.reviewCoveredAt(level, t, r):
 		return core.AutoGranted, true
 	}
 	return core.Denied, false
@@ -195,11 +203,23 @@ func (g *Gate) reviewTarget(t core.Tool, args json.RawMessage, r core.UntrustedR
 	return clean(core.CutRunes(s, core.ReviewPreviewCols))
 }
 
-// Review implements core.ResultReviewer for a researcher: the prompt is
-// parked with the chat exactly like Allow's, and withdrawn on ctx done.
+// Review implements core.ResultReviewer for a subagent: parked for background
+// subagents and live inline (on g.ask) for foreground subagents; withdrawn on
+// ctx done.
 func (t *taskGate) Review(ctx context.Context, tl core.Tool, args json.RawMessage, r core.UntrustedResult) (core.Decision, error) {
-	if d, ok := t.g.reviewByVerdict(tl, r); ok {
+	if d, ok := t.g.reviewByVerdictAt(t.effectiveLevel(), tl, r); ok {
 		return d, nil
+	}
+	if !t.parked {
+		select {
+		case t.g.ask <- struct{}{}:
+		case <-ctx.Done():
+			return core.Denied, ctx.Err()
+		}
+		defer func() { <-t.g.ask }()
+		if d, ok := t.g.reviewByVerdictAt(t.effectiveLevel(), tl, r); ok {
+			return d, nil
+		}
 	}
 	t.waiting(true)
 	defer t.waiting(false)
@@ -207,8 +227,9 @@ func (t *taskGate) Review(ctx context.Context, tl core.Tool, args json.RawMessag
 		msg := t.g.reviewPrompt(tl, args, r)
 		reply := make(chan string, 1)
 		msg.reply = reply
-		msg.prompt = fmt.Sprintf("[research#%d] %s", t.id, msg.prompt)
+		msg.prompt = t.who() + msg.prompt
 		msg.task = t.id
+		msg.foreground = !t.parked
 		t.g.send(msg)
 		select {
 		case <-ctx.Done():
