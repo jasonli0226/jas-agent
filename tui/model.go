@@ -94,11 +94,16 @@ type Model struct {
 	closing   bool // Live.Close is running
 	closed    bool
 
-	lastTool      ToolOutput // most recent tool_result, for Ctrl+O
-	toolExpand    bool       // live-region full-output panel open
-	toolExpandOff int        // scroll offset into lastTool.Output
-	taskPanel     bool       // Ctrl+T background-task panel open
-	height        int        // terminal rows; used to cap the expand panel
+	lastTool        ToolOutput // most recent tool_result, for Ctrl+O
+	toolExpand      bool       // live-region full-output panel open
+	toolExpandOff   int        // scroll offset into lastTool.Output
+	taskPanel       bool       // Ctrl+T task/subagent panel open
+	taskPanelCursor int        // selected index in task list view (newest first)
+	taskInspectID   int        // >0: process view inspecting task #ID; 0: list view
+	taskInspectOff  int        // scroll offset in process view when not auto-following
+	taskInspectTail bool       // true: auto-follow bottom in process view
+	steerTaskID     int        // >0: steer mode active on m.input (draft stashed in m.stash)
+	height          int        // terminal rows; used to cap live panels
 
 	colors   colorprofile.Profile
 	printed  []string // original transcript blocks before terminal conversion

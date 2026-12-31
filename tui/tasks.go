@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"github.com/charmbracelet/x/ansi"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +78,8 @@ func (m *Model) onTaskStarted(msg taskStartedMsg) tea.Cmd {
 	return m.print(errStyle.Render(m.clean(msg.err.Error())))
 }
 
-// cmdTasks lists tasks, shows one's output tail ("/tasks 1") or stops one
+// cmdTasks lists tasks, shows one's live activity or output tail ("/tasks 1"),
+// steers a running subagent ("/tasks steer 1 <text>"), or stops one
 // ("/tasks stop 1").
 func (m *Model) cmdTasks(arg string) tea.Cmd {
 	if m.live == nil || m.live.Tasks == nil {
@@ -91,10 +91,34 @@ func (m *Model) cmdTasks(arg string) tea.Cmd {
 		return m.listTasks()
 	case len(fields) == 2 && fields[0] == "stop":
 		return m.stopTask(fields[1])
+	case len(fields) >= 3 && fields[0] == "steer":
+		return m.steerTask(fields[1], steerRest(arg))
 	case len(fields) == 1:
 		return m.taskOutput(fields[0])
 	}
-	return m.notice("usage: /tasks · /tasks <n> · /tasks stop <n>")
+	return m.notice("usage: /tasks · /tasks <n> · /tasks steer <n> <text> · /tasks stop <n>")
+}
+
+// steerRest returns the steering text after "steer <n>" in arg, preserving
+// internal spacing.
+func steerRest(arg string) string {
+	s := strings.TrimSpace(arg)
+	s = strings.TrimSpace(strings.TrimPrefix(s, "steer"))
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		return strings.TrimSpace(s[i:])
+	}
+	return ""
+}
+
+func (m *Model) steerTask(id, text string) tea.Cmd {
+	n, err := strconv.Atoi(id)
+	if err != nil || text == "" {
+		return m.notice("usage: /tasks steer <n> <text>")
+	}
+	if err := m.live.Tasks.Steer(n, text); err != nil {
+		return m.print(errStyle.Render(m.clean(err.Error())))
+	}
+	return m.notice(fmt.Sprintf("steered subagent #%d", n))
 }
 
 func (m *Model) listTasks() tea.Cmd {
@@ -142,6 +166,15 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 	blocks := m.tr.Notice(dimStyle.Render(m.clean(tasks.StatusLine(t))))
 	text := m.o.Redact(out)
 	if isSubagentKind(t.Kind) {
+		if t.State == tasks.StateRunning || t.State == tasks.StateWaiting {
+			lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+			if skipped := len(lines) - transcriptPreviewLines; skipped > 0 {
+				blocks = append(blocks, dimStyle.Render(fmt.Sprintf("… %d earlier lines", skipped)))
+				lines = lines[skipped:]
+			}
+			blocks = append(blocks, outputPreview("shell", strings.Join(lines, "\n"), m.tr.Width)...)
+			return m.print(blocks...)
+		}
 		blocks = append(blocks, reportLines(text, m.tr.Width, m.clean(t.LogPath))...)
 		return m.print(blocks...)
 	}
@@ -152,40 +185,6 @@ func (m *Model) taskOutput(id string) tea.Cmd {
 	}
 	blocks = append(blocks, outputPreview("shell", strings.Join(lines, "\n"), m.tr.Width)...)
 	return m.print(blocks...)
-}
-
-// taskPanelRows caps the tasks the Ctrl+T panel lists; the newest show.
-const taskPanelRows = 8
-
-// taskPanelView is the live-region panel Ctrl+T opens: one /tasks status
-// row per background task, newest last, re-read on every frame.
-func (m *Model) taskPanelView() string {
-	if !m.taskPanel {
-		return ""
-	}
-	t := m.liveTasks()
-	if t == nil {
-		return dimStyle.Render(tasksOffHint + "  (Ctrl+T collapse)")
-	}
-	list := t.List()
-	if len(list) == 0 {
-		return dimStyle.Render("no background tasks  (Ctrl+T collapse)")
-	}
-	lines := []string{fmt.Sprintf("▸ background tasks (%d)  (Ctrl+T collapse)", len(list))}
-	if more := len(list) - taskPanelRows; more > 0 {
-		lines = append(lines, fmt.Sprintf("  … %d earlier", more))
-		list = list[more:]
-	}
-	for _, t := range list {
-		lines = append(lines, "  "+m.clean(tasks.StatusLine(t)))
-	}
-	for i, l := range lines {
-		if m.width > 0 {
-			l = ansi.Truncate(l, m.width, "…")
-		}
-		lines[i] = dimStyle.Render(l)
-	}
-	return strings.Join(lines, "\n")
 }
 
 // runningTasks counts this session's running background tasks.

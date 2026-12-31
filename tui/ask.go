@@ -47,7 +47,7 @@ func (m *Model) stashInput() {
 // the input any more.
 func (m *Model) restoreInput() {
 	s := m.stash
-	if s == nil || m.approval != nil || m.ask != nil {
+	if s == nil || m.approval != nil || m.ask != nil || m.steerTaskID != 0 {
 		return
 	}
 	m.stash = nil
@@ -74,6 +74,7 @@ func (m *Model) openAsk() tea.Cmd {
 	}
 	q := m.askPending[0]
 	m.askPending = m.askPending[1:]
+	m.cancelSteerForPrompt()
 	m.ask = &q
 	m.stashInput()
 	return nil

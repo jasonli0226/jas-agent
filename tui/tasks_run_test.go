@@ -200,9 +200,9 @@ func TestChat_CtrlTTogglesTaskPanel(t *testing.T) {
 	c.key("ctrl+t")
 	assert.Contains(t, c.view(), "no background tasks  (Ctrl+T collapse)")
 	runTask(t, c.m.live.Tasks, "echo hi")
-	assert.Contains(t, c.view(), "▸ background tasks (1)")
+	assert.Contains(t, c.view(), "▸ tasks & subagents (1)")
 	assert.Contains(t, c.view(), "echo hi")
 	c.key("ctrl+t")
-	assert.NotContains(t, c.view(), "background tasks")
+	assert.NotContains(t, c.view(), "tasks & subagents")
 	assert.NoErr(t, c.shutdown())
 }

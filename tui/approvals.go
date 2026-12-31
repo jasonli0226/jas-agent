@@ -44,6 +44,7 @@ func (m *Model) openApproval(msg approvalMsg) tea.Cmd {
 		out = append(out, cutRow(msg.header, m.width))
 		cmd = m.print(append(out, renderDiff(msg.diff, m.width, 0)...)...)
 	}
+	m.cancelSteerForPrompt()
 	m.approval = &msg
 	m.stashInput()
 	if msg.review != nil {

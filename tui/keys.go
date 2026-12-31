@@ -49,14 +49,38 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 	}
 	if k == "ctrl+t" {
 		m.hint = ""
-		m.taskPanel = !m.taskPanel
-		return nil
+		return m.toggleTaskPanel()
 	}
 	if m.picker != nil && m.approval == nil { // an approval prompt comes first
 		return m.onPickerKey(msg)
 	}
 	if k != "ctrl+c" {
 		m.hint = ""
+	}
+	if m.steerTaskID != 0 && m.approval == nil && m.ask == nil && m.deliver == nil {
+		switch k {
+		case "enter":
+			return m.submitSteer()
+		case "esc":
+			m.exitSteer()
+			return m.openPrompts()
+		case "ctrl+c":
+			if m.input.Value() != "" {
+				m.input.Reset()
+				return nil
+			}
+			m.exitSteer()
+			return m.openPrompts()
+		}
+		if m.deletePasteMarker(k) {
+			return nil
+		}
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		return cmd
+	}
+	if handled, cmd := m.onTaskPanelKey(msg); handled {
+		return cmd
 	}
 	if menu := m.slashMenu(); menu != nil && m.onSlashKey(menu, msg) {
 		return nil

@@ -136,6 +136,12 @@ func (m *Model) onEvent(msg eventMsg) tea.Cmd {
 		m.usage.cached += intField(msg.data, "cached_tokens")
 		m.usage.cacheWrite += intField(msg.data, "cache_write_tokens")
 		m.usage.reasoning += intField(msg.data, "reasoning_tokens")
+	case core.EvTaskStarted:
+		blocks := m.tr.Event(msg.typ, msg.data, m.o.Now())
+		if m.taskPanel {
+			return tea.Batch(m.print(blocks...), m.armTick())
+		}
+		return m.print(blocks...)
 	case core.EvTaskFinished:
 		// A background researcher's own model calls: count them live. Replay
 		// prints through the transcript only, so a resume never adds them.
@@ -338,6 +344,7 @@ func runNotice(res core.TurnResult) string {
 func (m *Model) quit() tea.Cmd {
 	m.cancelAsks()
 	m.denyApprovals()
+	m.cancelSteerForPrompt()
 	m.resolveDelivery() // held results stay held for the next session
 	m.cancelCheck()
 	m.quitting = true
