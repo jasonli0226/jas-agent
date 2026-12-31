@@ -107,6 +107,9 @@ func (g *Gate) covered(t core.Tool, args json.RawMessage) bool {
 	if !core.Gated(g.Level(), t) {
 		return true
 	}
+	if p, ok := core.ProfileAskOf(t); ok {
+		return g.Grants().CoversProfile(p.Profile)
+	}
 	if core.MustAsk(t) {
 		dir := core.MustAskSkill(t)
 		return dir != "" && g.Grants().CoversSkill(dir)
@@ -172,6 +175,9 @@ func (g *Gate) approval(t core.Tool, args json.RawMessage, preview func() *core.
 // same cases decide records one in: a skill-folder must-ask call, or a call
 // Grants.Add accepts that is not must-ask.
 func (g *Gate) canKeep(t core.Tool, args json.RawMessage) bool {
+	if _, ok := core.ProfileAskOf(t); ok {
+		return true
+	}
 	if core.MustAskSkill(t) != "" {
 		return true
 	}
@@ -184,7 +190,10 @@ func (g *Gate) decide(t core.Tool, args json.RawMessage, text string) core.Decis
 	case replyYes:
 		return core.Granted
 	case replyAlways:
-		if dir := core.MustAskSkill(t); dir != "" {
+		if p, ok := core.ProfileAskOf(t); ok {
+			grant := g.Grants().AddProfile(p.Profile)
+			g.send(noticeMsg{g.redact("always: " + grant + " (subagent profile until jas quits)")})
+		} else if dir := core.MustAskSkill(t); dir != "" {
 			grant := g.Grants().AddSkill(dir)
 			g.send(noticeMsg{g.redact("always: " + grant + " (write/edit in this skill until jas quits)")})
 		} else if core.MustAsk(t) {

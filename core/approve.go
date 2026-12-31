@@ -93,11 +93,14 @@ type mustAsk struct{ Tool }
 func AskAlways(t Tool) Tool { return mustAsk{t} }
 
 // MustAsk reports whether t is such a call. Gates must not let a standing
-// grant cover it, nor record one for it.
+// grant cover it, nor record one for it (except skill-folder and profile
+// grants in the chat gate).
 func MustAsk(t Tool) bool {
-	switch t.(type) {
+	switch w := t.(type) {
 	case mustAsk, sharedAsk, skillAsk, rerunAsk:
 		return true
+	case profileAsk:
+		return w.ask.CrossProvider
 	}
 	return false
 }
@@ -155,6 +158,33 @@ func isRerun(t Tool) bool {
 	return ok
 }
 
+// ProfileAsk describes spawn-time approval for delegating a subagent to
+// another profile.
+type ProfileAsk struct {
+	Profile       string // target profile name (grant key)
+	Summary       string // concise detail shown in prompt, e.g. "openai/gpt-5-mini, read_only"
+	CrossProvider bool   // true when target (provider, base_url) differs from parent
+}
+
+type profileAsk struct {
+	Tool
+	ask ProfileAsk
+}
+
+// AskProfile wraps t with spawn-time approval for delegating to another
+// profile. Cross-provider calls are must-ask (gated at every level);
+// same-provider calls are gated at shell and mutating in chat (and mutating
+// in non-interactive Approver). Both accept a per-profile always grant in chat.
+func AskProfile(t Tool, ask ProfileAsk) Tool { return profileAsk{Tool: t, ask: ask} }
+
+// ProfileAskOf returns the ProfileAsk metadata when t was wrapped by AskProfile.
+func ProfileAskOf(t Tool) (ProfileAsk, bool) {
+	if p, ok := t.(profileAsk); ok {
+		return p.ask, true
+	}
+	return ProfileAsk{}, false
+}
+
 // Commander is a tool whose call runs a command not written in its args (the
 // scenario's project tool); the prompt shows it as shell prompts show theirs.
 // Command returns "" when the args name no command.
@@ -173,6 +203,8 @@ func unwrapAsk(t Tool) Tool {
 		return w.Tool
 	case rerunAsk:
 		return w.Tool
+	case profileAsk:
+		return w.Tool
 	}
 	return t
 }
@@ -189,6 +221,21 @@ func SummarizeTool(t Tool, args json.RawMessage) string {
 // must already be redacted. Every prompt builds its summary here, so each
 // note shows once.
 func SummarizeToolRedacted(t Tool, args json.RawMessage, redact func(string) string) string {
+	if p, ok := ProfileAskOf(t); ok {
+		prof := SanitizeLine(p.Profile)
+		sum := p.Summary
+		if redact != nil {
+			sum = redact(sum)
+		}
+		s := fmt.Sprintf("profile %q", prof)
+		if sum != "" {
+			s += " (" + CapSummary(SanitizeLine(sum)) + ")"
+		}
+		if p.CrossProvider {
+			s += " (cross-provider)"
+		}
+		return s
+	}
 	s := SummarizeCall(t.Name(), args)
 	if c, ok := unwrapAsk(t).(Commander); ok {
 		if cmd := c.Command(args); cmd != "" {
@@ -227,6 +274,9 @@ func Gated(level Level, t Tool) bool {
 	if MustAsk(t) {
 		return true
 	}
+	if _, ok := ProfileAskOf(t); ok {
+		return level == ShellOnly || level == AllMutating
+	}
 	switch level {
 	case AllMutating:
 		return t.Kind() == Mutating
@@ -239,12 +289,18 @@ func Gated(level Level, t Tool) bool {
 
 // Allow implements Gate.
 func (a *Approver) Allow(ctx context.Context, t Tool, args json.RawMessage, preview func() *Diff) (Decision, error) {
+	if p, ok := ProfileAskOf(t); ok && !p.CrossProvider && !a.Interactive && a.Level == ShellOnly {
+		return AutoGranted, nil
+	}
 	if !Gated(a.Level, t) {
 		return AutoGranted, nil
 	}
 	if !a.Interactive {
 		// At never the caller chose a run that is not gated: only this call
 		// is refused, and the exit code stays the run's own.
+		if p, ok := ProfileAskOf(t); ok && p.CrossProvider && a.Level == Never {
+			return Refused, nil
+		}
 		if isRerun(t) && a.Level == Never {
 			return Refused, nil
 		}

@@ -143,7 +143,7 @@ func (e *Executor) RunCalls(ctx context.Context, history []providers.Message, ca
 			break
 		}
 		s := r.prepare(c)
-		if s.settled || (s.tool.Kind() == ReadOnly && !isSerial(s.tool, s.call.Input)) {
+		if s.settled || (s.tool.Kind() == ReadOnly && !isSerial(s.tool, s.call.Input) && !needsProfileAsk(s.tool, r.e.Policy, s.call.Input)) {
 			batch = append(batch, s)
 			continue
 		}
@@ -299,6 +299,21 @@ func isSerial(t Tool, args json.RawMessage) bool {
 	return ok && st.Serial(args)
 }
 
+// ProfileAsker is an optional Tool extension for calls that delegate to
+// another profile and need spawn-time approval before executing.
+type ProfileAsker interface {
+	ProfileAsk(p ExecPolicy, args json.RawMessage) (ProfileAsk, bool)
+}
+
+func needsProfileAsk(t Tool, p ExecPolicy, args json.RawMessage) bool {
+	pa, ok := t.(ProfileAsker)
+	if !ok {
+		return false
+	}
+	_, yes := pa.ProfileAsk(p, args)
+	return yes
+}
+
 // AlwaysAsker is a tool some of whose calls are put to the user at every
 // approval level and are never covered by, nor recorded as, a standing grant.
 type AlwaysAsker interface {
@@ -342,6 +357,13 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 		return
 	}
 	t := s.tool
+	var crossProfile bool
+	if pa, ok := s.tool.(ProfileAsker); ok {
+		if ask, yes := pa.ProfileAsk(r.e.Policy, s.call.Input); yes {
+			t = AskProfile(t, ask)
+			crossProfile = ask.CrossProvider
+		}
+	}
 	if a, ok := s.tool.(AlwaysAsker); ok && a.AlwaysAsk(s.call.Input) {
 		t = AskAlways(t)
 	}
@@ -373,7 +395,7 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	if rerun && d == AutoGranted && !r.e.AllowRerun {
 		d = Refused // a gate that never asks must not let it through
 	}
-	if !rerun && d == Refused {
+	if !rerun && !crossProfile && d == Refused {
 		d = Unavailable
 	}
 	switch {
@@ -391,7 +413,11 @@ func (r *run) runMutating(ctx context.Context, s *slot) {
 	switch d {
 	case Granted, AutoGranted:
 	case Refused:
-		s.settle(Result{Output: rerunRefusedOutput, IsError: true}, statusDenied)
+		msg := rerunRefusedOutput
+		if crossProfile {
+			msg = "denied: cross-provider subagent profile requires interactive approval"
+		}
+		s.settle(Result{Output: msg, IsError: true}, statusDenied)
 		r.emitResult(s)
 		return
 	case Denied:
