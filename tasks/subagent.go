@@ -369,6 +369,8 @@ func subagentGuardDenials(sub Subagent) int {
 // stop reason and outcome.
 func subagentState(ctx context.Context, res core.TurnResult, err error) (State, string, string, string) {
 	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return StateTimedOut, "", StopTimeout, core.OutcomeFailed
 	case ctx.Err() != nil:
 		return StateStopped, "", StopStopped, core.OutcomeUnconfirmed
 	case err != nil:

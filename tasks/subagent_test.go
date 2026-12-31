@@ -489,3 +489,19 @@ func TestSubagentTool_SerialAndPolicy(t *testing.T) {
 	assert.Contains(t, desc, "Available profiles:")
 	assert.Contains(t, desc, "- reviewer (read-only): Read-only PR reviewer")
 }
+
+func TestSubagent_ForegroundTimeoutReportsTimedOut(t *testing.T) {
+	f := &factory{prov: &fake.Provider{Turns: []fake.Turn{{Block: true}}}}
+	m, log := subagentManager(t, f)
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
+	defer cancel()
+	res, err := m.StartForeground(ctx, SubagentRequest{Prompt: "slow", Mode: ModeReadOnly, By: "agent"})
+	assert.NoErr(t, err)
+	assert.Eq(t, res.Task.State, StateTimedOut)
+	assert.Eq(t, res.Task.StopReason, StopTimeout)
+	assert.Eq(t, res.Task.Outcome, core.OutcomeFailed)
+	fin := finished(t, log, 0)
+	assert.Eq(t, fin.State, string(StateTimedOut))
+	assert.Eq(t, fin.StopReason, StopTimeout)
+	assert.Eq(t, fin.Outcome, core.OutcomeFailed)
+}
