@@ -173,19 +173,21 @@ func (m *Model) cleanLines(lines []string) string {
 	return strings.Join(out, "\n")
 }
 
-func (m *Model) openPicker(title string, items []pickItem, onPick func(string) tea.Cmd) {
-	m.openPickerC(title, items, onPick, nil)
+func (m *Model) openPicker(title string, items []pickItem, onPick func(string) tea.Cmd) *picker {
+	return m.openPickerC(title, items, onPick, nil)
 }
 
 // openPickerC opens a picker with a cancel handler. While a prompt holds the
-// input the picker waits behind it (in the stash) and opens afterwards.
-func (m *Model) openPickerC(title string, items []pickItem, onPick func(string) tea.Cmd, onCancel func() tea.Cmd) {
+// input the picker waits behind it (in the stash) and opens afterwards, so
+// callers use the returned picker, not m.picker.
+func (m *Model) openPickerC(title string, items []pickItem, onPick func(string) tea.Cmd, onCancel func() tea.Cmd) *picker {
 	p := &picker{title: title, items: items}
 	if m.stash != nil && (m.approval != nil || m.ask != nil) {
 		m.stash.picker, m.stash.onPick, m.stash.onCancel = p, onPick, onCancel
-		return
+		return p
 	}
 	m.picker, m.onPick, m.onPickCancel = p, onPick, onCancel
+	return p
 }
 
 // onPickerKey feeds a key to the open picker and runs onPick on a choice;

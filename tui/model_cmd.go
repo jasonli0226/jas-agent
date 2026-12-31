@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,13 +11,46 @@ func (m *Model) cmdModel(name string) tea.Cmd {
 	if name != "" {
 		return m.setModel(name)
 	}
-	var items []pickItem
-	for _, n := range m.b.Models() {
-		items = append(items, pickItem{label: m.clean(n), value: n})
+	p := m.openPicker("model", m.modelItems(m.b.Models()), m.setModel)
+	p.canDefault = true
+	p.onDefault = m.setDefaultModel
+	var fetches []tea.Cmd
+	for _, src := range m.b.ModelSources() {
+		fetches = append(fetches, func() tea.Msg {
+			names, err := src.Fetch(context.Background())
+			return modelListMsg{to: p, provider: src.Provider, names: names, err: err}
+		})
 	}
-	m.openPicker("model", items, m.setModel)
-	m.picker.canDefault = true
-	m.picker.onDefault = m.setDefaultModel
+	return tea.Batch(fetches...)
+}
+
+func (m *Model) modelItems(names []string) []pickItem {
+	items := make([]pickItem, len(names))
+	for i, n := range names {
+		items[i] = pickItem{label: m.clean(n), value: n}
+	}
+	return items
+}
+
+// modelListMsg is one provider's fetched model list, for the picker it was
+// fetched for.
+type modelListMsg struct {
+	to       *picker
+	provider string
+	names    []string
+	err      error
+}
+
+// onModelList adds a fetched list to its picker. Once that picker is closed
+// the result is dropped, a failure too: nobody is waiting for it.
+func (m *Model) onModelList(msg modelListMsg) tea.Cmd {
+	if msg.to != m.picker && (m.stash == nil || msg.to != m.stash.picker) {
+		return nil
+	}
+	if msg.err != nil {
+		return m.notice("could not list " + msg.provider + " models: " + msg.err.Error())
+	}
+	msg.to.add(m.modelItems(msg.names))
 	return nil
 }
 
