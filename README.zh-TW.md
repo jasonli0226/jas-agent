@@ -9,7 +9,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 繁體中文 · [文件網站](https://jasonli0226.github.io/jas-agent/)
 
-> 本文是英文版的摘要翻譯，以[英文版](README.md)為準（基於 `7953f27`）。
+> 本文是英文版的摘要翻譯，以[英文版](README.md)為準（基於 `550fd03`）。
 
 *儲存庫名為 `jas-agent`，安裝後的命令列工具是 `jas`。*
 
@@ -54,7 +54,7 @@ check round 1: go test ./... → exit 0
 | | |
 |---|---|
 | **內聯，而非全螢幕** | 直接輸出到終端捲動歷史，支援內聯 diff、執行中引導、排隊後續訊息與背景任務。 |
-| **專為 CI 與委派打造** | 穩定退出碼（`0` 完成、`6` 檢查/schema 失敗、`7` 預算上限）、串流 `--json`、`--read-only` 稽核，以及帶自動修復的 `--output-schema` 結構化輸出。 |
+| **專為 CI 與委派打造** | 穩定退出碼（`0` 完成、`6` 檢查/schema 失敗、`7` 預算上限）、串流 `--json`、`--read-only` 稽核、可選的 `--subagents`，以及帶自動修復的 `--output-schema` 結構化輸出。 |
 | **可驗證的回執** | 每一次模型回合、工具呼叫、審批和 token 計數都記錄在 `~/.jas/sessions/<id>/events.jsonl`（金鑰已脫敏），可用 `jas receipt` 彙總或驗證鏈條。 |
 | **專案級規則即程式碼** | 提交 `.jas/scenario.yaml` 定義結束檢查、按檔案 `edit_check` 與受保護路徑；`jas bootstrap` 可掃描專案自動起草（並可選產生 `AGENTS.md`）。 |
 | **縱深防護** | 分層審批（`--approve never\|shell\|mutating`）、敏感檔案拒絕底線與脫敏、專案信任提示，以及可選的系統級沙箱（`--sandbox`：bubblewrap、Landlock、Seatbelt）。 |
@@ -121,7 +121,8 @@ OpenAI、DeepSeek、Groq、vLLM、LM Studio、llama.cpp、Microsoft Foundry 與�
 
 - **執行中引導或排隊** — 回覆進行時按 **Enter** 引導下一步，**Ctrl+Q** 排隊後續訊息，**Esc** 停止目前回合。
 - **自己執行 shell** — `!cmd` 執行指令並把輸出附帶給下一則訊息；`!!cmd` 輸出只留給自己。
-- **背景任務** — `/bg ! go test ./...` 在背景執行指令；`/bg <問題>` 啟動唯讀研究員；`/tasks` 統一管理。
+- **背景任務** — `/bg ! go test ./...` 在背景執行指令；`/bg <問題>` 啟動唯讀子代理；`/tasks` 統一管理。
+- **子代理** — 代理可把獨立的查詢或編輯任務委派給擁有獨立上下文視窗的子代理，並可指定其他 profile；按 **Ctrl+T** 開啟內聯檢查面板，查看、引導或停止它。`jas run` 預設關閉（用 `--subagents` 啟用）。
 - **內聯 diff 與斜線命令** — 檔案寫入與編輯直接展示 diff；按 `/` 開啟命令選單（`/model`、`/resume`、`/compact`、`/profile`、`/settings`、`/reload`、`/help`）。
 - **隨時續接** — `jas --continue` 以當機安全重播恢復本專案最近一次工作階段。
 
@@ -132,7 +133,7 @@ OpenAI、DeepSeek、Groq、vLLM、LM Studio、llama.cpp、Microsoft Foundry 與�
 | 命令 | 作用 |
 |---|---|
 | `jas` | 在目前專案開啟內聯聊天（首次執行進入引導） |
-| `jas run "task"` | 供腳本、CI 和其他代理呼叫的一次性任務（`--json`、`--output-schema`、退出碼） |
+| `jas run "task"` | 供腳本、CI 和其他代理呼叫的一次性任務（`--json`、`--output-schema`、`--subagents`、退出碼） |
 | `jas bootstrap` | 掃描專案並起草 `.jas/scenario.yaml`（可選起草 `AGENTS.md`） |
 | `jas receipt [verify] <id\|latest\|path>` | 彙總工作階段結果、匯出 Markdown 或驗證事件鏈 |
 | `jas export [--content] <id\|latest\|path>` | 將一個工作階段作為 OpenTelemetry 追蹤（trace）傳送，預設不含訊息文字 |

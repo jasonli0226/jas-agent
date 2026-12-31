@@ -310,7 +310,7 @@ Linux uses **bubblewrap** (preferred) or **Landlock**; macOS uses **Seatbelt**. 
 
 ## 11. Long work while you keep pairing (background tasks)
 
-Keep talking to the agent while a slow test suite runs or a read-only researcher investigates a question:
+Keep talking to the agent while a slow test suite runs or a read-only subagent investigates a question:
 
 ```text
 /bg ! go test -race ./...                                  # background shell command

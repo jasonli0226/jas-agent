@@ -83,8 +83,8 @@ var commandDesc = map[string]string{
 	"settings": "open settings picker",
 	"memory":   "show memory dirs and index size",
 	"check":    "run the project check",
-	"bg":       "start a background researcher or shell job",
-	"tasks":    "list, show or stop background tasks",
+	"bg":       "start a background subagent or shell job",
+	"tasks":    "list, show, steer or stop tasks",
 }
 
 // slashMenu is the / menu for the input: open while the input is a / name

@@ -21,6 +21,10 @@ models' thinking in every session; profile inheritance (#266) — `profile.yaml`
 `extends`, chain of at most 3, `jas profile show --resolved`. Reference:
 `docs/manual.md` (Settings, Profiles).
 
+**Shipped (2027-01-01):** subagents (#606, #607, #608, #610) — the chat's
+`subagent` tool (replaces `task_research`), the inline Ctrl+T inspector, and
+opt-in `jas run --subagents`. Reference: `docs/manual.md` (Background tasks).
+
 **Other work (first-class together):** chat polish that stays inline;
 scenario / `jas bootstrap` quality (design §8); memory and
 `jas dream` (design §5 Track C, §12.3); the skill for invoking `jas run`

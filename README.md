@@ -53,7 +53,7 @@ check round 1: go test ./... → exit 0
 | | |
 |---|---|
 | **Inline, not fullscreen** | Streams straight into your terminal scrollback with inline diffs, mid-run steering, queued follow-ups, and background tasks. |
-| **Built for CI & delegation** | Stable exit codes (`0` done, `6` check/schema failed, `7` budget cap), streaming `--json` JSONL, `--read-only` audits, and `--output-schema` JSON validation with automatic repair. |
+| **Built for CI & delegation** | Stable exit codes (`0` done, `6` check/schema failed, `7` budget cap), streaming `--json` JSONL, `--read-only` audits, opt-in `--subagents`, and `--output-schema` JSON validation with automatic repair. |
 | **Verifiable receipts** | Every model turn, tool call, approval, and token count is logged to `~/.jas/sessions/<id>/events.jsonl` (secrets redacted). Summarize or chain-verify any run with `jas receipt`. |
 | **Repo guardrails as code** | Commit `.jas/scenario.yaml` to enforce end-of-run checks, per-file `edit_check` hooks, and protected paths. `jas bootstrap` scans a repo to draft one (and optionally `AGENTS.md`). |
 | **Defense in depth** | Layered approvals (`--approve never\|shell\|mutating`), secret deny-floor & redaction, project trust prompts, and opt-in OS sandboxing (`--sandbox` via bubblewrap, Landlock, or Seatbelt). |
@@ -120,7 +120,8 @@ See [docs/providers.md](docs/providers.md) for OpenAI, DeepSeek, Groq, vLLM, LM 
 
 - **Steer or queue mid-run** — press **Enter** while the model is working to steer its next step, **Ctrl+Q** to queue a follow-up for when the turn ends, or **Esc** to stop.
 - **Run shell yourself** — `!cmd` runs a command and includes its output with your next message; `!!cmd` keeps the output private.
-- **Background work** — `/bg ! go test ./...` runs a shell command in the background; `/bg <question>` starts a read-only researcher; `/tasks` manages both.
+- **Background work** — `/bg ! go test ./...` runs a shell command in the background; `/bg <question>` starts a read-only subagent; `/tasks` manages both.
+- **Subagents** — the agent can delegate a self-contained lookup or edit to a subagent with its own context window, optionally on another profile; **Ctrl+T** opens an inline inspector to watch, steer, or stop it. Off by default in `jas run` (`--subagents`).
 - **Inline diffs & slash commands** — file writes/edits render diffs inline; press `/` for the command menu (`/model`, `/resume`, `/compact`, `/profile`, `/settings`, `/reload`, `/help`).
 - **Resume anytime** — `jas --continue` reopens the project's latest session with crash-safe replay.
 
@@ -165,7 +166,7 @@ More recipes (Docker isolation, PR reviews, agent-to-agent delegation, exit code
 | Command | Description |
 |---|---|
 | `jas` | Inline chat in the current project (first run onboards) |
-| `jas run "task"` | One-shot task for scripts, CI, and other agents (`--json`, `--output-schema`, exit codes) |
+| `jas run "task"` | One-shot task for scripts, CI, and other agents (`--json`, `--output-schema`, `--subagents`, exit codes) |
 | `jas bootstrap` | Scan the repo and draft `.jas/scenario.yaml` (and optionally `AGENTS.md`) |
 | `jas receipt [verify] <id\|latest\|path>` | Summarize a session's outcome, export Markdown, or verify its event chain |
 | `jas export [--content] <id\|latest\|path>` | Send one session as an OpenTelemetry trace, without message text by default |
