@@ -1405,7 +1405,7 @@ variable instead of a key. Enter with no input:
 | stored key or `$NAME` reference | kept |
 | the preset's variable is set | used; nothing is stored |
 | none, and the preset needs one | stays on the prompt |
-| none, on your own endpoint | goes on without a key |
+| none, on your own endpoint | goes on without a key; when `JAS_API_KEY` is set, asks first, since requests to this URL would carry it |
 
 Esc cancels and writes nothing. Entries and keys go to the global
 `config.json` and `auth.json`. The key is never shown, logged or kept in the
@@ -1415,8 +1415,10 @@ Approvals, questions and finished task results wait until the prompt closes.
 A new key for the provider this chat runs on is used from `/new` on. With
 OpenRouter as the default provider, adding a preset named like an OpenRouter
 vendor (`deepseek`, `openai`, …) sends `deepseek/…` to the new provider; jas
-says so and asks first. The model in use, and a default model in the global
-config, stay on OpenRouter.
+says so and asks first. The model in use, and `model`, `guard_model` and
+`guard_fallback_model` in the global config, stay on OpenRouter. The same
+setting in a profile, a project, a flag or the environment does move; the
+question names any this session uses.
 
 ### Switching providers
 

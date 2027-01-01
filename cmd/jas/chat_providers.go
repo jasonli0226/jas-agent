@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -54,6 +55,7 @@ func (b *chatBackend) providerLine(name, url string) tui.ProviderLine {
 	case name == settings.ProviderOllama:
 		l.KeyState, l.AskKey = "no key needed", false
 	}
+	l.SharedKey = l.AskKey && !need && key == "" && err == nil && os.Getenv(settings.EnvAPIKey) != ""
 	return l
 }
 
@@ -71,8 +73,13 @@ func (b *chatBackend) NewProviderLine(name, url string) (tui.ProviderLine, error
 	return b.providerLine(name, url), nil
 }
 
-// ProviderWarning says which OpenRouter models adding name would reroute; ""
-// for none.
+// modelRefKeys are the settings that hold a model reference.
+var modelRefKeys = []string{"model", "guard_model", "guard_fallback_model"}
+
+// ProviderWarning says which model references adding name would reroute: bare
+// OpenRouter ids, when this session or the global config defaults to
+// OpenRouter, and a model set outside the global file, where SaveProvider
+// cannot keep it in place. "" for none.
 func (b *chatBackend) ProviderWarning(name string) string {
 	merged, def := b.e.layers.Merged(), b.defaultEndpoint().name
 	if merged.Addressable(name, def) {
@@ -83,12 +90,39 @@ func (b *chatBackend) ProviderWarning(name string) string {
 	if err != nil {
 		return ""
 	}
-	return next.VendorShadowWarning(name+"/<model>", def)
+	var out []string
+	for _, d := range []string{def, b.globalDefault()} {
+		if w := next.VendorShadowWarning(name+"/<model>", d); w != "" {
+			out = append(out, w)
+			break
+		}
+	}
+	eff := settings.Resolve(b.e.flags, os.Getenv, b.e.layers)
+	for _, k := range modelRefKeys {
+		if v := eff[k]; strings.HasPrefix(v.Raw, name+"/") && v.Source != settings.SourceFile {
+			out = append(out, fmt.Sprintf("%s %s (%s) will go to the new provider; put %s/ in front of it there to keep it where it is", k, v.Raw, v.Source, b.refProvider(k, v.Raw)))
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
+// refProvider is the provider a model reference in setting key runs on now: a
+// bare guard model follows the default model's provider.
+func (b *chatBackend) refProvider(key, ref string) string {
+	if key == "model" {
+		return b.ProviderOf(ref)
+	}
+	return b.e.cfg.Provider
+}
+
+// globalDefault is the default provider of a session with no narrower config.
+func (b *chatBackend) globalDefault() string {
+	return cmp.Or(b.e.files.File(settings.ScopeGlobal).Values["provider"], settings.ProviderCustom)
 }
 
 // SaveProvider stores a provider's entry and key globally. The key goes first
-// and is taken back when the entry cannot be written, so a failure leaves
-// neither.
+// and both are taken back when the entry cannot be written or the settings no
+// longer build with it, so a failure leaves neither.
 func (b *chatBackend) SaveProvider(s tui.ProviderSetup) error {
 	entry, secret, err := parseKey(s.Key)
 	if err != nil {
@@ -113,10 +147,18 @@ func (b *chatBackend) SaveProvider(s tui.ProviderSetup) error {
 		err = b.reconfigure()
 		b.envMu.Unlock()
 	}
-	if err != nil {
-		return errors.Join(err, restore())
+	if err == nil {
+		return nil
 	}
-	return nil
+	err = errors.Join(err, restore())
+	// changeSetting can fail after the write. Left there, the entry would stop
+	// the next start too.
+	if _, written := b.e.files.File(settings.ScopeGlobal).Providers[s.Name]; changed && written {
+		if undo := b.changeSetting(settings.ScopeGlobal, func(settings.File) (settings.File, error) { return cur, nil }); undo != nil && undo.Error() != err.Error() {
+			err = errors.Join(err, undo)
+		}
+	}
+	return err
 }
 
 // parseKey reads what was typed at the key prompt: a literal key, or $NAME to
@@ -159,14 +201,37 @@ func (b *chatBackend) withProvider(f settings.File, name, url string) (next sett
 	if next, err = f.Set("providers."+name+".base_url", url); err != nil {
 		return f, false, err
 	}
-	// name was not addressable, so a default model "name/x" is a bare id on
-	// another provider: name that provider, or this entry would take it over.
-	if model := f.Values["model"]; strings.HasPrefix(model, name+"/") {
-		if next, err = next.Set("model", b.ProviderOf(model)+"/"+model); err != nil {
-			return f, false, err
+	next, err = b.pinModels(f, next, name)
+	return next, err == nil, err
+}
+
+// pinModels keeps the global file's models where they run now: until this
+// entry, "name/x" was a bare id on another provider. That provider is the
+// global file's own, since other sessions read the file without this one's
+// flags, environment and project.
+func (b *chatBackend) pinModels(f, next settings.File, name string) (settings.File, error) {
+	def := b.globalDefault()
+	if f.Addressable(name, def) {
+		return next, nil
+	}
+	modelProvider := def
+	if p, _, _, err := f.ResolveModel(f.Values["model"], def, f.Values["base_url"]); err == nil {
+		modelProvider = p
+	}
+	for _, k := range modelRefKeys {
+		ref, on := f.Values[k], modelProvider // a bare guard model follows the default model
+		if !strings.HasPrefix(ref, name+"/") {
+			continue
+		}
+		if k == "model" {
+			on = def
+		}
+		var err error
+		if next, err = next.Set(k, on+"/"+ref); err != nil {
+			return f, err
 		}
 	}
-	return next, true, nil
+	return next, nil
 }
 
 // storeKey writes name's auth.json entry and returns how to put back what was

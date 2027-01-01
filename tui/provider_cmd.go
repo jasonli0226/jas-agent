@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -12,11 +12,16 @@ import (
 // keeps it from colliding with a provider name.
 const customProviderValue = "\x00custom"
 
-// secretInCommand reports whether text is a /provider command that may hold a
-// key: more words than a name. Such a line is kept out of the input history.
-func secretInCommand(text string) bool {
+// mayHoldKey reports whether text is a /provider command, or a typo of one,
+// whose argument is not a known provider: it may be a pasted key, so the line
+// is kept out of the input history.
+func (m *Model) mayHoldKey(text string) bool {
 	name, arg, _ := parseCommand(text)
-	return name == "provider" && strings.ContainsFunc(arg, unicode.IsSpace)
+	if !strings.HasPrefix(name, "provider") || arg == "" {
+		return false
+	}
+	// A reload owns the backend, so the name cannot be looked up.
+	return m.reloading || !slices.ContainsFunc(m.b.Providers(), func(l ProviderLine) bool { return l.Name == arg })
 }
 
 // cmdProvider opens the provider picker, or goes straight to a named one.
@@ -35,12 +40,20 @@ func (m *Model) cmdProvider(arg string) tea.Cmd {
 	items = append(items, pickItem{label: "+ add custom endpoint", value: customProviderValue, always: true})
 	m.openPicker("provider", items, func(name string) tea.Cmd {
 		if name == customProviderValue {
-			m.askProviderName()
-			return nil
+			return m.whenIdle(func() tea.Cmd { m.askProviderName(); return nil })
 		}
-		return m.namedProvider(name, lines)
+		return m.whenIdle(func() tea.Cmd { return m.namedProvider(name, lines) })
 	})
 	return nil
+}
+
+// whenIdle runs a picker's choice unless a turn started while it was open: the
+// key prompt would hide that turn's approvals.
+func (m *Model) whenIdle(f func() tea.Cmd) tea.Cmd {
+	if m.running() || m.reloading {
+		return m.notice(waitNotice)
+	}
+	return f()
 }
 
 func (m *Model) namedProvider(name string, lines []ProviderLine) tea.Cmd {
@@ -51,7 +64,7 @@ func (m *Model) namedProvider(name string, lines []ProviderLine) tea.Cmd {
 		}
 		names[i] = l.Name
 	}
-	msg := fmt.Sprintf("unknown provider %q", m.clean(name))
+	msg := "unknown provider" // not quoted: it may be a pasted key
 	if s := suggest(name, names); s != "" {
 		msg += " — did you mean " + s + "?"
 	}
@@ -92,9 +105,9 @@ func (m *Model) confirmProvider(l ProviderLine, s ProviderSetup) tea.Cmd {
 		if ans == "" {
 			return nil
 		}
-		return m.askProviderKey(l, s)
+		return m.whenIdle(func() tea.Cmd { return m.askProviderKey(l, s) })
 	})
-	return m.notice(warning)
+	return m.notice(strings.Split(warning, "\n")...)
 }
 
 func (m *Model) askProviderKey(l ProviderLine, s ProviderSetup) tea.Cmd {
@@ -111,6 +124,8 @@ func (m *Model) askProviderKey(l ProviderLine, s ProviderSetup) tea.Cmd {
 		hint = "Enter keeps the stored key"
 	case l.KeepKey && strings.HasPrefix(l.KeyState, "$"):
 		hint = "Enter keeps " + l.KeyState
+	case l.SharedKey:
+		hint = "JAS_API_KEY is set; Enter asks before sending it here"
 	case l.KeepKey:
 		hint = "Enter for none"
 	}
@@ -118,12 +133,36 @@ func (m *Model) askProviderKey(l ProviderLine, s ProviderSetup) tea.Cmd {
 		if key == "" && !l.KeepKey {
 			return nil, "a key is required"
 		}
+		if key == "" && l.SharedKey {
+			m.askSharedKey(l, s)
+			return nil, ""
+		}
 		s.Key = key
 		next, errText := m.saveProvider(s)
 		s.Key = ""
 		return next, errText
 	}})
 	return nil
+}
+
+// askSharedKey asks before a provider without a key of its own is set up to
+// get JAS_API_KEY, which may be another vendor's.
+func (m *Model) askSharedKey(l ProviderLine, s ProviderSetup) {
+	m.openPicker(l.Name+" has no key of its own", []pickItem{
+		{label: "enter a key", value: "key"},
+		{label: "send JAS_API_KEY to " + m.clean(l.URL), value: "send"},
+	}, func(ans string) tea.Cmd {
+		return m.whenIdle(func() tea.Cmd {
+			if ans == "key" {
+				return m.askProviderKey(l, s)
+			}
+			next, errText := m.saveProvider(s)
+			if errText != "" {
+				return m.print(errStyle.Render(m.clean(errText)))
+			}
+			return next
+		})
+	})
 }
 
 // saveProvider stores the provider and opens /model on it.

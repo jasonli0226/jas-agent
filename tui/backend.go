@@ -41,6 +41,7 @@ type ProviderLine struct {
 	AskKey    bool   // false for a provider that takes no key
 	KeepKey   bool   // an empty answer to the key prompt is enough
 	NeedKey   bool   // the provider cannot run without a key
+	SharedKey bool   // without a key of its own it is sent JAS_API_KEY
 }
 
 // ProviderSetup is what /provider saves. An empty URL means a provider that is

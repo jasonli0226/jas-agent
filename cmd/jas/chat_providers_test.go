@@ -84,7 +84,7 @@ func TestProviders_KeyStates(t *testing.T) {
 	}
 	l, err := b.NewProviderLine("er2", "https://er2.example/v1")
 	assert.NoErr(t, err)
-	assert.Eq(t, l, tui.ProviderLine{Name: "er2", URL: "https://er2.example/v1", KeyState: "no key", AskKey: true, KeepKey: true})
+	assert.Eq(t, l, tui.ProviderLine{Name: "er2", URL: "https://er2.example/v1", KeyState: "no key", AskKey: true, KeepKey: true, SharedKey: true})
 }
 
 func TestProviders_DefaultShowsItsEffectiveURL(t *testing.T) {
@@ -237,4 +237,84 @@ func TestProviderWarning(t *testing.T) {
 	assert.NoErr(t, b.SaveProvider(tui.ProviderSetup{Name: "deepseek", Key: typedKey}))
 	assert.Eq(t, b.ProviderWarning("deepseek"), "")
 	assert.Eq(t, providersBackend(t, "er", nil).ProviderWarning("deepseek"), "")
+}
+
+// setGlobal stores keys in the backend's global config.
+func setGlobal(t *testing.T, b *chatBackend, kv map[string]string) {
+	t.Helper()
+	f := b.e.files.File(settings.ScopeGlobal)
+	var err error
+	for k, v := range kv {
+		f, err = f.Set(k, v)
+		assert.NoErr(t, err)
+	}
+	b.e.setFile(settings.ScopeGlobal, f)
+	assert.NoErr(t, f.Save(settings.GlobalConfigPath(b.e.home)))
+	assert.NoErr(t, b.reconfigure())
+}
+
+// The write can succeed and the settings still not build; the entry must not
+// stay behind, or the next start fails on it.
+func TestSaveProvider_RebuildFailureRestoresBoth(t *testing.T) {
+	b := providersBackend(t, settings.ProviderOpenRouter, nil)
+	setGlobal(t, b, map[string]string{"model": "deepseek/x"})
+	before, err := os.ReadFile(settings.GlobalConfigPath(b.e.home))
+	assert.NoErr(t, err)
+	t.Setenv("JAS_APPROVE", "bogus") // any setting that stops Build
+	err = b.SaveProvider(tui.ProviderSetup{Name: "deepseek", Key: typedKey})
+	if err == nil || strings.Contains(err.Error(), typedKey) {
+		t.Fatalf("err = %v", err)
+	}
+	after, err := os.ReadFile(settings.GlobalConfigPath(b.e.home))
+	assert.NoErr(t, err)
+	assert.Eq(t, string(after), string(before))
+	stored, err := settings.LoadAuth(authPath(b))
+	assert.NoErr(t, err)
+	assert.Eq(t, len(stored), 0)
+	assert.Eq(t, b.ProviderOf("deepseek/x"), settings.ProviderOpenRouter)
+}
+
+// The global file is read by every session, so its models stay on its own
+// default provider, whatever this session runs on.
+func TestSaveProvider_PinsGlobalModels(t *testing.T) {
+	b := providersBackend(t, settings.ProviderOpenRouter, map[string]settings.AuthEntry{"openrouter": {Key: "or"}})
+	setGlobal(t, b, map[string]string{
+		"model": "deepseek/x", "guard_model": "deepseek/g", "guard_fallback_model": "deepseek/f",
+	})
+	t.Setenv("JAS_PROVIDER", "groq")
+	t.Setenv("GROQ_API_KEY", "g")
+	assert.NoErr(t, b.SaveProvider(tui.ProviderSetup{Name: "deepseek", Key: typedKey}))
+	got := b.e.files.File(settings.ScopeGlobal).Values
+	assert.Eq(t, got["model"], "openrouter/deepseek/x")
+	assert.Eq(t, got["guard_model"], "openrouter/deepseek/g")
+	assert.Eq(t, got["guard_fallback_model"], "openrouter/deepseek/f")
+}
+
+// A model set outside the global file cannot be pinned there, so the owner is
+// told before saving.
+func TestProviderWarning_ModelFromAnotherLayer(t *testing.T) {
+	b := providersBackend(t, "er", nil)
+	t.Setenv("JAS_MODEL", "deepseek/x")
+	w := b.ProviderWarning("deepseek")
+	assert.Contains(t, w, "model deepseek/x")
+	assert.Contains(t, w, "JAS_MODEL")
+}
+
+func TestProviderWarning_GlobalDefaultIsOpenRouter(t *testing.T) {
+	b := providersBackend(t, settings.ProviderOpenRouter, nil)
+	t.Setenv("JAS_PROVIDER", "er")
+	assert.Contains(t, b.ProviderWarning("deepseek"), "not OpenRouter")
+}
+
+func TestProviders_SharedKey(t *testing.T) {
+	b := providersBackend(t, settings.ProviderOpenRouter, map[string]settings.AuthEntry{"er": {Key: "k"}})
+	l, err := b.NewProviderLine("er2", "https://er2.example/v1")
+	assert.NoErr(t, err)
+	assert.Eq(t, l.SharedKey, false)
+	t.Setenv(settings.EnvAPIKey, "someone-elses")
+	l, err = b.NewProviderLine("er2", "https://er2.example/v1")
+	assert.NoErr(t, err)
+	assert.Eq(t, l.SharedKey, true)
+	assert.Eq(t, providerLine(t, b, "er").SharedKey, false)
+	assert.Eq(t, providerLine(t, b, "groq").SharedKey, false) // needs its own key anyway
 }

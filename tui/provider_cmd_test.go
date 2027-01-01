@@ -154,7 +154,7 @@ func TestProvider_KeyOnCommandLineRefused(t *testing.T) {
 func TestProvider_UnknownName(t *testing.T) {
 	c, _ := providerChat(t)
 	c.submit("/provider eastruter")
-	assert.Contains(t, c.printedText(), `unknown provider "eastruter" — did you mean eastrouter?`)
+	assert.Contains(t, c.printedText(), "unknown provider — did you mean eastrouter?")
 }
 
 func TestProvider_SaveErrorKeepsPrompt(t *testing.T) {
@@ -243,4 +243,54 @@ func TestProvider_SaveWaitsForRun(t *testing.T) {
 	c.m.reloading = false
 	c.key("enter")
 	assert.Eq(t, b.saved[0].Key, testKey)
+}
+
+// JAS_API_KEY may be another vendor's, so Enter alone must not send it on.
+func TestProvider_SharedKeyAsksFirst(t *testing.T) {
+	c, b := providerChat(t)
+	b.providers[5].SharedKey = true
+	c.submit("/provider vllm")
+	assert.NotContains(t, c.view(), "Enter for none")
+	c.key("enter")
+	assert.Eq(t, len(b.saved), 0)
+	assert.Contains(t, c.view(), "send JAS_API_KEY to http://localhost:8000/v1")
+	c.key("enter") // the safe answer comes first
+	assert.Eq(t, len(b.saved), 0)
+	assert.Contains(t, c.view(), "API key for vllm")
+	c.key("enter")
+	c.typeText("send")
+	c.key("enter")
+	assert.Eq(t, b.saved[0], ProviderSetup{Name: "vllm"})
+}
+
+func TestProvider_PastedKeyAsNameNotKept(t *testing.T) {
+	for _, line := range []string{"/provider " + testKey, "/providers groq " + testKey} {
+		c, _ := providerChat(t)
+		c.submit(line)
+		c.key("ctrl+c")
+		assertNowhere(t, c, testKey)
+	}
+	c, _ := providerChat(t)
+	c.submit("/provider groq")
+	assert.Eq(t, strings.Join(c.m.hist.items, ""), "/provider groq")
+}
+
+// An auto-started turn can begin while a picker is open. Its approval would
+// wait behind the key prompt, and the save would wait for the turn.
+func TestProvider_PickerWaitsForRun(t *testing.T) {
+	for _, warning := range []string{"", "reroutes"} {
+		c, b := providerChat(t)
+		b.provWarning = warning
+		if warning == "" {
+			c.submit("/provider")
+		} else {
+			c.submit("/provider deepseek")
+		}
+		c.m.reloading = true
+		c.typeText("deepseek")
+		c.key("enter")
+		assert.Contains(t, c.printedText(), waitNotice)
+		assert.Eq(t, c.m.line == nil, true)
+		c.m.reloading = false
+	}
 }
