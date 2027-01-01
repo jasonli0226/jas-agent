@@ -1,12 +1,14 @@
 package core
 
 import (
+	"fmt"
 	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jasonli0226/jas-agent/internal/assert"
@@ -176,4 +178,23 @@ func TestRedact_URLPasswordLeavesJSONAndPlaceholders(t *testing.T) {
 func TestRedact_URLPasswordWithAt(t *testing.T) {
 	got := (&Redactor{}).Redact("dial postgres://app:p@ssw0rd@db/x failed")
 	assert.Eq(t, got, "dial postgres://app:[REDACTED:url_password]@db/x failed")
+}
+
+func TestRedactor_AddMasksLongestFirst(t *testing.T) {
+	r := &Redactor{Exact: []string{"alpha-key"}}
+	r.Add("alpha-key-longer", "", "alpha-key")
+	assert.Eq(t, r.Redact("x alpha-key-longer y alpha-key"), "x [REDACTED:exact] y [REDACTED:exact]")
+	assert.Eq(t, len(r.Secrets()), 2)
+}
+
+func TestRedactor_AddWhileRedacting(t *testing.T) {
+	r := &Redactor{}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(2)
+		go func() { defer wg.Done(); r.Add(fmt.Sprintf("secret-%d", i)) }()
+		go func() { defer wg.Done(); r.Redact("secret-1") }()
+	}
+	wg.Wait()
+	assert.Eq(t, r.Redact("secret-7"), "[REDACTED:exact]")
 }

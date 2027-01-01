@@ -152,6 +152,18 @@ func (b *chatBackend) subagentFactory(
 	})
 }
 
+// subagentRedactor is the parent's redactor, or a wider one when the
+// subagent's profile names more variables to redact. The wider one keeps the
+// parent's values: a key replaced mid-chat is no longer in auth.json.
+func subagentRedactor(snap subagentParent, redactEnv []string) *core.Redactor {
+	if len(redactEnv) <= len(snap.cfg.RedactEnv) {
+		return snap.red
+	}
+	red := sessionRedactor(snap.key, snap.auth, redactEnv)
+	red.Add(snap.red.Secrets()...)
+	return red
+}
+
 func buildSubagentFactory(opts subagentBuildOpts) func(tasks.SubagentSpec) (tasks.Subagent, error) {
 	return func(spec tasks.SubagentSpec) (tasks.Subagent, error) {
 		snap := opts.snap()
@@ -159,10 +171,7 @@ func buildSubagentFactory(opts subagentBuildOpts) func(tasks.SubagentSpec) (task
 		if err != nil {
 			return tasks.Subagent{}, err
 		}
-		red := snap.red
-		if len(res.redactEnv) > len(snap.cfg.RedactEnv) {
-			red = sessionRedactor(snap.key, snap.auth, res.redactEnv)
-		}
+		red := subagentRedactor(snap, res.redactEnv)
 
 		childProv := opts.prov
 		if res.crossProvider {

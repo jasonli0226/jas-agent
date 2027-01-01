@@ -212,3 +212,15 @@ func TestBuildSubagentContext_TargetProfileAgentsAndNoHomeLift(t *testing.T) {
 	assert.Eq(t, policy.ProfileMemory, "")
 	assert.Eq(t, policy.Stamps != nil && policy.Stamps != parent.policy.Stamps, true)
 }
+
+// A key replaced mid-chat is gone from auth.json, but the running session may
+// still hold it.
+func TestSubagentRedactor_KeepsReplacedKey(t *testing.T) {
+	snap := testParentSnapshot(t)
+	snap.red = newRedactor("parent-key")
+	snap.red.Add("old-replaced-key")
+	t.Setenv("JAS_TEST_EXTRA", "extra-value")
+	red := subagentRedactor(snap, []string{"JAS_TEST_EXTRA"})
+	assert.Eq(t, red.Redact("old-replaced-key extra-value"), "[REDACTED:exact] [REDACTED:exact]")
+	assert.Eq(t, subagentRedactor(snap, nil) == snap.red, true)
+}

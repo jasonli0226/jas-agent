@@ -3,7 +3,9 @@ package core
 import (
 	"math"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
@@ -49,6 +51,8 @@ func looksLikeCode(v string) bool {
 // pattern based. Path exemptions from the write/edit redacted-marker refusal
 // live on ExecPolicy.RedactSkip; nothing exempts output redaction.
 type Redactor struct {
+	mu sync.RWMutex // guards Exact once the redactor is in use
+	// Exact is replaced, never changed in place: Redact reads it unlocked.
 	Exact []string
 	// URLMasks gives the replacement for an Exact value that is a URL with a
 	// password: the same URL with only the password masked. The URL must stay
@@ -101,12 +105,37 @@ func RedactPrivateKeys(s string) string {
 	return redactRules[0].re.ReplaceAllLiteralString(s, mark(redactRules[0].kind))
 }
 
+// Add masks secrets from now on. There is no remove: a replaced key may still
+// be held by a running session.
+func (r *Redactor) Add(secrets ...string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	next := slices.Clone(r.Exact)
+	for _, s := range secrets {
+		if s != "" && !slices.Contains(next, s) {
+			next = append(next, s)
+		}
+	}
+	// Longest first, so a value containing another is replaced whole.
+	slices.SortStableFunc(next, func(a, b string) int { return len(b) - len(a) })
+	r.Exact = next
+}
+
+// Secrets returns a copy of the exact values, to carry into another redactor.
+func (r *Redactor) Secrets() []string { return slices.Clone(r.exact()) }
+
+func (r *Redactor) exact() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.Exact
+}
+
 // Redact replaces every secret found in s with [REDACTED:<kind>].
 func (r *Redactor) Redact(s string) string {
 	if s == "" {
 		return s
 	}
-	for _, v := range r.Exact {
+	for _, v := range r.exact() {
 		if v == "" {
 			continue
 		}
