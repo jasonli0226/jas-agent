@@ -72,6 +72,7 @@ type Model struct {
 	onPick func(value string) tea.Cmd
 	// onPickCancel runs when the open picker is cancelled (Esc); nil: nothing.
 	onPickCancel func() tea.Cmd
+	line         *linePrompt // the open one-line prompt, shown in place of the input
 
 	stash      *inputStash // the input set aside while a prompt has it
 	ask        *askMsg     // the open question

@@ -64,7 +64,7 @@ func (m *Model) onAsk(msg askMsg) tea.Cmd {
 
 // canAsk reports whether a pending question may take the input now.
 func (m *Model) canAsk() bool {
-	return m.ask == nil && m.approval == nil && !m.running() && len(m.askPending) > 0
+	return m.line == nil && m.ask == nil && m.approval == nil && !m.running() && len(m.askPending) > 0
 }
 
 // openAsk opens the oldest pending question when it can.

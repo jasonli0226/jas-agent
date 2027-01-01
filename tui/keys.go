@@ -51,6 +51,9 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.hint = ""
 		return m.toggleTaskPanel()
 	}
+	if m.line != nil {
+		return m.onLineKey(msg)
+	}
 	if m.picker != nil && m.approval == nil { // an approval prompt comes first
 		return m.onPickerKey(msg)
 	}

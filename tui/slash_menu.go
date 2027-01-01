@@ -93,7 +93,7 @@ var commandDesc = map[string]string{
 func (m *Model) slashMenu() *picker {
 	v := m.input.Value()
 	if !strings.HasPrefix(v, "/") || strings.IndexFunc(v, unicode.IsSpace) >= 0 ||
-		m.approval != nil || m.picker != nil || v == m.slashHidden {
+		m.approval != nil || m.picker != nil || m.line != nil || v == m.slashHidden {
 		return nil
 	}
 	var items []pickItem

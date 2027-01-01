@@ -15,7 +15,7 @@ func (a approvalMsg) isParked() bool { return a.task != 0 && !a.foreground }
 
 // onApproval takes an approval prompt. A main-turn or foreground-subagent
 // prompt that arrives with no run to answer for is refused at once; otherwise
-// it opens now, or, while a parked prompt is open, waits at the front of the
+// it opens now, or, while a parked or line prompt is open, waits at the front of the
 // queue. A background subagent's prompt waits in turn for the chat to be idle
 // (openParked).
 func (m *Model) onApproval(msg approvalMsg) tea.Cmd {
@@ -27,7 +27,7 @@ func (m *Model) onApproval(msg approvalMsg) tea.Cmd {
 		msg.reply <- ""
 		return nil
 	}
-	if m.approval != nil { // a parked prompt: the active-turn one goes next
+	if m.approval != nil || m.line != nil { // the active-turn one goes next
 		m.approvalPending = append([]approvalMsg{msg}, m.approvalPending...)
 		return nil
 	}
@@ -64,7 +64,7 @@ func (m *Model) openApproval(msg approvalMsg) tea.Cmd {
 // researcherPromptIdle. When only the draft or typing holds it back, a timer
 // re-checks later. Nothing opens once the chat is quitting.
 func (m *Model) openParked() tea.Cmd {
-	if m.quitting {
+	if m.quitting || m.line != nil {
 		return nil
 	}
 	for m.approval == nil && m.ask == nil && len(m.approvalPending) > 0 {
@@ -88,10 +88,11 @@ func (m *Model) openParked() tea.Cmd {
 }
 
 // typingWait is how long a researcher's prompt should still wait for the
-// owner: researcherPromptIdle while a draft is in the input box, else what is
+// owner: researcherPromptIdle while a draft is in the input box or a line
+// prompt is open, else what is
 // left of researcherPromptIdle since the last key press (<= 0: none).
 func (m *Model) typingWait() time.Duration {
-	if m.input.Value() != "" {
+	if m.input.Value() != "" || m.line != nil {
 		return researcherPromptIdle
 	}
 	if m.lastKey.IsZero() {
