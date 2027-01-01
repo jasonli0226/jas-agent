@@ -5,6 +5,7 @@ All notable changes to this project are documented in this file. The format is b
 ## [Unreleased]
 ### Added
 - `/model` lists the models of every configured provider, read from each provider's own model list and cached for 24 hours.
+- `/provider` searches, adds and re-keys providers in the chat, with a masked key prompt, then opens `/model` on that provider's models.
 ### Changed
 - Picking a model on another provider in the chat offers a new session on it, or saves it as the default for new sessions, instead of refusing.
 - `/settings model` with a model on another provider keeps showing the model in use until `/new`.

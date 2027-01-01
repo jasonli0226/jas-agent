@@ -27,6 +27,7 @@ var commands = map[string]func(*Model, string) tea.Cmd{
 		return m.startNew(cmp.Or(m.nextModel, m.model))
 	},
 	"model":    (*Model).cmdModel,
+	"provider": (*Model).cmdProvider,
 	"name":     (*Model).cmdName,
 	"thinking": (*Model).cmdThinking,
 	"approve":  (*Model).cmdApprove,
@@ -49,7 +50,7 @@ var commands = map[string]func(*Model, string) tea.Cmd{
 // Session.SetModel, Session.SetTitle, Session.SetSystem, Session.Messages,
 // Session.Compact and Live.Close off a session while its Send is running, and
 // what keeps the generation steady during a run.
-var idleOnly = map[string]bool{"new": true, "model": true, "name": true, "resume": true, "compact": true, "reload": true, "profile": true, "check": true}
+var idleOnly = map[string]bool{"new": true, "model": true, "provider": true, "name": true, "resume": true, "compact": true, "reload": true, "profile": true, "check": true}
 
 // checkBlocked commands wait for a running scenario check, which logs to
 // the current session and reads the scenario a reload or switch replaces.

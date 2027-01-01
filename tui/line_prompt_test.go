@@ -135,7 +135,9 @@ func TestLinePrompt_DeliveryWaits(t *testing.T) {
 		c.now = c.now.Add(time.Minute)
 		c.update(parkedTickMsg{})
 		assert.Eq(t, c.m.running() || c.m.deliver != nil || len(b.prov.Requests) > 0, true)
-		c.pump()
+		if c.m.running() {
+			c.pump()
+		}
 	}
 }
 

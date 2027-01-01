@@ -163,7 +163,9 @@ func (m *Model) onEnter() tea.Cmd {
 	if m.reloading && !strings.HasPrefix(text, "/") {
 		return m.notice(waitNotice) // a reload or profile switch owns the session
 	}
-	m.hist.add(raw) // keeps paste markers; Up brings back the short form
+	if !secretInCommand(text) {
+		m.hist.add(raw) // keeps paste markers; Up brings back the short form
+	}
 	if strings.HasPrefix(text, "/") {
 		return m.command(text)
 	}

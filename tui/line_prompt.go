@@ -15,6 +15,7 @@ const maskMax = 32 // most dots a masked value draws
 // input, so a key typed without echo cannot end up in an approval.
 type linePrompt struct {
 	title  string
+	hint   string // a dim line under the title
 	masked bool
 	value  []rune
 	err    string // shown until the next key
@@ -81,7 +82,11 @@ func (m *Model) lineView() string {
 		// Show the end being typed when the line is too long.
 		shown = ansi.TruncateLeft(m.clean(shown), max(ansi.StringWidth(shown)-m.width+4, 0), "…")
 	}
-	view := boldStyle.Render(ansi.Wrap(m.clean(p.title), m.width, "")) + "\n› " + shown + "▏"
+	view := boldStyle.Render(ansi.Wrap(m.clean(p.title), m.width, ""))
+	if p.hint != "" {
+		view += "\n" + dimStyle.Render(m.clean(p.hint))
+	}
+	view += "\n› " + shown + "▏"
 	if p.err != "" {
 		view += "\n" + errStyle.Render(ansi.Wrap(m.clean(p.err), m.width, ""))
 	}

@@ -18,6 +18,7 @@ type pickItem struct {
 	label, value, desc string
 	hint               string // shown under the rows while highlighted; desc stays on the row
 	filterOnly         bool   // shown only while the filter is non-empty
+	always             bool   // shown last under any filter
 }
 
 // picker is a filterable list shown in place of the input box. Typing filters
@@ -31,6 +32,9 @@ type picker struct {
 	cursor     int                  // index into visible()
 	canDefault bool                 // Ctrl+S also offers the choice as a default
 	onDefault  func(string) tea.Cmd // what Ctrl+S runs on the highlighted value
+	only       string               // label prefix every shown item has; "" shows all
+	pending    int                  // lists still loading
+	empty      string               // shown with no filter and no items; "" is "no matches"
 	hint       bool                 // show the selected item's desc on a line under the rows
 }
 
@@ -46,8 +50,15 @@ const (
 // visible returns the items matching the filter, prefix matches first.
 func (p *picker) visible() []pickItem {
 	f := strings.ToLower(p.filter)
-	var prefix, inner []pickItem
+	var prefix, inner, last []pickItem
 	for _, it := range p.items {
+		if it.always {
+			last = append(last, it)
+			continue
+		}
+		if !strings.HasPrefix(it.label, p.only) {
+			continue
+		}
 		if it.filterOnly && f == "" {
 			continue
 		}
@@ -58,7 +69,12 @@ func (p *picker) visible() []pickItem {
 			inner = append(inner, it)
 		}
 	}
-	return append(prefix, inner...)
+	return slices.Concat(prefix, inner, last)
+}
+
+// awaits reports whether provider's list can add rows this picker shows.
+func (p *picker) awaits(provider string) bool {
+	return p.only == "" || p.only == provider+"/"
 }
 
 // add merges items the picker does not have yet and re-sorts it by label,
@@ -119,7 +135,14 @@ func (p *picker) key(msg tea.KeyPressMsg) (pickResult, string) {
 func (p *picker) view(width int) string {
 	title := boldStyle.Render(ansi.Truncate(p.title+": "+p.filter, width, "…"))
 	if len(p.visible()) == 0 {
-		return title + "\n" + dimStyle.Render("  no matches")
+		msg := "no matches"
+		switch {
+		case p.pending > 0:
+			msg = "loading models…"
+		case p.filter == "" && p.empty != "":
+			msg = p.empty
+		}
+		return title + "\n" + dimStyle.Render("  "+msg)
 	}
 	view := title + "\n" + p.rows(width)
 	if p.canDefault {
