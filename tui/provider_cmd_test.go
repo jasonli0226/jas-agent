@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -39,6 +40,20 @@ func TestProvider_PickerSearch(t *testing.T) {
 	assert.NotContains(t, v, "groq")
 	c.key("enter")
 	assert.Contains(t, c.view(), "API key for eastrouter at https://api.eastrouter.com/v1\nEnter keeps the stored key")
+}
+
+// The presets alone overflow the picker: the custom row must not be below the
+// fold, nor take Enter from a search match.
+func TestProvider_CustomRowInSight(t *testing.T) {
+	c, b := providerChat(t)
+	for i := range 2 * pickerRows {
+		b.providers = append(b.providers, ProviderLine{Name: fmt.Sprintf("x%d", i), URL: "https://x/v1"})
+	}
+	c.submit("/provider")
+	assert.Contains(t, c.view(), "+ add custom endpoint")
+	c.typeText("groq")
+	c.key("enter")
+	assert.Contains(t, c.view(), "API key for groq")
 }
 
 func TestProvider_EnterTable(t *testing.T) {

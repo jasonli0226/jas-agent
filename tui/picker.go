@@ -18,7 +18,7 @@ type pickItem struct {
 	label, value, desc string
 	hint               string // shown under the rows while highlighted; desc stays on the row
 	filterOnly         bool   // shown only while the filter is non-empty
-	always             bool   // shown last under any filter
+	always             bool   // shown under any filter: first without one, else after the matches
 }
 
 // picker is a filterable list shown in place of the input box. Typing filters
@@ -50,10 +50,10 @@ const (
 // visible returns the items matching the filter, prefix matches first.
 func (p *picker) visible() []pickItem {
 	f := strings.ToLower(p.filter)
-	var prefix, inner, last []pickItem
+	var prefix, inner, always []pickItem
 	for _, it := range p.items {
 		if it.always {
-			last = append(last, it)
+			always = append(always, it)
 			continue
 		}
 		if !strings.HasPrefix(it.label, p.only) {
@@ -69,7 +69,10 @@ func (p *picker) visible() []pickItem {
 			inner = append(inner, it)
 		}
 	}
-	return slices.Concat(prefix, inner, last)
+	if f == "" {
+		return slices.Concat(always, prefix, inner)
+	}
+	return slices.Concat(prefix, inner, always)
 }
 
 // awaits reports whether provider's list can add rows this picker shows.
