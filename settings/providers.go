@@ -1,7 +1,9 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -37,6 +39,21 @@ func (f File) knownProvider(name string) bool {
 	_, entry := f.Providers[name]
 	_, preset := presets[name]
 	return entry || preset
+}
+
+var newProviderRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+
+// ValidNewProvider checks the name of an endpoint the owner is adding. A
+// preset's name is refused: that preset's key variable would be sent to the
+// new endpoint's URL.
+func (f File) ValidNewProvider(name string) error {
+	if !newProviderRE.MatchString(name) || name == providerReserved {
+		return errors.New("a provider name is lowercase letters, digits, - and _, and not \"default\"")
+	}
+	if f.knownProvider(name) {
+		return fmt.Errorf("%s already exists: pick it in /provider", name)
+	}
+	return nil
 }
 
 // ProviderURL is the base URL for a named provider: its stored

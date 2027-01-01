@@ -1,8 +1,10 @@
 package settings
 
 import (
+	"errors"
 	"fmt"
 	"math"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"strconv"
@@ -39,6 +41,22 @@ func validURL(s string) error {
 		return fmt.Errorf("%q is not a valid http(s) URL", s)
 	}
 	return nil
+}
+
+// ValidEndpointURL checks the base URL of a provider added in the chat. Its key
+// travels there, so plain http is only for this machine or a private network.
+func ValidEndpointURL(s string) error {
+	if err := validURL(s); err != nil {
+		return err
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme == "https" || u.Hostname() == "localhost" {
+		return err
+	}
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && (ip.Unmap().IsLoopback() || ip.Unmap().IsPrivate()) {
+		return nil
+	}
+	return errors.New("http is only allowed for localhost or a private address; use https, or set it with `jas config set providers.<name>.base_url <url>`")
 }
 
 // emptyOrOneOf accepts "" or one of opts (reasoning_effort).

@@ -34,6 +34,19 @@ type ModelSource struct {
 	Fetch    func(ctx context.Context) ([]string, error)
 }
 
+// ProviderLine is one /provider row. URL is where the provider's key is sent.
+type ProviderLine struct {
+	Name, URL string
+	KeyState  string // "key stored", "$NAME", "$NAME not set", "no key needed" or "no key"
+	AskKey    bool   // false for a provider that takes no key
+	KeepKey   bool   // an empty answer to the key prompt is enough
+	NeedKey   bool   // the provider cannot run without a key
+}
+
+// ProviderSetup is what /provider saves. An empty URL means a provider that is
+// already known; an empty Key leaves the stored key alone.
+type ProviderSetup struct{ Name, URL, Key string }
+
 // Backend is everything the chat needs from jas's wiring; cmd/jas implements it.
 type Backend interface {
 	NewSession(model string, ui core.UI, gate core.Gate) (*Live, error)
@@ -42,6 +55,16 @@ type Backend interface {
 	Models() []string                                                        // known without a request, across every configured provider
 	// ModelSources lists the providers whose model list needs a fetch.
 	ModelSources() []ModelSource
+	// Providers lists the presets and configured providers by name.
+	Providers() []ProviderLine
+	// NewProviderLine checks the name and URL of an endpoint being added; an
+	// empty url checks the name alone.
+	NewProviderLine(name, url string) (ProviderLine, error)
+	// ProviderWarning says which models adding name would reroute; "" for none.
+	ProviderWarning(name string) string
+	// SaveProvider stores a provider and its key globally. No error quotes the
+	// key.
+	SaveProvider(s ProviderSetup) error
 	Window(model string) (window int, known bool) // known=false: a default guess
 	// SetDefaultModel stores model as the config default, so a new jas
 	// starts on it. The chat calls it from the /model picker's Ctrl+S.
