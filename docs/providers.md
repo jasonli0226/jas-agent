@@ -8,6 +8,15 @@ OpenAI-style `tools`) and `anthropic-messages` (native Anthropic Messages,
 [Anthropic Messages](#anthropic-messages-experimental)). Anything that serves
 either API works, whether it is listed here or not.
 
+## Set one up in the chat
+
+Run `/provider`, search for a preset or choose **+ add custom endpoint**, and
+enter the key at the masked prompt (Enter alone keeps an existing key). jas
+then opens `/model` on that provider. Providers you already use keep working.
+Details: [manual → Adding a provider in the
+chat](manual.md#adding-a-provider-in-the-chat). The rest of this page sets the
+same things from the command line.
+
 ## How a provider is chosen
 
 Three settings decide where requests go. Each one takes a flag, a `JAS_*`

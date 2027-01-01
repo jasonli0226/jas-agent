@@ -146,7 +146,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onKey(msg)
 	case tea.PasteMsg:
 		m.lastKey = m.o.Now()
-		if !m.quitting && m.picker == nil {
+		if !m.quitting && m.line != nil {
+			m.line.paste(msg.Content)
+		} else if !m.quitting && m.picker == nil {
 			return m, m.onPaste(msg)
 		}
 	case droppedFilesMsg:
@@ -277,7 +279,9 @@ func (m *Model) chromeView() string {
 	if m.height <= 0 || m.height >= topRuleMinHeight {
 		parts = append(parts, m.rule())
 	}
-	if m.picker != nil {
+	if m.line != nil {
+		parts = append(parts, m.lineView())
+	} else if m.picker != nil {
 		parts = append(parts, m.picker.view(m.width))
 	} else {
 		parts = append(parts, m.input.View())

@@ -123,7 +123,7 @@ OpenAI、DeepSeek、Groq、vLLM、LM Studio、llama.cpp、Microsoft Foundry 与�
 - **自己执行 shell** — `!cmd` 执行命令并把输出附带给下一条消息；`!!cmd` 输出仅留给自己。
 - **后台任务** — `/bg ! go test ./...` 在后台运行命令；`/bg <问题>` 启动只读子代理；`/tasks` 统一管理。
 - **子代理** — 代理可把独立的查询或编辑任务委派给拥有独立上下文窗口的子代理，并可指定其他 profile；按 **Ctrl+T** 打开内联检查面板，查看、引导或停止它。`jas run` 默认关闭（用 `--subagents` 启用）。
-- **内联 diff 与斜杠命令** — 文件写入与编辑直接展示 diff；按 `/` 打开命令菜单（`/model`、`/resume`、`/compact`、`/profile`、`/settings`、`/reload`、`/help`）。
+- **内联 diff 与斜杠命令** — 文件写入与编辑直接展示 diff；按 `/` 打开命令菜单（`/model`、`/provider`、`/resume`、`/compact`、`/profile`、`/settings`、`/reload`、`/help`）。
 - **随时续接** — `jas --continue` 以崩溃安全回放恢复本项目最近一次会话。
 
 完整按键与聊天命令：[手册 → Chat](docs/manual.md#chat)（英文）。

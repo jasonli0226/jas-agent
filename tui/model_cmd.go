@@ -7,15 +7,33 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+// customProvider's models are bare ids, without a provider prefix.
+const customProvider = "custom"
+
 func (m *Model) cmdModel(name string) tea.Cmd {
 	if name != "" {
 		return m.setModel(name)
 	}
+	return m.openModelPicker("")
+}
+
+// openModelPicker lists every configured provider's models, or only
+// provider's. Another vendor's ids can contain the name
+// ("openrouter/deepseek/x"), so a typed filter would not be enough.
+func (m *Model) openModelPicker(provider string) tea.Cmd {
 	p := m.openPicker("model", m.modelItems(m.b.Models()), m.pickModel)
+	if provider != "" && provider != customProvider {
+		p.title += " · " + provider
+		p.only = provider + "/"
+		p.empty = "no models listed; Esc, then /model " + provider + "/<id>"
+	}
 	p.canDefault = true
 	p.onDefault = m.setDefaultModel
 	var fetches []tea.Cmd
 	for _, src := range m.b.ModelSources() {
+		if p.awaits(src.Provider) {
+			p.pending++
+		}
 		fetches = append(fetches, func() tea.Msg {
 			names, err := src.Fetch(context.Background())
 			return modelListMsg{to: p, provider: src.Provider, names: names, err: err}
@@ -55,6 +73,9 @@ type modelListMsg struct {
 func (m *Model) onModelList(msg modelListMsg) tea.Cmd {
 	if msg.to != m.picker && (m.stash == nil || msg.to != m.stash.picker) {
 		return nil
+	}
+	if msg.to.awaits(msg.provider) {
+		msg.to.pending = max(msg.to.pending-1, 0)
 	}
 	if msg.err != nil {
 		return m.notice("could not list " + msg.provider + " models: " + msg.err.Error())

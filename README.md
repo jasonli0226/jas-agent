@@ -122,7 +122,7 @@ See [docs/providers.md](docs/providers.md) for OpenAI, DeepSeek, Groq, vLLM, LM 
 - **Run shell yourself** — `!cmd` runs a command and includes its output with your next message; `!!cmd` keeps the output private.
 - **Background work** — `/bg ! go test ./...` runs a shell command in the background; `/bg <question>` starts a read-only subagent; `/tasks` manages both.
 - **Subagents** — the agent can delegate a self-contained lookup or edit to a subagent with its own context window, optionally on another profile; **Ctrl+T** opens an inline inspector to watch, steer, or stop it. Off by default in `jas run` (`--subagents`).
-- **Inline diffs & slash commands** — file writes/edits render diffs inline; press `/` for the command menu (`/model`, `/resume`, `/compact`, `/profile`, `/settings`, `/reload`, `/help`).
+- **Inline diffs & slash commands** — file writes/edits render diffs inline; press `/` for the command menu (`/model`, `/provider`, `/resume`, `/compact`, `/profile`, `/settings`, `/reload`, `/help`).
 - **Resume anytime** — `jas --continue` reopens the project's latest session with crash-safe replay.
 
 Full keybindings and chat commands: [manual → Chat](docs/manual.md#chat).

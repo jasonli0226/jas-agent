@@ -13,6 +13,7 @@ const helpText = `commands
   /help                  this list
   /new                   start a fresh conversation with skills and context reloaded; clears the screen and scrollback (model, thinking, approval level and grants are kept)
   /model [name]          switch model; bare /model opens a picker
+  /provider [name]       add a provider or change its key, then pick one of its models
   /name [title]          name this session (shown in /resume); bare /name shows it
   /resume                continue a recent session in this project (grants and level reset)
   /compact [focus]       summarize older messages to free context; focus steers the summary
@@ -69,6 +70,7 @@ var commandDesc = map[string]string{
 	"quit":     "save the session and quit",
 	"new":      "start a fresh conversation",
 	"model":    "switch model",
+	"provider": "add a provider or change its key",
 	"name":     "name this session",
 	"thinking": "show or hide thinking",
 	"approve":  "set the approval level",
@@ -93,7 +95,7 @@ var commandDesc = map[string]string{
 func (m *Model) slashMenu() *picker {
 	v := m.input.Value()
 	if !strings.HasPrefix(v, "/") || strings.IndexFunc(v, unicode.IsSpace) >= 0 ||
-		m.approval != nil || m.picker != nil || v == m.slashHidden {
+		m.approval != nil || m.picker != nil || m.line != nil || v == m.slashHidden {
 		return nil
 	}
 	var items []pickItem

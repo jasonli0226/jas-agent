@@ -54,6 +54,12 @@ type testBackend struct {
 	opened        []string               // models NewSession was asked for, in order
 	models        []string               // Models; nil is m and m2
 	sources       []ModelSource          // ModelSources
+	providers     []ProviderLine         // Providers
+	provWarning   string                 // what ProviderWarning reports
+	newProvErr    error                  // NewProviderLine's error for a non-empty url
+	saved         []ProviderSetup        // providers saved, in order
+	saveErr       error                  // SaveProvider's error
+	onSave        func()                 // runs when a save succeeds
 	effortNotice  string                 // what EffortNotice reports for every model
 	keep          int                    // compaction keep tokens; 0 is core.DefaultCompactKeep
 	ctxFiles      []ContextFile          // the start banner's [Context] rows; nil hides the section
@@ -223,6 +229,27 @@ func (b *testBackend) Models() []string {
 func (b *testBackend) ModelSources() []ModelSource { return b.sources }
 func (b *testBackend) CheckModel(string) error     { return b.checkErr }
 func (b *testBackend) ProviderOf(string) string    { return b.provider }
+func (b *testBackend) Providers() []ProviderLine   { return b.providers }
+
+func (b *testBackend) NewProviderLine(name, url string) (ProviderLine, error) {
+	if url != "" && b.newProvErr != nil {
+		return ProviderLine{}, b.newProvErr
+	}
+	return ProviderLine{Name: name, URL: url, KeyState: "no key", AskKey: true, KeepKey: true}, nil
+}
+
+func (b *testBackend) ProviderWarning(string) string { return b.provWarning }
+
+func (b *testBackend) SaveProvider(s ProviderSetup) error {
+	if b.saveErr != nil {
+		return b.saveErr
+	}
+	b.saved = append(b.saved, s)
+	if b.onSave != nil {
+		b.onSave()
+	}
+	return nil
+}
 
 // SetDefaultModel records the stored default; the real one writes config.json.
 func (b *testBackend) SetDefaultModel(name string) error {

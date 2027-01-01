@@ -1003,6 +1003,7 @@ in the transcript is the full text the model gets.
 | `/help` | list commands and keys |
 | `/new` | start a fresh conversation and clear the screen and the terminal scrollback (where the terminal supports it); model, thinking, approval level and always grants are kept. It first reloads `AGENTS.md` / `CLAUDE.md`, skills, project context and memory like `/reload` (same trust asks), so the new session and its banner list skills added since; if that reload fails, the session starts on the context already loaded |
 | `/model [name]` | switch model; bare `/model` opens a picker over every configured provider's models. A model on another provider starts a new session, asking first when this chat has messages ([Switching providers](#switching-providers)) |
+| `/provider [name]` | add a provider or change its key, then pick one of its models; bare `/provider` opens a searchable picker of presets and your own endpoints with their key state. The key prompt is masked ([Adding a provider in the chat](#adding-a-provider-in-the-chat)) |
 | `/name [title]` | name the session (shown in `/resume` and the status line); bare `/name` shows it |
 | `/resume` | continue a recent session in this project on the provider it was held on ([Switching providers](#switching-providers)): clears the screen and the terminal scrollback like `/new`, then reprints the banner and the session's transcript; always grants and level reset |
 | `/compact [focus]` | summarize older messages to free context; `focus` steers the summary |
@@ -1026,8 +1027,8 @@ in the transcript is the full text the model gets.
 | `/skill:<name> [text]` | run a skill with optional text |
 | `/quit` | save the session and quit |
 
-`/new`, `/model`, `/name`, `/resume`, `/compact`, `/reload`, `/profile` and
-`/check` wait until no reply is running; `/new`, `/resume`, `/reload`,
+`/new`, `/model`, `/provider`, `/name`, `/resume`, `/compact`, `/reload`,
+`/profile` and `/check` wait until no reply is running; `/new`, `/resume`, `/reload`,
 `/profile`, `/settings`, `/skill:<name>` and `/check` also wait
 while a reload or profile switch is in progress, and `/new`, `/resume`,
 `/reload` and `/profile` wait for a running check (Esc or `/check` stops it).
@@ -1381,6 +1382,43 @@ CI environment wins over `JAS_API_KEY`. A provider with no key of its own
 still falls back to `JAS_API_KEY`, which may belong to another vendor. Setup per provider (OpenRouter,
 ollama, vLLM and other local servers, OpenAI, Microsoft Foundry):
 [providers.md](providers.md).
+
+### Adding a provider in the chat
+
+`/provider` lists every preset and `providers.<name>` entry with its URL and
+key state; type to search. `/provider <name>` goes straight to one. Choosing a
+provider asks for its key, saves it, and opens `/model` on that provider's
+models. The default model stays as it is until you pick another.
+
+**+ add custom endpoint** asks for a name, then a base URL. The name is
+lowercase letters, digits, `-` and `_`, and cannot be a preset's. The URL must
+be `https`, or `http` on `localhost` or a private address. The endpoint speaks
+`openai-completions`; `jas config set providers.<name>.api` changes that, and
+`jas config set providers.<name>.base_url` takes any other URL.
+
+The key prompt is masked and names the URL the key is sent to. What you type
+replaces the existing key; `$NAME` stores a reference to that environment
+variable instead of a key. Enter with no input:
+
+| existing key | Enter |
+|---|---|
+| stored key or `$NAME` reference | kept |
+| the preset's variable is set | used; nothing is stored |
+| none, and the preset needs one | stays on the prompt |
+| none, on your own endpoint | goes on without a key; when `JAS_API_KEY` is set, asks first, since requests to this URL would carry it |
+
+Esc cancels and writes nothing. Entries and keys go to the global
+`config.json` and `auth.json`. The key is never shown, logged or kept in the
+input history, so type it at the prompt: `/provider <name> <key>` is refused.
+Approvals, questions and finished task results wait until the prompt closes.
+
+A new key for the provider this chat runs on is used from `/new` on. With
+OpenRouter as the default provider, adding a preset named like an OpenRouter
+vendor (`deepseek`, `openai`, …) sends `deepseek/…` to the new provider; jas
+says so and asks first. The model in use, and `model`, `guard_model` and
+`guard_fallback_model` in the global config, stay on OpenRouter. The same
+setting in a profile, a project, a flag or the environment does move; the
+question names any this session uses.
 
 ### Switching providers
 

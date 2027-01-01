@@ -51,6 +51,9 @@ func (m *Model) onKey(msg tea.KeyPressMsg) tea.Cmd {
 		m.hint = ""
 		return m.toggleTaskPanel()
 	}
+	if m.line != nil {
+		return m.onLineKey(msg)
+	}
 	if m.picker != nil && m.approval == nil { // an approval prompt comes first
 		return m.onPickerKey(msg)
 	}
@@ -160,7 +163,9 @@ func (m *Model) onEnter() tea.Cmd {
 	if m.reloading && !strings.HasPrefix(text, "/") {
 		return m.notice(waitNotice) // a reload or profile switch owns the session
 	}
-	m.hist.add(raw) // keeps paste markers; Up brings back the short form
+	if !m.mayHoldKey(text) {
+		m.hist.add(raw) // keeps paste markers; Up brings back the short form
+	}
 	if strings.HasPrefix(text, "/") {
 		return m.command(text)
 	}
