@@ -125,3 +125,20 @@ func TestPicker_ViewShowsTenRowsAroundCursor(t *testing.T) {
 	p = &picker{title: "pick", items: items[:10]}
 	assert.NotContains(t, ansi.Strip(p.view(80)), "more")
 }
+
+func TestPicker_AddKeepsFilterAndHighlight(t *testing.T) {
+	p := &picker{items: []pickItem{{label: "b", value: "b"}, {label: "d", value: "d"}}, cursor: 1}
+	p.add([]pickItem{{label: "d", value: "d"}, {label: "c", value: "c"}, {label: "a", value: "a"}})
+	var got []string
+	for _, it := range p.visible() {
+		got = append(got, it.value)
+	}
+	assert.Eq(t, strings.Join(got, ","), "a,b,c,d")
+	assert.Eq(t, p.visible()[p.cursor].value, "d")
+
+	p = &picker{items: []pickItem{{label: "xb", value: "xb"}, {label: "q", value: "q"}}, filter: "x"}
+	p.add([]pickItem{{label: "xa", value: "xa"}})
+	assert.Eq(t, p.filter, "x")
+	assert.Eq(t, len(p.visible()), 2)
+	assert.Eq(t, p.visible()[p.cursor].value, "xb")
+}

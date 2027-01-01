@@ -27,20 +27,32 @@ type ContextFile struct {
 	Loaded bool
 }
 
+// ModelSource fetches one provider's model list as model references. Fetch is
+// safe off the event loop.
+type ModelSource struct {
+	Provider string
+	Fetch    func(ctx context.Context) ([]string, error)
+}
+
 // Backend is everything the chat needs from jas's wiring; cmd/jas implements it.
 type Backend interface {
 	NewSession(model string, ui core.UI, gate core.Gate) (*Live, error)
 	Resume(path string, ui core.UI, gate core.Gate) (*Live, []string, error) // notices
 	Sessions(exclude string) ([]core.SessionInfo, error)                     // this project, newest first
-	Models() []string
+	Models() []string                                                        // known without a request, across every configured provider
+	// ModelSources lists the providers whose model list needs a fetch.
+	ModelSources() []ModelSource
 	Window(model string) (window int, known bool) // known=false: a default guess
 	// SetDefaultModel stores model as the config default, so a new jas
 	// starts on it. The chat calls it from the /model picker's Ctrl+S.
 	SetDefaultModel(model string) error
 	// ProviderOf names the provider a model reference resolves to; ""
-	// when unknown. The chat uses it to refuse switching a live session
-	// to another provider.
+	// when unknown. The chat uses it to start a new session for a model on
+	// another provider.
 	ProviderOf(model string) string
+	// CheckModel says why a session on model could not open: its provider
+	// does not resolve or has no key. It makes no request.
+	CheckModel(model string) error
 	// BareModel is the model id a reference resolves to on the provider it
 	// names; the reference itself when it names none. Switching models
 	// stores this, not the reference, so requests never carry a provider

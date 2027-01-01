@@ -172,3 +172,16 @@ func TestAuthList_ShowsPresetEnv(t *testing.T) {
 		t.Fatalf("a stored entry hides the preset line: %q", got)
 	}
 }
+
+// JAS_API_KEY may belong to another vendor, so a provider's own key never
+// falls back to it.
+func TestOwnKey_IgnoresJASAPIKey(t *testing.T) {
+	env := envOf(map[string]string{EnvAPIKey: "x"})
+	k, src, err := OwnKey("groq", env, nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, k, "")
+	assert.Eq(t, string(src), "none")
+	k, _, err = ResolveKey("groq", env, nil)
+	assert.NoErr(t, err)
+	assert.Eq(t, k, "x")
+}

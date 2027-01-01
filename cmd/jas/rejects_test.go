@@ -148,12 +148,12 @@ func TestCachedModels_FetchesOnceWithinTTL(t *testing.T) {
 	p := &providers.OpenAI{BaseURL: srv.URL}
 	now := time.Now()
 	for range 2 {
-		ids, err := cachedModels(context.Background(), home, p, now)
+		ids, err := cachedModels(context.Background(), home, srv.URL, p, now)
 		assert.NoErr(t, err)
 		assert.Eq(t, strings.Join(ids, ","), "a/b")
 	}
 	assert.Eq(t, hits.Load(), int32(1))
-	_, err := cachedModels(context.Background(), home, p, now.Add(modelsTTL+time.Minute))
+	_, err := cachedModels(context.Background(), home, srv.URL, p, now.Add(modelsTTL+time.Minute))
 	assert.NoErr(t, err)
 	assert.Eq(t, hits.Load(), int32(2))
 }
@@ -215,4 +215,28 @@ func mustOpenAI(t *testing.T) func(providers.Provider, error) *providers.OpenAI 
 		}
 		return o
 	}
+}
+
+func TestCachedModels_SeparatePerBaseURL(t *testing.T) {
+	home := t.TempDir()
+	serve := func(id string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"data":[{"id":"` + id + `"}]}`))
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	a, b := serve("a/1"), serve("b/2")
+	for range 2 {
+		for srv, want := range map[*httptest.Server]string{a: "a/1", b: "b/2"} {
+			ids, err := cachedModels(context.Background(), home, srv.URL, &providers.OpenAI{BaseURL: srv.URL}, time.Now())
+			assert.NoErr(t, err)
+			assert.Eq(t, strings.Join(ids, ","), want)
+		}
+	}
+}
+
+// jas run and the docs name this file for OpenRouter's list.
+func TestModelsCachePath_OpenRouterKeepsItsFile(t *testing.T) {
+	assert.Eq(t, filepath.Base(modelsCachePath("h", "https://openrouter.ai/api/v1")), modelsCacheFile)
 }

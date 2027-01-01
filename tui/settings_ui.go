@@ -173,11 +173,12 @@ func (m *Model) applyLive(key, value string) tea.Cmd {
 		}
 	case "model":
 		if value == m.model {
+			m.nextModel = ""
 			return nil
 		}
-		if cmd, refused := m.refuseCrossProvider(value); refused {
-			m.model = value // the live session keeps its provider; /new opens on value
-			return cmd
+		if _, cross := m.crossProvider(value); cross {
+			m.nextModel = value
+			return m.notice("model " + value + " takes effect on /new")
 		}
 		return m.setModel(value)
 	case "hints":

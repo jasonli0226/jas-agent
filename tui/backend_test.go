@@ -50,6 +50,10 @@ type testBackend struct {
 	windowGuess   bool                   // Window reports the window as unknown
 	maxTurns      int                    // per-message turn cap; 0 = default
 	provider      string                 // what ProviderOf reports; "" is unknown, so /model never refuses
+	checkErr      error                  // CheckModel's error
+	opened        []string               // models NewSession was asked for, in order
+	models        []string               // Models; nil is m and m2
+	sources       []ModelSource          // ModelSources
 	effortNotice  string                 // what EffortNotice reports for every model
 	keep          int                    // compaction keep tokens; 0 is core.DefaultCompactKeep
 	ctxFiles      []ContextFile          // the start banner's [Context] rows; nil hides the section
@@ -162,6 +166,7 @@ func (b *testBackend) live(path, model string, log core.EventLog, s *core.Sessio
 }
 
 func (b *testBackend) NewSession(model string, ui core.UI, gate core.Gate) (*Live, error) {
+	b.opened = append(b.opened, model)
 	path := filepath.Join(b.sessionsDir, core.NewSessionID(time.Now()), "events.jsonl")
 	log, err := core.OpenEventLog(path, nil, nil)
 	if err != nil {
@@ -209,8 +214,15 @@ func (b *testBackend) Sessions(exclude string) ([]core.SessionInfo, error) {
 	}), nil
 }
 
-func (b *testBackend) Models() []string         { return []string{"m", "m2"} }
-func (b *testBackend) ProviderOf(string) string { return b.provider }
+func (b *testBackend) Models() []string {
+	if b.models != nil {
+		return b.models
+	}
+	return []string{"m", "m2"}
+}
+func (b *testBackend) ModelSources() []ModelSource { return b.sources }
+func (b *testBackend) CheckModel(string) error     { return b.checkErr }
+func (b *testBackend) ProviderOf(string) string    { return b.provider }
 
 // SetDefaultModel records the stored default; the real one writes config.json.
 func (b *testBackend) SetDefaultModel(name string) error {

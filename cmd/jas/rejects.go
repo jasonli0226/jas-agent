@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -194,7 +196,7 @@ func (e *env) checkModel(ctx context.Context, p providers.Provider) error {
 		return nil
 	}
 	return e.checkOpenRouterModel(ctx, model, func(ctx context.Context) ([]string, error) {
-		return cachedModels(ctx, e.home, lister, time.Now())
+		return cachedModels(ctx, e.home, baseURL, lister, time.Now())
 	})
 }
 
@@ -222,27 +224,54 @@ func isOpenRouter(baseURL string) bool {
 	return strings.Contains(baseURL, "openrouter.ai")
 }
 
-// modelsCache is the cached OpenRouter model list.
+// modelsCache is one endpoint's cached model list.
 type modelsCache struct {
 	At  time.Time `json:"at"`
 	IDs []string  `json:"ids"`
 }
 
-// cachedModels returns OpenRouter's model ids from <home>/cache, fetching
-// and storing them when the cache is missing or older than modelsTTL.
-func cachedModels(ctx context.Context, home string, p providers.ModelLister, now time.Time) ([]string, error) {
-	path := filepath.Join(home, "cache", modelsCacheFile)
+func (c modelsCache) fresh(now time.Time) bool { return now.Sub(c.At) < modelsTTL }
+
+// modelsCachePath is the cache file for baseURL's model list. Each endpoint
+// has its own file, so lists fetched in parallel never overwrite one another.
+func modelsCachePath(home, baseURL string) string {
+	name := modelsCacheFile
+	if !isOpenRouter(baseURL) {
+		sum := sha256.Sum256([]byte(strings.TrimRight(baseURL, "/")))
+		name = "models-" + hex.EncodeToString(sum[:8]) + ".json"
+	}
+	return filepath.Join(home, "cache", name)
+}
+
+// loadModelsCache reads baseURL's cached list, however old; false when there
+// is none to use.
+func loadModelsCache(home, baseURL string) (modelsCache, bool) {
 	var c modelsCache
-	b, err := os.ReadFile(path)
-	if err == nil && json.Unmarshal(b, &c) == nil && now.Sub(c.At) < modelsTTL && len(c.IDs) > 0 {
+	b, err := os.ReadFile(modelsCachePath(home, baseURL))
+	if err != nil || json.Unmarshal(b, &c) != nil || len(c.IDs) == 0 {
+		return modelsCache{}, false
+	}
+	return c, true
+}
+
+func saveModelsCache(home, baseURL string, c modelsCache) error {
+	b, err := json.Marshal(c)
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(modelsCachePath(home, baseURL), b)
+}
+
+// cachedModels returns the model ids baseURL serves from its cache, fetching
+// and storing them when the cache is missing or older than modelsTTL.
+func cachedModels(ctx context.Context, home, baseURL string, p providers.ModelLister, now time.Time) ([]string, error) {
+	if c, ok := loadModelsCache(home, baseURL); ok && c.fresh(now) {
 		return c.IDs, nil
 	}
 	ids, err := p.Models(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if b, err := json.Marshal(modelsCache{At: now.UTC(), IDs: ids}); err == nil {
-		_ = writeFileAtomic(path, b) // a failed write only costs a refetch
-	}
+	_ = saveModelsCache(home, baseURL, modelsCache{At: now.UTC(), IDs: ids}) // a failed write only costs a refetch
 	return ids, nil
 }

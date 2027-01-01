@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -58,6 +59,29 @@ func (p *picker) visible() []pickItem {
 		}
 	}
 	return append(prefix, inner...)
+}
+
+// add merges items the picker does not have yet and re-sorts it by label,
+// keeping the filter and the highlighted item: results arrive while the owner
+// is typing or about to press Enter.
+func (p *picker) add(items []pickItem) {
+	highlighted, had := "", false
+	if vis := p.visible(); p.cursor < len(vis) {
+		highlighted, had = vis[p.cursor].value, true
+	}
+	seen := make(map[string]bool, len(p.items)+len(items))
+	merged := make([]pickItem, 0, len(p.items)+len(items))
+	for _, it := range slices.Concat(p.items, items) {
+		if !seen[it.value] {
+			seen[it.value] = true
+			merged = append(merged, it)
+		}
+	}
+	slices.SortStableFunc(merged, func(a, b pickItem) int { return strings.Compare(a.label, b.label) })
+	p.items = merged
+	if had {
+		p.cursor = max(slices.IndexFunc(p.visible(), func(it pickItem) bool { return it.value == highlighted }), 0)
+	}
 }
 
 // key handles a key press; with pickChosen the value is the chosen item's,

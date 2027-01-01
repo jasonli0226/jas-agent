@@ -208,6 +208,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.onBangDone(msg)
 	case checkDoneMsg:
 		return m, m.onCheckDone(msg)
+	case modelListMsg:
+		return m, m.onModelList(msg)
 	case noticeMsg:
 		return m, m.print(m.tr.Notice(dimStyle.Render(msg.s))...)
 	case printedMsg:

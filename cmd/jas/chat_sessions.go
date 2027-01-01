@@ -22,8 +22,8 @@ import (
 // endpoint) and the bare model id. A qualified ref ("vllm/qwen3") picks the
 // named provider; a bare id stays on the default one from settings.
 func (b *chatBackend) providerFor(model string) (name, baseURL, bare string, err error) {
-	name, baseURL, bare, err = b.e.layers.Merged().ResolveModel(model, b.e.cfg.Provider, b.e.cfg.BaseURL)
-	return name, baseURL, bare, err
+	def := b.defaultEndpoint()
+	return b.e.layers.Merged().ResolveModel(model, def.name, def.baseURL)
 }
 
 // provider builds the Chat Completions client for a resolved provider. Its
@@ -114,7 +114,10 @@ func (b *chatBackend) Resume(path string, ui core.UI, gate core.Gate) (*tui.Live
 	if err != nil {
 		return nil, nil, errors.Join(err, log.Close())
 	}
-	model, notice := core.ResumeModel(st, b.e.cfg.BaseURL, b.e.cfg.Model)
+	model, notice, err := b.resumeModel(st)
+	if err != nil {
+		return nil, nil, errors.Join(err, log.Close())
+	}
 	provName, baseURL, bare, err := b.providerFor(model)
 	if err != nil {
 		return nil, nil, errors.Join(err, log.Close())

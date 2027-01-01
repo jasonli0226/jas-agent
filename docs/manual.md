@@ -1002,9 +1002,9 @@ in the transcript is the full text the model gets.
 |---|---|
 | `/help` | list commands and keys |
 | `/new` | start a fresh conversation and clear the screen and the terminal scrollback (where the terminal supports it); model, thinking, approval level and always grants are kept. It first reloads `AGENTS.md` / `CLAUDE.md`, skills, project context and memory like `/reload` (same trust asks), so the new session and its banner list skills added since; if that reload fails, the session starts on the context already loaded |
-| `/model [name]` | switch model; bare `/model` opens a picker. A model on another provider is refused: `/new` first |
+| `/model [name]` | switch model; bare `/model` opens a picker over every configured provider's models. A model on another provider starts a new session, asking first when this chat has messages ([Switching providers](#switching-providers)) |
 | `/name [title]` | name the session (shown in `/resume` and the status line); bare `/name` shows it |
-| `/resume` | continue a recent session in this project: clears the screen and the terminal scrollback like `/new`, then reprints the banner and the session's transcript; always grants and level reset |
+| `/resume` | continue a recent session in this project on the provider it was held on ([Switching providers](#switching-providers)): clears the screen and the terminal scrollback like `/new`, then reprints the banner and the session's transcript; always grants and level reset |
 | `/compact [focus]` | summarize older messages to free context; `focus` steers the summary |
 | `/reload` | reload `AGENTS.md` / `CLAUDE.md`, skills and project context into this session (same trust rules) |
 | `/profile [name]` | switch profile (skills, `AGENTS.md`, settings) in this session; bare `/profile` opens a picker marking the active one. Live settings (`approve`, `model`, `hints`, `scenario_check`, `auto_continue_tasks`) apply now; other changed keys take effect on `/new`. Switching to the active profile just reloads. A switch prints a new `[Profile]` row |
@@ -1381,6 +1381,35 @@ CI environment wins over `JAS_API_KEY`. A provider with no key of its own
 still falls back to `JAS_API_KEY`, which may belong to another vendor. Setup per provider (OpenRouter,
 ollama, vLLM and other local servers, OpenAI, Microsoft Foundry):
 [providers.md](providers.md).
+
+### Switching providers
+
+Several providers can be set up at once, each with its own key. The `/model`
+picker lists the models of every configured provider: the default one, every
+`providers.<name>` entry, and OpenRouter once it has its own key. It opens on
+the ids jas already knows and adds each provider's `GET /models` list as it
+arrives; lists are cached for 24 hours. A list that cannot be fetched prints a
+notice, and `/model <provider>/<model>` still takes any id. Opening the picker
+never sends `JAS_API_KEY`: a provider that needs a key is only asked with its
+own. `anthropic-messages` providers are not asked for a list.
+
+A conversation stays with the provider it started on. Picking a model on
+another provider in a chat that has messages asks:
+
+- **start a new session now** opens a new session on it, like `/new`. The old
+  chat is kept; `/resume` brings it back on its own provider.
+- **save as default for new sessions** stores it in the global config. This
+  chat goes on unchanged, and `/new` starts on the new model.
+- Esc changes nothing.
+
+A chat without messages switches at once. Ctrl+S in the picker stores the
+default first, then asks whether to start the new session. A model whose
+provider has no key is refused before anything is stored.
+
+`/resume` and `jas --continue` go back to the provider and base URL the
+session recorded, whatever the default is now. When that endpoint is no longer
+configured, or its key is missing, they fail and say so: the conversation is
+never sent to another provider instead.
 
 ### Reasoning effort
 
@@ -2749,6 +2778,7 @@ set `JAS_CACHED_TOKEN_WEIGHT` or `JAS_CACHE_WRITE_WEIGHT` prints
 | `~/.jas/sessions/<id>/events.jsonl` | session event logs |
 | `~/.jas/provider-rejects.json` | model ids and reasoning efforts endpoints refused, kept 7 days ([Provider refusals](#provider-refusals)) |
 | `~/.jas/cache/openrouter-models.json` | OpenRouter's model list, refreshed after 24 hours |
+| `~/.jas/cache/models-<hash>.json` | another provider's model list for the `/model` picker, one file per base URL, refreshed after 24 hours |
 | `~/.jas/sessions/<id>/tasks/<n>.log` | a background task's output, bounded at 10 MB (the tail is kept) |
 | `~/.jas/sessions/<id>/tasks/<n>.events.jsonl` | a subagent's own event log (same format as the session's) |
 | `~/.jas/sessions/<id>/tasks/<n>.md` | a subagent's report (redacted) |

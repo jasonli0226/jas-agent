@@ -104,16 +104,31 @@ func (m *Model) clearTerminal() tea.Cmd {
 	}
 }
 
-// newSession replaces the current session with a fresh one on m.model.
+// startNew runs /new on model, for /new itself and a model picked on another
+// provider. A picker can stay open while a task result starts a turn, so the
+// checks /new makes when typed are made again here.
+func (m *Model) startNew(model string) tea.Cmd {
+	switch {
+	case m.running() || m.reloading:
+		return m.notice(waitNotice)
+	case m.bang != nil:
+		return m.notice(bangWaitNotice)
+	case m.checking != nil:
+		return m.notice(checkRunning)
+	}
+	return m.confirmStopTasks("start a new conversation", func() tea.Cmd { return m.newSession(model) })
+}
+
+// newSession replaces the current session with a fresh one on model.
 // It first rescans skills and project context like /reload (on a
 // goroutine, trust asks through the ask UI, m.reloading holding off
 // other backend users), so the fresh session starts on what is on disk
 // now; onNewContext then clears the screen, prints the banner and opens.
-func (m *Model) newSession() tea.Cmd {
+func (m *Model) newSession(model string) tea.Cmd {
 	if m.reloading {
 		return m.notice(waitNotice)
 	}
-	m.reloading = true
+	m.reloading, m.openModel = true, model
 	send, b := m.send, m.b
 	go func() {
 		notices, err := b.ReloadContext(askVia(send))
@@ -142,7 +157,7 @@ func (m *Model) onNewContext(msg newContextMsg) tea.Cmd {
 	if msg.err != nil {
 		notices = []string{"reload: " + msg.err.Error()}
 	}
-	b, gate, model := m.b, m.gate, m.model
+	b, gate, model := m.b, m.gate, m.openModel
 	// print queues into the outbox, so the banner precedes the new
 	// session's blocks even though the open runs concurrently.
 	return tea.Batch(tea.Sequence(m.clearTerminal(), m.print(m.banner()...), tea.ClearScreen), m.beginOpen(func(ui core.UI) sessionMsg {
@@ -219,6 +234,7 @@ func (m *Model) onSession(msg sessionMsg) tea.Cmd {
 		blocks = append(blocks, errStyle.Render("event log error: "+m.clean(msg.closeErr.Error())))
 	}
 	m.live, m.closer, m.gen, m.model = msg.live, &sessionCloser{live: msg.live}, msg.gen, msg.live.Model
+	m.nextModel = ""
 	m.bangNotes = pendingBangNotes(msg.live.Session.PendingShell()) // the old session's stay in its log
 	var known bool
 	m.window, known = m.b.Window(msg.live.Model)
