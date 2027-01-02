@@ -166,18 +166,18 @@ func carriesThinking(req Request) bool {
 }
 
 func (a *Anthropic) postOnce(ctx context.Context, req Request) (*http.Response, error) {
-	enc, _ := encodeAnthropic(req, a.PromptCache)
+	enc, _ := encodeAnthropic(req, a.PromptCache, a.BaseURL)
 	body, err := json.Marshal(enc)
 	if err != nil {
 		return nil, fmt.Errorf("encode request: %w", err)
 	}
 	r := retrier{HTTP: a.HTTP, Retries: a.Retries, Sleep: a.Sleep, APIKey: a.APIKey}
 	return r.do(ctx, func(ctx context.Context) (*http.Request, error) {
-		return a.newRequest(ctx, body, enc.Thinking != nil)
+		return a.newRequest(ctx, body, enc.Thinking != nil && enc.Thinking.BlockBinding != nil)
 	}, antContextLength)
 }
 
-func (a *Anthropic) newRequest(ctx context.Context, body []byte, thinkingSettings bool) (*http.Request, error) {
+func (a *Anthropic) newRequest(ctx context.Context, body []byte, blockBinding bool) (*http.Request, error) {
 	url := strings.TrimRight(a.BaseURL, "/") + "/v1/messages"
 	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
@@ -189,7 +189,7 @@ func (a *Anthropic) newRequest(ctx context.Context, body []byte, thinkingSetting
 	if a.APIKey != "" {
 		hr.Header.Set("x-api-key", a.APIKey)
 	}
-	if thinkingSettings { // block_binding rides in the thinking settings and needs the beta
+	if blockBinding {
 		hr.Header.Set("anthropic-beta", anthropicThinkingBeta)
 	}
 	return hr, nil

@@ -147,13 +147,13 @@ jas config set model kimi/<model id>
 The adapter sends `x-api-key` and `anthropic-version: 2023-06-01`, and
 `max_tokens` 32000 when `max_output_tokens` is 0. `reasoning_effort`
 `low`/`medium`/`high` becomes `output_config.effort` with adaptive thinking
-shown as reasoning; `off` sends effort `low`, because current Claude models
-cannot turn thinking off (and when the history carries thinking blocks, the
-adaptive thinking settings are still sent, since `drop_block` lives there,
-with display `omitted` so no reasoning streams). Thinking blocks are kept in history and sent back
-to the model that made them, with the `thinking-binding-controls-2026-08-01`
-beta set to drop a block when jas's elision or compaction has changed the
-conversation since. With `prompt_cache` `auto` or `on`, the system prompt
+shown as reasoning. For `kimi-*` models on `api.moonshot.ai` or `api.moonshot.cn`,
+`off` sends `thinking.type: disabled` without an effort or beta header, even
+when history includes thinking blocks. Other models and endpoints use effort
+`low` for `off`, with adaptive thinking and display `omitted` if history carries
+thinking blocks. jas sends thinking blocks back to the model that made them.
+Adaptive requests use the `thinking-binding-controls-2026-08-01` beta to drop
+blocks when elision or compaction has changed the conversation. With `prompt_cache` `auto` or `on`, the system prompt
 and the last two messages carry `cache_control` markers.
 
 Experimental: the repo has no live Anthropic key, so the adapter is checked

@@ -1453,7 +1453,10 @@ never sent to another provider instead.
 
 `reasoning_effort` caps a reasoning model's thinking: `off`, `low`, `medium`,
 or `high`; unset sends nothing and the model decides (e.g. glm burns tens of
-thousands of hidden thinking tokens per request unless capped). OpenRouter
+thousands of hidden thinking tokens per request unless capped). For `kimi-*` models using `anthropic-messages` on
+`api.moonshot.ai` or `api.moonshot.cn`, `off` sends `thinking.type: disabled`
+without an effort, even with thinking in history. Other Messages endpoints use
+`low` for `off`. For Chat Completions, OpenRouter
 endpoints get `reasoning`/`effort`, others the standard `reasoning_effort`
 field; `off` is sent as `none`. A model may refuse a value with HTTP 400
 (glm-5.3 on OpenRouter rejects `off`; use `low`): jas warns, sends that

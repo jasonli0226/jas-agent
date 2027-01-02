@@ -10,6 +10,7 @@ All notable changes to this project are documented in this file. The format is b
 - Picking a model on another provider in the chat offers a new session on it, or saves it as the default for new sessions, instead of refusing.
 - `/settings model` with a model on another provider keeps showing the model in use until `/new`.
 ### Fixed
+- `reasoning_effort=off` disables thinking for `kimi-*` models on Moonshot’s Anthropic Messages endpoints, including after tool calls. Thanks @BillyChu25.
 - `/model` no longer hides OpenRouter's models when the default provider is not `openrouter`.
 - `/resume` and `jas --continue` keep a session on the provider it was held on when the default provider has changed since; before, its history went to the new default provider. A session whose provider is no longer configured is refused with the setting that brings it back.
 - A default model such as `openrouter/deepseek/chat` opens on OpenRouter in the chat when a `providers.deepseek` entry exists too; before, it went to that entry.

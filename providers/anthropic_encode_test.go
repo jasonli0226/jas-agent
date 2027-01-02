@@ -9,7 +9,7 @@ import (
 // encodeMap encodes req and decodes it to a generic map for assertions.
 func encodeMap(t *testing.T, req Request, cache CacheMode) (map[string]any, bool) {
 	t.Helper()
-	body, carries := encodeAnthropic(req, cache)
+	body, carries := encodeAnthropic(req, cache, "")
 	b, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
