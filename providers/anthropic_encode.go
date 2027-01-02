@@ -1,6 +1,10 @@
 package providers
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"net/url"
+	"strings"
+)
 
 const (
 	anthropicAPI     = "anthropic-messages"
@@ -43,9 +47,9 @@ type antTool struct {
 }
 
 type antThinking struct {
-	Type         string          `json:"type"`
-	Display      string          `json:"display"`
-	BlockBinding antBlockBinding `json:"block_binding"`
+	Type         string           `json:"type"`
+	Display      string           `json:"display,omitempty"`
+	BlockBinding *antBlockBinding `json:"block_binding,omitempty"`
 }
 
 type antBlockBinding struct {
@@ -72,10 +76,18 @@ type antRequest struct {
 	OutputConfig *antOutputConfig `json:"output_config,omitempty"`
 }
 
+func isMoonshotEndpoint(baseURL string) bool {
+	u, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "api.moonshot.ai" || host == "api.moonshot.cn"
+}
+
 // encodeAnthropic maps the neutral request to the Messages API body.
-// carriesThinking reports thinking blocks in it. A body with Thinking set
-// needs anthropicThinkingBeta (block_binding is a beta field).
-func encodeAnthropic(req Request, cache CacheMode) (body antRequest, carriesThinking bool) {
+// carriesThinking reports whether the request includes prior thinking blocks.
+func encodeAnthropic(req Request, cache CacheMode, baseURL string) (body antRequest, carriesThinking bool) {
 	body = antRequest{Model: req.Model, MaxTokens: req.MaxTokens, Stream: true}
 	if body.MaxTokens <= 0 {
 		body.MaxTokens = anthropicDefaultMaxTokens
@@ -129,6 +141,10 @@ func encodeAnthropic(req Request, cache CacheMode) (body antRequest, carriesThin
 	case "low", "medium", "high":
 		body.OutputConfig = &antOutputConfig{Effort: req.ReasoningEffort}
 	case "off":
+		if strings.HasPrefix(req.Model, "kimi-") && isMoonshotEndpoint(baseURL) {
+			body.Thinking = &antThinking{Type: "disabled"}
+			return body, carriesThinking
+		}
 		// Current Claude models cannot turn thinking off; the lowest effort
 		// is the closest jas can ask for.
 		body.OutputConfig = &antOutputConfig{Effort: "low"}
@@ -140,7 +156,7 @@ func encodeAnthropic(req Request, cache CacheMode) (body antRequest, carriesThin
 			display = "omitted"
 		}
 		body.Thinking = &antThinking{Type: "adaptive", Display: display,
-			BlockBinding: antBlockBinding{PrefixMismatchBehavior: "drop_block"}}
+			BlockBinding: &antBlockBinding{PrefixMismatchBehavior: "drop_block"}}
 	}
 	return body, carriesThinking
 }

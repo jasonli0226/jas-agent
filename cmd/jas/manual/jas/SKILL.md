@@ -143,7 +143,7 @@ repository and the global default for personal ones.
 - ask before shell commands: `jas config set approve shell`
 - confine shell commands: `jas config set sandbox auto`
 - let the agent search and fetch: `jas config set web_tools true`
-- cap thinking tokens: `jas config set reasoning_effort low`
+- cap thinking tokens: `jas config set reasoning_effort low`. For `kimi-*` models on Moonshot’s Messages endpoints, `off` requests disabled thinking.
 - a local model's window: `jas config set models.<id>.context_window <n>`
 - a self-hosted endpoint: `jas config set providers.<name>.base_url <url>`
 - where a value comes from: `jas config get --explain <key>` (every layer, the winner marked; `redact_env` merges them), `jas config list`

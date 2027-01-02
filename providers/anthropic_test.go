@@ -388,9 +388,7 @@ func TestAnthropic_EffortRefusalRecordedOnlyWhenRetryWorks(t *testing.T) {
 	}
 }
 
-// block_binding lives in the thinking settings and is gated by the beta, so
-// the header goes with the settings, even on a turn with no blocks yet.
-func TestAnthropic_BetaHeaderWithThinkingSettings(t *testing.T) {
+func TestAnthropic_BetaHeaderWithBlockBinding(t *testing.T) {
 	var c capture
 	req := antRequestFor()
 	req.ReasoningEffort = "low"
@@ -399,5 +397,56 @@ func TestAnthropic_BetaHeaderWithThinkingSettings(t *testing.T) {
 	}
 	if !strings.Contains(c.bodies[0], "block_binding") || c.headers[0].Get("anthropic-beta") != anthropicThinkingBeta {
 		t.Fatalf("thinking settings sent without the beta: header %q body %s", c.headers[0].Get("anthropic-beta"), c.bodies[0])
+	}
+}
+
+type captureMessages struct {
+	body string
+	beta string
+}
+
+func (c *captureMessages) RoundTrip(r *http.Request) (*http.Response, error) {
+	defer r.Body.Close()
+	b, err := io.ReadAll(r.Body)
+	c.body = string(b)
+	c.beta = r.Header.Get("anthropic-beta")
+	return &http.Response{StatusCode: 200, Body: http.NoBody, Header: make(http.Header)}, err
+}
+
+func TestAnthropic_KimiThinkingOff(t *testing.T) {
+	for _, tc := range []struct {
+		host, model, effort string
+		history, disabled   bool
+	}{
+		{"api.moonshot.ai", "kimi-k3.2-flash", "off", false, true},
+		{"api.moonshot.ai", "kimi-k3.2-flash", "off", true, true},
+		{"api.moonshot.cn", "kimi-k3.2-flash", "off", true, true},
+		{"api.moonshot.ai", "kimi-k3.2-flash", "low", true, false},
+		{"api.moonshot.ai.example.org", "kimi-k3.2-flash", "off", true, false},
+		{"api.moonshot.ai", antModel, "off", true, false},
+	} {
+		req := antRequestFor()
+		req.Model, req.ReasoningEffort = tc.model, tc.effort
+		if tc.history {
+			req.Messages = append(req.Messages, Message{Role: RoleAssistant, Content: []ContentBlock{{Type: BlockThinking, Text: "prior", Origin: ThinkingOrigin(anthropicAPI, tc.model)}, {Type: BlockText, Text: "ok"}}})
+		}
+		c := new(captureMessages)
+		a := newAnthropic("https://" + tc.host + "/anthropic/")
+		a.HTTP = &http.Client{Transport: c}
+		resp, err := a.postOnce(t.Context(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if tc.history && !strings.Contains(c.body, `"thinking":"prior"`) {
+			t.Fatalf("lost history: %s", c.body)
+		}
+		if tc.disabled {
+			if !strings.Contains(c.body, `"thinking":{"type":"disabled"}`) || strings.Contains(c.body, "output_config") || c.beta != "" {
+				t.Errorf("%+v: beta %q body %s", tc, c.beta, c.body)
+			}
+		} else if !strings.Contains(c.body, `"effort":"low"`) || !strings.Contains(c.body, `"type":"adaptive"`) || c.beta != anthropicThinkingBeta {
+			t.Errorf("%+v: beta %q body %s", tc, c.beta, c.body)
+		}
 	}
 }
